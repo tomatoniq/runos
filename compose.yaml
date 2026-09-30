@@ -41,7 +41,20 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-
+  web:
+    build:
+      context: ./apps/web
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
 volumes:
   postgres_data:
   redis_data:

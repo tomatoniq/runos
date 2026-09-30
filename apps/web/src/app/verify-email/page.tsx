@@ -1,0 +1,85 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+type Status = "verifying" | "success" | "error";
+
+export default function VerifyEmailPage() {
+  const [status, setStatus] = useState<Status>("verifying");
+  const [message, setMessage] = useState("Verifying your email...");
+
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("token");
+
+    if (!token) {
+      setStatus("error");
+      setMessage("The verification link is missing its token.");
+      return;
+    }
+
+    async function verify() {
+      try {
+        const response = await fetch("/api/auth/verify-email", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ token }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          setStatus("error");
+          setMessage(data.detail || "Unable to verify your email.");
+          return;
+        }
+
+        setStatus("success");
+        setMessage(
+          "Your email has been verified. You can now sign in."
+        );
+      } catch (error) {
+        console.error(error);
+        setStatus("error");
+        setMessage("Unable to connect to Running OS.");
+      }
+    }
+
+    verify();
+  }, []);
+
+  return (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="brand">
+          <div className="brand-mark">RO</div>
+
+          <div>
+            <h1>Running OS</h1>
+            <p>Training management system</p>
+          </div>
+        </div>
+
+        <div className="verification-content">
+          <h2>
+            {status === "verifying"
+              ? "Verifying email"
+              : status === "success"
+                ? "Email verified"
+                : "Verification failed"}
+          </h2>
+
+          <p className="login-message">{message}</p>
+
+          {status !== "verifying" && (
+            <Link href="/" className="verification-button">
+              Back to sign in
+            </Link>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
