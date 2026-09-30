@@ -1,0 +1,60 @@
+from typing import Any
+from urllib.parse import quote
+
+import requests
+
+
+BASE_URL = "https://intervals.icu/api/v1"
+DEFAULT_TIMEOUT = 15.0
+
+
+class IntervalsAPIError(Exception):
+    """Raised when Intervals.icu returns a non-successful HTTP response."""
+
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        super().__init__(f"Intervals.icu request failed with HTTP {status_code}.")
+
+
+class IntervalsClient:
+    """Small, standalone client for the Intervals.icu REST API."""
+
+    def __init__(self, api_key: str, timeout: float = DEFAULT_TIMEOUT):
+        self._api_key = api_key
+        self._timeout = timeout
+
+    def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        response = requests.get(
+            f"{BASE_URL}{path}",
+            auth=("API_KEY", self._api_key),
+            params=params,
+            timeout=self._timeout,
+        )
+        if not response.ok:
+            raise IntervalsAPIError(response.status_code)
+        return response.json()
+
+    def get_athlete(self, athlete_id: str) -> dict:
+        result = self._get(f"/athlete/{quote(athlete_id, safe='')}")
+        if not isinstance(result, dict):
+            raise ValueError("Intervals.icu returned an invalid athlete response.")
+        return result
+
+    def get_activities(
+        self,
+        athlete_id: str,
+        oldest: str | None = None,
+        newest: str | None = None,
+    ) -> list[dict]:
+        params = {
+            key: value
+            for key, value in (("oldest", oldest), ("newest", newest))
+            if value is not None
+        }
+        result = self._get(
+            f"/athlete/{quote(athlete_id, safe='')}/activities",
+            params=params or None,
+        )
+        if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
+            raise ValueError("Intervals.icu returned an invalid activities response.")
+        return result

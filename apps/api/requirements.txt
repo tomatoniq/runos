@@ -9,3 +9,4 @@ argon2-cffi
 PyJWT
 email-validator
 cryptography
+requests
