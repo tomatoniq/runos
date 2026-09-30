@@ -1,4 +1,10 @@
 fastapi
 uvicorn[standard]
+sqlalchemy
 psycopg[binary]
+alembic
 redis
+pydantic-settings
+argon2-cffi
+PyJWT
+email-validator

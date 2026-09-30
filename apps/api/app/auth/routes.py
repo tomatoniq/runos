@@ -1,0 +1,191 @@
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from sqlalchemy.orm import Session
+
+from app.auth.dependencies import get_current_user
+from app.auth.schemas import (
+    AuthResponse,
+    LoginRequest,
+    MessageResponse,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
+    RegisterRequest,
+    VerifyEmailRequest,
+)
+from app.auth.service import (
+    authenticate_user,
+    create_session,
+    register_user,
+    request_password_reset,
+    reset_password,
+    revoke_session,
+    verify_email,
+)
+from app.db.models import User
+from app.db.session import get_db
+
+
+router = APIRouter(prefix="/auth", tags=["authentication"])
+
+
+@router.post(
+    "/register",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(
+    request: RegisterRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        register_user(
+            db,
+            request.email,
+            request.password,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+
+    return MessageResponse(
+        message="Account created. Check your email to verify your address."
+    )
+
+
+@router.post(
+    "/login",
+    response_model=AuthResponse,
+)
+def login(
+    request: LoginRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    user = authenticate_user(
+        db,
+        request.email,
+        request.password,
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
+
+    if not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email address has not been verified.",
+        )
+
+    token = create_session(db, user)
+
+    response.set_cookie(
+        key="session_token",
+        value=token,
+        httponly=True,
+        secure=False,  # HTTPS will be enabled before production.
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,
+    )
+
+    return AuthResponse(
+        user_id=str(user.id),
+        email=user.email,
+        email_verified=user.email_verified,
+    )
+
+
+@router.post(
+    "/logout",
+    response_model=MessageResponse,
+)
+def logout(
+    response: Response,
+    session_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    if session_token:
+        revoke_session(db, session_token)
+
+    response.delete_cookie(
+        key="session_token",
+    )
+
+    return MessageResponse(
+        message="Logged out.",
+    )
+
+
+@router.post(
+    "/verify-email",
+    response_model=MessageResponse,
+)
+def verify(
+    request: VerifyEmailRequest,
+    db: Session = Depends(get_db),
+):
+    if not verify_email(db, request.token):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification token.",
+        )
+
+    return MessageResponse(
+        message="Email address verified.",
+    )
+
+
+@router.post(
+    "/password-reset/request",
+    response_model=MessageResponse,
+)
+def password_reset_request(
+    request: PasswordResetRequest,
+    db: Session = Depends(get_db),
+):
+    request_password_reset(db, request.email)
+
+    # Deliberately don't reveal whether the email exists.
+    return MessageResponse(
+        message="If an account exists for that email, a password reset link has been sent.",
+    )
+
+
+@router.post(
+    "/password-reset/confirm",
+    response_model=MessageResponse,
+)
+def password_reset_confirm(
+    request: PasswordResetConfirmRequest,
+    db: Session = Depends(get_db),
+):
+    if not reset_password(
+        db,
+        request.token,
+        request.new_password,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset token.",
+        )
+
+    return MessageResponse(
+        message="Password has been reset.",
+    )
+
+
+@router.get(
+    "/me",
+    response_model=AuthResponse,
+)
+def me(
+    user: User = Depends(get_current_user),
+):
+    return AuthResponse(
+        user_id=str(user.id),
+        email=user.email,
+        email_verified=user.email_verified,
+    )
