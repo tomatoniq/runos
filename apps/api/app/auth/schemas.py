@@ -32,3 +32,10 @@ class PasswordResetRequest(BaseModel):
 class PasswordResetConfirmRequest(BaseModel):
     token: str
     new_password: str = Field(min_length=12, max_length=128)
+
+class AthleteResponse(BaseModel):
+    athlete_id: str
+    display_name: str
+    timezone: str
+    role: str
+    membership_status: str

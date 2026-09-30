@@ -4,6 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
+    Athlete,
+    AthleteMembership,
     EmailVerificationToken,
     PasswordResetToken,
     Session as DbSession,
@@ -59,6 +61,28 @@ def register_user(
 
     db.add(user)
     db.flush()
+
+    athlete = Athlete(
+        display_name=email.split("@")[0],
+        timezone="Australia/Melbourne",
+        created_at=utc_now(),
+        updated_at=utc_now(),
+    )
+
+    db.add(athlete)
+    db.flush()
+
+    membership = AthleteMembership(
+        athlete_id=athlete.id,
+        user_id=user.id,
+        role="athlete",
+        status="active",
+        joined_at=utc_now(),
+        created_at=utc_now(),
+        updated_at=utc_now(),
+    )
+
+    db.add(membership)
 
     raw_token = generate_token()
 

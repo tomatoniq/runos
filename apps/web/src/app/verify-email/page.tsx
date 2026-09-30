@@ -74,7 +74,7 @@ export default function VerifyEmailPage() {
           <p className="login-message">{message}</p>
 
           {status !== "verifying" && (
-            <Link href="/" className="verification-button">
+            <Link href="/login" className="verification-button">
               Back to sign in
             </Link>
           )}

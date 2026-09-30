@@ -82,7 +82,7 @@ export default function ForgotPasswordPage() {
             </p>
           )}
 
-          <Link href="/" className="forgot-link">
+          <Link href="/login" className="forgot-link">
             Back to sign in
           </Link>
         </form>

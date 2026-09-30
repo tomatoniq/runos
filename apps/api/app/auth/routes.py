@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.auth.schemas import (
+    AthleteResponse,
     AuthResponse,
     LoginRequest,
     MessageResponse,
@@ -20,7 +21,7 @@ from app.auth.service import (
     revoke_session,
     verify_email,
 )
-from app.db.models import User
+from app.db.models import AthleteMembership, User
 from app.db.session import get_db
 
 
@@ -188,4 +189,36 @@ def me(
         user_id=str(user.id),
         email=user.email,
         email_verified=user.email_verified,
+    )
+@router.get(
+    "/athlete",
+    response_model=AthleteResponse,
+)
+def athlete(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membership = (
+        db.query(AthleteMembership)
+        .filter(
+            AthleteMembership.user_id == user.id,
+            AthleteMembership.status == "active",
+        )
+        .first()
+    )
+
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active athlete membership found.",
+        )
+
+    athlete_record = membership.athlete
+
+    return AthleteResponse(
+        athlete_id=str(athlete_record.id),
+        display_name=athlete_record.display_name,
+        timezone=athlete_record.timezone,
+        role=membership.role,
+        membership_status=membership.status,
     )
