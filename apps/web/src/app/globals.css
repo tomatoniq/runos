@@ -359,3 +359,77 @@ body {
 .profile-card .login-form label {
   margin-top: 4px;
 }
+
+/* Integrations */
+.integration-card {
+  max-width: 760px;
+}
+
+.integration-form {
+  max-width: 600px;
+  margin-top: 24px;
+}
+
+.integration-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 24px 0;
+}
+
+.integration-details dt {
+  margin-bottom: 6px;
+  color: #777d85;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.integration-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.integration-error {
+  grid-column: 1 / -1;
+}
+
+.integration-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.integration-disconnect-button {
+  padding: 10px 16px;
+  border: 1px solid #d5d8dc;
+  border-radius: 7px;
+  background: white;
+  color: #303338;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.integration-disconnect-button:hover {
+  background: #f4f5f7;
+}
+
+.integration-disconnect-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.integration-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: #303338;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .integration-details {
+    grid-template-columns: 1fr;
+  }
+}

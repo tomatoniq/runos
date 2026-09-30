@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type User = {
@@ -133,6 +134,9 @@ export default function Home() {
             <h3>Training load</h3>
             <div className="metric-placeholder">—</div>
             <p>Connect Intervals.icu to populate training metrics.</p>
+            <Link href="/integrations/intervals" className="integration-link">
+              Manage Intervals.icu connection
+            </Link>
           </article>
 
           <article className="dashboard-card">
