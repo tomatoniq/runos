@@ -61,13 +61,28 @@ export default function IntervalsIntegrationPage() {
         });
 
         if (response.status === 401) {
+          if (active) {
+            setPageError("Your session has expired. Please sign in again.");
+          }
           window.location.assign("/login");
           return;
         }
 
         if (response.status === 404) {
+          const error = await readJson<ApiError>(response);
           if (active) {
-            setPageError("Your account does not have an active athlete profile.");
+            setPageError(
+              error?.detail === "No active athlete membership found."
+                ? "Your account does not have an active athlete profile."
+                : "Unable to load your Intervals.icu connection.",
+            );
+          }
+          return;
+        }
+
+        if (response.status === 502) {
+          if (active) {
+            setPageError("Intervals.icu is unavailable right now. Try again shortly.");
           }
           return;
         }
