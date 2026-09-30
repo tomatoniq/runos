@@ -8,25 +8,46 @@ type User = {
   email_verified: boolean;
 };
 
+type Athlete = {
+  athlete_id: string;
+  display_name: string;
+  timezone: string;
+  role: string;
+  membership_status: string;
+};
+
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
+  const [athlete, setAthlete] = useState<Athlete | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    async function loadUser() {
+    async function loadDashboard() {
       try {
-        const response = await fetch("/api/auth/me", {
+        const userResponse = await fetch("/api/auth/me", {
           credentials: "include",
         });
 
-        if (!response.ok) {
+        if (!userResponse.ok) {
           window.location.href = "/login";
           return;
         }
 
-        const data = await response.json();
-        setUser(data);
+        const userData = await userResponse.json();
+        setUser(userData);
+
+        const athleteResponse = await fetch("/api/auth/athlete", {
+          credentials: "include",
+        });
+
+        if (!athleteResponse.ok) {
+          setMessage("No athlete profile is linked to this account.");
+          return;
+        }
+
+        const athleteData = await athleteResponse.json();
+        setAthlete(athleteData);
       } catch {
         setMessage("Unable to load your account.");
       } finally {
@@ -34,7 +55,7 @@ export default function Home() {
       }
     }
 
-    loadUser();
+    loadDashboard();
   }, []);
 
   async function handleLogout() {
@@ -85,7 +106,11 @@ export default function Home() {
         <div className="dashboard-heading">
           <div>
             <p className="eyebrow">ATHLETE</p>
-            <h2>Training overview</h2>
+            <h2>
+              {athlete
+                ? `${athlete.display_name}'s training`
+                : "Training overview"}
+            </h2>
           </div>
 
           <div className="user-email">{user.email}</div>
@@ -98,8 +123,8 @@ export default function Home() {
             <p className="card-label">TODAY</p>
             <h3>No workout scheduled</h3>
             <p>
-              Your training calendar will appear here once your athlete
-              profile is set up.
+              Your training calendar will appear here once your training plan
+              is connected.
             </p>
           </article>
 
@@ -111,19 +136,29 @@ export default function Home() {
           </article>
 
           <article className="dashboard-card">
-            <p className="card-label">NEXT</p>
-            <h3>Upcoming workout</h3>
-            <p>No upcoming workout has been planned yet.</p>
+            <p className="card-label">ATHLETE</p>
+            <h3>{athlete?.display_name ?? "Not linked"}</h3>
+            <p>
+              Timezone:{" "}
+              {athlete?.timezone ?? "Not available"}
+            </p>
           </article>
 
           <article className="dashboard-card">
             <p className="card-label">STATUS</p>
-            <h3>Account ready</h3>
-            <p>Your Running OS account is authenticated and active.</p>
+            <h3>
+              {athlete?.membership_status === "active"
+                ? "Account ready"
+                : "Profile unavailable"}
+            </h3>
+            <p>
+              {athlete
+                ? "Your athlete profile is connected and ready for training data."
+                : "Your account does not currently have an active athlete profile."}
+            </p>
           </article>
         </div>
       </section>
     </main>
   );
 }
-

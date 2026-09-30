@@ -74,6 +74,57 @@ class Athlete(UUIDMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
     )
 
+    intervals_connection: Mapped["IntervalsConnection | None"] = relationship(
+        back_populates="athlete",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+class IntervalsConnection(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "intervals_connections"
+
+    athlete_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("athletes.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+
+    intervals_athlete_id: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    encrypted_api_key: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default="active",
+    )
+
+    last_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_successful_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_error: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    athlete: Mapped["Athlete"] = relationship(
+        back_populates="intervals_connection",
+    )
 
 class AthleteMembership(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "athlete_memberships"

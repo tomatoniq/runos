@@ -1,9 +1,11 @@
+from datetime import datetime, timezone
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.auth.schemas import (
     AthleteResponse,
+    AthleteUpdateRequest,
     AuthResponse,
     LoginRequest,
     MessageResponse,
@@ -214,6 +216,46 @@ def athlete(
         )
 
     athlete_record = membership.athlete
+
+    return AthleteResponse(
+        athlete_id=str(athlete_record.id),
+        display_name=athlete_record.display_name,
+        timezone=athlete_record.timezone,
+        role=membership.role,
+        membership_status=membership.status,
+    )
+@router.put(
+    "/athlete",
+    response_model=AthleteResponse,
+)
+def update_athlete(
+    request: AthleteUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membership = (
+        db.query(AthleteMembership)
+        .filter(
+            AthleteMembership.user_id == user.id,
+            AthleteMembership.status == "active",
+        )
+        .first()
+    )
+
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active athlete membership found.",
+        )
+
+    athlete_record = membership.athlete
+
+    athlete_record.display_name = request.display_name.strip()
+    athlete_record.timezone = request.timezone.strip()
+    athlete_record.updated_at = datetime.now(timezone.utc)
+
+    db.commit()
+    db.refresh(athlete_record)
 
     return AthleteResponse(
         athlete_id=str(athlete_record.id),

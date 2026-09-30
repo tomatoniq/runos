@@ -346,3 +346,16 @@ body {
     word-break: break-all;
   }
 }
+
+
+.profile-card {
+  max-width: 600px;
+}
+
+.profile-card .login-form {
+  max-width: 100%;
+}
+
+.profile-card .login-form label {
+  margin-top: 4px;
+}

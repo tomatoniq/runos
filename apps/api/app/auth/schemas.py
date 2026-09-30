@@ -39,3 +39,7 @@ class AthleteResponse(BaseModel):
     timezone: str
     role: str
     membership_status: str
+
+class AthleteUpdateRequest(BaseModel):
+    display_name: str = Field(min_length=1, max_length=200)
+    timezone: str = Field(min_length=1, max_length=64)
