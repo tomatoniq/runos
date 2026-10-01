@@ -1,5 +1,6 @@
 import unittest
 
+from sqlalchemy import Integer
 from sqlalchemy.dialects import postgresql
 
 from app.db.models import Activity
@@ -39,6 +40,8 @@ class ActivityModelTests(unittest.TestCase):
         )
         self.assertEqual(athlete_fk.target_fullname, "athletes.id")
         self.assertEqual(athlete_fk.ondelete, "CASCADE")
+        self.assertIsInstance(Activity.__table__.c.elapsed_time_seconds.type, Integer)
+        self.assertIsInstance(Activity.__table__.c.moving_time_seconds.type, Integer)
 
     def test_activity_does_not_include_reconciliation_columns(self):
         self.assertNotIn("deleted_at", Activity.__table__.c)

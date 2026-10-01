@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -87,6 +87,11 @@ class Athlete(UUIDMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
     )
 
+    intervals_activity_imports: Mapped[list["IntervalsActivityImport"]] = relationship(
+        back_populates="athlete",
+        cascade="all, delete-orphan",
+    )
+
 
 class IntervalsConnection(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "intervals_connections"
@@ -135,6 +140,38 @@ class IntervalsConnection(UUIDMixin, TimestampMixin, Base):
     )
 
 
+class IntervalsActivityImport(UUIDMixin, TimestampMixin, Base):
+    """Durable progress for the athlete's bounded Intervals history import."""
+
+    __tablename__ = "intervals_activity_imports"
+    __table_args__ = (
+        UniqueConstraint(
+            "athlete_id",
+            "source",
+            name="uq_intervals_activity_imports_athlete_source",
+        ),
+    )
+
+    athlete_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("athletes.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    next_window_start: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    completed_windows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    activities_fetched: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    activities_inserted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    activities_updated: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    athlete: Mapped["Athlete"] = relationship(back_populates="intervals_activity_imports")
+
+
 class Activity(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "activities"
     __table_args__ = (
@@ -158,7 +195,8 @@ class Activity(UUIDMixin, TimestampMixin, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
     activity_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    elapsed_time_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    moving_time_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     distance_meters: Mapped[float | None] = mapped_column(Float, nullable=True)
     elevation_gain_meters: Mapped[float | None] = mapped_column(Float, nullable=True)
     calories: Mapped[float | None] = mapped_column(Float, nullable=True)
