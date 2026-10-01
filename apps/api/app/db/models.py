@@ -1,7 +1,9 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, Uuid
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, UUIDMixin, TimestampMixin
@@ -80,6 +82,12 @@ class Athlete(UUIDMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
     )
 
+    activities: Mapped[list["Activity"]] = relationship(
+        back_populates="athlete",
+        cascade="all, delete-orphan",
+    )
+
+
 class IntervalsConnection(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "intervals_connections"
 
@@ -125,6 +133,46 @@ class IntervalsConnection(UUIDMixin, TimestampMixin, Base):
     athlete: Mapped["Athlete"] = relationship(
         back_populates="intervals_connection",
     )
+
+
+class Activity(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "activities"
+    __table_args__ = (
+        Index("ix_activities_athlete_started_at", "athlete_id", "started_at"),
+        UniqueConstraint(
+            "athlete_id",
+            "source",
+            "external_id",
+            name="uq_activities_athlete_source_external_id",
+        ),
+    )
+
+    athlete_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("athletes.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    activity_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    distance_meters: Mapped[float | None] = mapped_column(Float, nullable=True)
+    elevation_gain_meters: Mapped[float | None] = mapped_column(Float, nullable=True)
+    calories: Mapped[float | None] = mapped_column(Float, nullable=True)
+    average_heart_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    maximum_heart_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    average_power_watts: Mapped[float | None] = mapped_column(Float, nullable=True)
+    maximum_power_watts: Mapped[float | None] = mapped_column(Float, nullable=True)
+    source_data: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+    )
+
+    athlete: Mapped["Athlete"] = relationship(back_populates="activities")
+
 
 class AthleteMembership(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "athlete_memberships"
