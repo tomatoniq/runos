@@ -128,7 +128,7 @@ export default function Intensity({ measures, year }: { measures: IntensityMeasu
   const title = shown ? KINDS[shown.kind].name : kinds.size === 1 ? KINDS[measures[0].kind].name : "Depends how I measure it";
   return (
     <div className={styles.rhythm}>
-      <p className={`${styles.kicker} ${styles.rise}`}>How hard I train</p>
+      <p className={`${styles.kicker} ${styles.rise}`}>Nerding out · how hard I train</p>
       <h2 className={`${styles.h2} ${styles.zoneTitle} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
         {title}
       </h2>
