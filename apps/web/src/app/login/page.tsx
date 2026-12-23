@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import Logo from "@/app/Logo";
+import Mark from "@/app/Mark";
 
 type Mode = "login" | "register";
 
@@ -66,7 +67,7 @@ export default function LoginPage() {
     <main className="login-page">
       <section className="login-card">
         <div className="brand">
-          <div className="brand-mark">Ξ</div>
+          <div className="brand-mark"><Mark motion="drop" /></div>
 
           <div>
             <h1><Logo /></h1>

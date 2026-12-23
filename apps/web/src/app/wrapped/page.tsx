@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Mark from "@/app/Mark";
 import Story from "./Story";
 import { DEFAULT_THEME, ThemeContext, themeStyle } from "./themes";
 import type { Wrapped } from "./types";
@@ -142,11 +143,7 @@ export default function WrappedPage() {
         </p>
       ) : (
         <>
-          <div className={styles.loaderBars} aria-hidden>
-            {Array.from({ length: 12 }, (_, i) => (
-              <span key={i} style={{ animationDelay: `${i * 80}ms` }} />
-            ))}
-          </div>
+          <Mark size={64} motion="loop" />
           <p className={styles.loaderText}>{PHASE_TEXT[phase]}</p>
         </>
       )}

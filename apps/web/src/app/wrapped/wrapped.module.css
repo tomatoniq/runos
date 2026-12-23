@@ -159,7 +159,7 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.brand { font-weight: 600; }
+.brand { display: inline-flex; align-items: center; gap: 0.5em; font-weight: 600; }
 .topLink {
   color: var(--muted);
   text-decoration: none;
@@ -491,17 +491,20 @@
   position: relative;
   border-radius: 3px;
   transform-origin: bottom center;
-  animation: drop 0.55s cubic-bezier(0.45, 0, 0.6, 1.4) both;
+  /* Two parts, so the end of "drop" is the exact moment of landing: the text listens for it. */
+  --fall: 0.39s;
+  animation:
+    drop var(--fall) cubic-bezier(0.45, 0, 0.6, 1.4) var(--wait, 0ms) both,
+    squash 0.17s ease-out calc(var(--wait, 0ms) + var(--fall));
   box-shadow: inset 0 1px 0 rgb(var(--tint) / 0.35);
 }
 @keyframes drop {
   0% { transform: translateY(calc(var(--chart-h, 400px) * -1)) scaleY(1.4); opacity: 0; }
-  15% { opacity: 1; }
-  70% { transform: translateY(0) scaleY(1); }
-  82% { transform: translateY(0) scale(1.08, 0.7); }
+  20% { opacity: 1; }
   100% { transform: none; }
 }
-.blockQuick { animation-duration: 0.7s; }
+@keyframes squash { 40% { transform: scale(1.08, 0.7); } }
+.blockQuick { --fall: 0.5s; }
 /* Indoor (treadmill) runs: diagonal stripes over the pace colour. */
 .blockIndoor::after {
   content: "";
@@ -528,7 +531,7 @@
   background: var(--gold);
   box-shadow: none;
   z-index: 1;
-  animation: drop 0.7s cubic-bezier(0.45, 0, 0.6, 1.4) both;
+  --fall: 0.49s;
 }
 
 .blockStar {
@@ -598,20 +601,23 @@
 .chartRacing .colTotal { opacity: 0; }
 .yearLines { position: absolute; left: 0; bottom: 0; overflow: visible; pointer-events: none; animation: reveal 0.5s ease; }
 .yearLines path { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
-.yearLines path.lineNow { stroke: var(--pink); }
-.yearLines path.lineBefore { stroke: var(--muted); stroke-width: 2.5; }
+.yearLines path.lineNow { stroke: var(--good); }
+.yearLines path.lineBefore { stroke: var(--muted); stroke-width: 3; stroke-dasharray: 0.1 7; }
 .yearLines text { font-family: var(--mono); font-size: 13px; font-weight: 700; }
-.yearLines g.lineNow { fill: var(--pink); }
+.yearLines g.lineNow { fill: var(--good); }
 .yearLines g.lineBefore { fill: var(--muted); }
 .yearScore { display: flex; gap: 16px; font-variant-numeric: tabular-nums; }
-.yearScore .scoreNow, .yearScore .scoreNow b { color: var(--pink); }
+.yearScore .scoreNow, .yearScore .scoreNow b { color: var(--good); }
 .yearScore .scoreBefore, .yearScore .scoreBefore b { color: var(--muted); }
 
 /* ---------- Race pause (chart keeps its colour) ---------- */
 
 .blockFocus {
   z-index: 3;
-  animation: drop 0.7s cubic-bezier(0.45, 0, 0.6, 1.4) both, focusPulse 1.4s ease-in-out 0.7s infinite;
+  animation:
+    drop var(--fall) cubic-bezier(0.45, 0, 0.6, 1.4) var(--wait, 0ms) both,
+    squash 0.17s ease-out calc(var(--wait, 0ms) + var(--fall)),
+    focusPulse 1.4s ease-in-out 0.7s infinite;
 }
 .raceTickerLine { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; }
 .raceTickerLine .pb { font-size: 10px; padding: 3px 7px; text-transform: uppercase; letter-spacing: 0.06em; }
@@ -643,39 +649,7 @@
   transform-origin: left;
   animation: holdBar var(--hold) linear forwards;
 }
-/* Fades just before the pause ends, so it's gone when the next runs fall. */
-.tickerLeaving {
-  animation:
-    raceTick 0.6s cubic-bezier(0.3, 1.6, 0.5, 1),
-    leave 0.25s ease-in calc(var(--hold) - 250ms) forwards;
-}
-@keyframes leave { to { opacity: 0; } }
 @keyframes holdBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-
-/* ---------- Confetti ---------- */
-
-.confetti {
-  position: fixed;
-  left: 50%;
-  top: 45%;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-  z-index: 20;
-}
-.confetti i {
-  position: absolute;
-  width: var(--w);
-  height: calc(var(--w) * 0.45);
-  background: var(--c);
-  opacity: 0;
-  animation: confetti 1.9s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
-}
-@keyframes confetti {
-  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
-  60% { opacity: 1; }
-  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 70cqh)) rotate(var(--r)); }
-}
 
 /* ---------- Races ---------- */
 
@@ -1379,16 +1353,7 @@
 /* ---------- Loader & notices ---------- */
 
 .loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; }
-.loaderBars { display: flex; gap: 6px; align-items: flex-end; height: 70px; z-index: 1; }
-.loaderBars span {
-  width: 10px;
-  height: 100%;
-  border-radius: 4px;
-  background: linear-gradient(180deg, var(--pink), var(--violet));
-  transform-origin: bottom;
-  animation: loaderBar 1.1s ease-in-out infinite alternate;
-}
-@keyframes loaderBar { from { transform: scaleY(0.15); } to { transform: scaleY(1); } }
+.loader :global(.mark) { z-index: 1; }
 .loaderText { color: var(--muted); text-align: center; z-index: 1; font-size: 16px; }
 .loaderText a { color: var(--ink); }
 .notice {

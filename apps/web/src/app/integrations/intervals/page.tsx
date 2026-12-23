@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import Logo from "@/app/Logo";
+import Mark from "@/app/Mark";
 
 type Connection = {
   connected: boolean;
@@ -224,7 +225,7 @@ export default function IntervalsIntegrationPage() {
     <main className="dashboard-page">
       <header className="dashboard-header">
         <div className="dashboard-brand">
-          <div className="brand-mark">Ξ</div>
+          <div className="brand-mark"><Mark motion="drop" /></div>
           <div>
             <h1><Logo /></h1>
             <span>Training management</span>

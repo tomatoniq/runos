@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Logo from "@/app/Logo";
+import Mark from "@/app/Mark";
 
 type Status = "verifying" | "success" | "error";
 
@@ -55,7 +56,7 @@ export default function VerifyEmailPage() {
     <main className="login-page">
       <section className="login-card">
         <div className="brand">
-          <div className="brand-mark">Ξ</div>
+          <div className="brand-mark"><Mark motion="drop" /></div>
 
           <div>
             <h1><Logo /></h1>

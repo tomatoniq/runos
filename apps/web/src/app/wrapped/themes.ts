@@ -14,8 +14,6 @@ export type Theme = {
   pace: [string, string];
   /** Hour-of-day bars: the original spectrum, or the pace ramp following the sun. */
   hours: "spectrum" | "ramp";
-  /** Confetti colours, or null for none. */
-  confetti: string[] | null;
 };
 
 const SANS = "var(--font-geist-sans), system-ui, sans-serif";
@@ -79,7 +77,6 @@ export const THEMES: Theme[] = [
     vars: {},
     pace: ["#3a1fa8", "#ff9ad6"],
     hours: "spectrum",
-    confetti: ["#ffd23f", "#ff3d81", "#7c5cff", "#3ee0d0", "#ffffff", "#ff8a3d"],
   },
 ];
 

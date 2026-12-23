@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import Logo from "@/app/Logo";
+import Mark from "@/app/Mark";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -46,7 +47,7 @@ export default function ForgotPasswordPage() {
     <main className="login-page">
       <section className="login-card">
         <div className="brand">
-          <div className="brand-mark">Ξ</div>
+          <div className="brand-mark"><Mark motion="drop" /></div>
 
           <div>
             <h1><Logo /></h1>

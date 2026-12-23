@@ -4,12 +4,13 @@ import { geoDistance } from "d3-geo";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Logo from "@/app/Logo";
+import Mark from "@/app/Mark";
 import BarBuild from "./BarBuild";
 import CityHeat from "./CityHeat";
 import { Flag, FlagRow } from "./Flag";
 import { countryAt, type CountryInfo } from "./geo";
 import Globe from "./Globe";
-import { Confetti, CountUp, Fit } from "./fx";
+import { CountUp, Fit } from "./fx";
 import {
   MONTHS,
   MONTHS_LONG,
@@ -174,6 +175,7 @@ export default function Story({
 
       <div className={styles.topBar}>
         <span className={styles.brand}>
+          <Mark size={18} motion="drop" />
           <Logo /> · Wrapped
         </span>
         {!sharedToken && (
@@ -462,7 +464,6 @@ function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) 
           <RaceRow key={race.id} race={race} where={raceWhere(race, places)} delay={350 + i * step} />
         ))}
       </ol>
-      {pbs > 0 && <Confetti burstKey={`races-${races.length}`} count={110} />}
     </div>
   );
 }
@@ -994,7 +995,6 @@ function Finale({
         {onYear && <ShareButton year={data.year} hasMaps={data.top_cities.length > 0} />}
         {onYear && years.length > 1 && <YearChips years={years} current={data.year} onYear={onYear} />}
       </div>
-      {pbs > 0 && <Confetti burstKey={`finale-${data.year}`} count={80} />}
     </div>
   );
 }

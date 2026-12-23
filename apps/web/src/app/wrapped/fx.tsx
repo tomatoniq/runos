@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useTheme } from "./themes";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./wrapped.module.css";
 
 export function usePrefersReducedMotion() {
@@ -62,53 +61,6 @@ export function CountUp({
     ? format(current)
     : current.toLocaleString("en-AU", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return <span className={styles.num}>{text}</span>;
-}
-
-/** A one-shot confetti burst. Change `burstKey` to fire again. */
-export function Confetti({ burstKey, count = 70 }: { burstKey: string | number; count?: number }) {
-  const reduced = usePrefersReducedMotion();
-  const colors = useTheme().confetti;
-  const pieces = useMemo(() => {
-    const palette = colors ?? ["#ffffff"];
-    // Seeded per burst so re-renders don't reshuffle mid-flight.
-    let seed = String(burstKey).split("").reduce((a, c) => a + c.charCodeAt(0), 7);
-    const rand = () => {
-      seed = (seed * 9301 + 49297) % 233280;
-      return seed / 233280;
-    };
-    return Array.from({ length: count }, (_, i) => ({
-      id: i,
-      x: (rand() - 0.5) * 120,
-      y: -(30 + rand() * 70),
-      r: (rand() - 0.5) * 1440,
-      delay: rand() * 160,
-      color: palette[i % palette.length],
-      w: 5 + rand() * 7,
-      round: rand() > 0.7,
-    }));
-  }, [burstKey, count, colors]);
-
-  if (reduced || !colors) return null;
-  return (
-    <div className={styles.confetti} aria-hidden key={burstKey}>
-      {pieces.map((p) => (
-        <i
-          key={p.id}
-          style={
-            {
-              "--x": `${p.x}cqw`,
-              "--y": `${p.y}cqh`,
-              "--r": `${p.r}deg`,
-              "--c": p.color,
-              "--w": `${p.w}px`,
-              animationDelay: `${p.delay}ms`,
-              borderRadius: p.round ? "50%" : "2px",
-            } as React.CSSProperties
-          }
-        />
-      ))}
-    </div>
-  );
 }
 
 /** Shrinks its content (never grows it) so it always fits the slide without scrolling. */

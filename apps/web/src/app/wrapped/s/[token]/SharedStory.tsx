@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Mark from "@/app/Mark";
 import Story from "../../Story";
 import { DEFAULT_THEME, ThemeContext, themeStyle } from "../../themes";
 import type { Wrapped } from "../../types";
@@ -36,6 +37,7 @@ export default function SharedStory({ token }: { token: string }) {
   }
   return (
     <main className={styles.loader} style={themeStyle(theme)}>
+      {!problem && <Mark size={64} motion="loop" />}
       <p className={styles.loaderText}>{problem || "Lacing up…"}</p>
     </main>
   );
