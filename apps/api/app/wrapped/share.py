@@ -54,6 +54,7 @@ def public_payload(payload: dict[str, Any], include_maps: bool) -> dict[str, Any
         return out
 
     result = clean(payload)
+    result["intensity"] = [m for m in result.get("intensity", []) if m["key"] != "hr"]
     if not include_maps:
         result["top_cities"] = []
     return result

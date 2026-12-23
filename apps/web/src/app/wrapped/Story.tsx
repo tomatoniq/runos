@@ -24,12 +24,13 @@ import {
   pct,
 } from "./format";
 import ShareButton from "./ShareButton";
+import Intensity from "./Intensity";
 import Weather from "./Weather";
 import { rampColor, themeStyle, useTheme, type Theme } from "./themes";
 import type { CityRoutes, Race, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "clock" | "totals" | "highlights" | "rhythm" | "weather" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "clock" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
 
 const EARTH_KM = 40075;
 const EVEREST_M = 8849;
@@ -43,6 +44,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   rhythm: 8000,
   clock: 8500,
   weather: 9000,
+  intensity: 8000,
   beyond: 6000,
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
@@ -70,6 +72,7 @@ export default function Story({
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
     list.push("totals", "highlights", "rhythm", "clock");
+    if (data.intensity.length) list.push("intensity");
     if (data.weather) list.push("weather");
     if (data.other_activities.length) list.push("beyond");
     list.push("finale");
@@ -227,6 +230,11 @@ export default function Story({
         {slide === "clock" && (
           <Fit>
             <Clock data={data} />
+          </Fit>
+        )}
+        {slide === "intensity" && (
+          <Fit>
+            <Intensity measures={data.intensity} year={data.year} />
           </Fit>
         )}
         {slide === "weather" && data.weather && (

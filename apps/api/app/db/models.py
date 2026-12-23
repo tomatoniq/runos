@@ -446,3 +446,15 @@ class RunWeather(Base):
     wind_kmh: Mapped[float] = mapped_column(Float, nullable=False)
     daylight: Mapped[bool] = mapped_column(Boolean, nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class RunSpeed(Base):
+    """Seconds spent at each speed during a run (see app/wrapped/intensity.py). Empty = none recorded."""
+
+    __tablename__ = "run_speeds"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    bins: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

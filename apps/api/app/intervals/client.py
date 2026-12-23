@@ -65,3 +65,10 @@ class IntervalsClient:
         if not isinstance(result, dict):
             raise ValueError("Intervals.icu returned an invalid map response.")
         return result
+
+    def get_streams(self, activity_id: str, types: str) -> dict[str, list]:
+        """Second-by-second recordings for one activity, by type (e.g. "time,velocity_smooth")."""
+        result = self._get(f"/activity/{quote(activity_id, safe='')}/streams.json", {"types": types})
+        if not isinstance(result, list):
+            raise ValueError("Intervals.icu returned an invalid streams response.")
+        return {s["type"]: s.get("data") or [] for s in result if isinstance(s, dict) and "type" in s}

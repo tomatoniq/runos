@@ -82,6 +82,7 @@ export type Wrapped = {
   places: Place[];
   journey: JourneyLeg[];
   weather: WeatherYear | null;
+  intensity: IntensityMeasure[];
   top_cities: number[]; // indexes into places: more than 10 runs, busiest first
   geo: { home: Place; furthest: Place | null; furthest_km: number; spread_km: number } | null;
   other_activities: { type: string; count: number; moving_s: number }[];
@@ -123,4 +124,18 @@ export type WeatherYear = {
   wettest: WeatherMoment | null;
   below_zero: number;
   snow_ground: number;
+};
+
+type IntensitySplit = {
+  seconds: number[]; // [easy, moderate, hard]
+  kind: "polarized" | "pyramidal" | "threshold" | "hard";
+  index: number | null;
+};
+
+export type IntensityMeasure = IntensitySplit & {
+  key: "hr" | "power" | "pace";
+  runs: number;
+  months: number[][]; // January-December, each [easy, moderate, hard] seconds
+  threshold: [number, number] | null; // at the start and end of the year: bpm, watts or seconds per km
+  previous: IntensitySplit | null;
 };

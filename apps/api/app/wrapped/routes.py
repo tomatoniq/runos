@@ -23,6 +23,7 @@ from app.wrapped.service import (
     place_labeller,
     run_years,
 )
+from app.wrapped.intensity import fetch_missing_speeds, load_intensity
 from app.wrapped.weather import fetch_missing_weather, load_weather, weather_summary
 
 router = APIRouter(prefix="/wrapped", tags=["wrapped"])
@@ -68,6 +69,7 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     ]
     payload = build_wrapped(year, runs, other, latest, place_names)
     payload["display_name"] = athlete.display_name
+    payload["intensity"] = load_intensity(db, year, runs)
     located = infer_missing_locations(runs)
     payload["weather"] = weather_summary(
         [r for r in located if r.local.year == year],
@@ -212,6 +214,7 @@ def _locate(db: Session, athlete: Athlete) -> dict[str, int] | None:
     try:
         located = fetch_missing_locations(db, athlete)
         fetch_missing_weather(db, athlete.id)  # needs the location
+        fetch_missing_speeds(db, athlete)
         return located
     except Exception:
         db.rollback()

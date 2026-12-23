@@ -1203,6 +1203,39 @@
 .clockNote { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .clockNote b { color: var(--ink); }
 
+/* ---------- Intensity ---------- */
+
+.story[data-theme="intensity"] { --a1: #6440e0; --a2: #ff9ad6; --a3: #2f6bff; }
+.zone0 { background: #6440e0; }
+.zone1 { background: #b069d0; }
+.zone2 { background: #ff9ad6; color: #2a0d1f; }
+.zoneTitle { margin-bottom: 14px; }
+.zoneTabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: var(--r-pill); background: rgb(var(--tint) / 0.08); width: fit-content; max-width: 100%; }
+.zoneTabs button { font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; padding: 9px 14px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; }
+.zoneTabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.zoneLegend { display: flex; gap: 16px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+.zoneLegend i, .zoneTiles i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 3px; }
+.zoneRows { display: flex; flex-direction: column; gap: 10px; }
+.zoneRowHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.zoneRowHead strong { font-size: 15px; color: var(--ink); }
+.zoneBar { display: flex; gap: 2px; height: 34px; border-radius: var(--r-sm); overflow: hidden; transform-origin: left; animation: growX 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
+.zoneBarSlim { height: 20px; }
+.zoneBar span { flex-basis: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; font-family: var(--mono); font-size: 13px; }
+.zoneBarSlim span { font-size: 11px; }
+.zoneTextbook { opacity: 0.6; }
+.zoneTiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.zoneTiles > div { display: flex; flex-direction: column; }
+.zoneTiles strong { font-family: var(--display); font-weight: var(--display-weight); font-size: 26px; }
+.zoneTiles small { color: var(--muted); font-size: 12px; }
+.zoneBar + .zoneRowHead { margin: 12px 0 6px; }
+.zoneMonths { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; margin-top: 10px; }
+.zoneMonths > div { text-align: center; }
+.zoneMonths > div > div { height: 96px; display: flex; flex-direction: column; gap: 1px; border-radius: 4px; overflow: hidden; transform-origin: bottom; animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
+.zoneMonths span { flex-basis: 0; }
+.zoneMonths small { font-size: 11px; color: var(--muted); }
+.zoneNote { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+@container (max-width: 560px) { .zoneTabs { width: 100%; } .zoneTabs button { flex: 1; padding: 9px 4px; font-size: 13px; } }
+
 /* ---------- Weather ---------- */
 
 .story[data-theme="weather"] { --a1: #2f6bff; --a2: #ff8a3d; --a3: #3ee0d0; }
