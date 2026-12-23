@@ -433,3 +433,8 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.brand .logo,
+.dashboard-brand .logo,
+.logo { font: inherit; font-family: var(--font-brand), sans-serif; font-weight: 300; letter-spacing: 0.04em; color: inherit; white-space: nowrap; }
+.logo b { font-weight: 800; }

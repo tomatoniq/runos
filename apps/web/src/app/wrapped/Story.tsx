@@ -3,6 +3,7 @@
 import { geoDistance } from "d3-geo";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Logo from "@/app/Logo";
 import BarBuild from "./BarBuild";
 import CityHeat from "./CityHeat";
 import { Flag, FlagRow } from "./Flag";
@@ -172,7 +173,9 @@ export default function Story({
       </nav>
 
       <div className={styles.topBar}>
-        <span className={styles.brand}>Running OS · Wrapped</span>
+        <span className={styles.brand}>
+          <Logo /> · Wrapped
+        </span>
         {!sharedToken && (
           <div className={`${styles.topRight} ${styles.noVideo}`}>
             <Link href="/account" className={styles.topLink}>

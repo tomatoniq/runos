@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import Logo from "@/app/Logo";
 
 type User = {
   id: string;
@@ -73,7 +74,7 @@ export default function Account() {
   if (loading) {
     return (
       <main className="dashboard-page">
-        <div className="dashboard-loading">Loading Running OS...</div>
+        <div className="dashboard-loading">Loading Treximos...</div>
       </main>
     );
   }
@@ -86,10 +87,10 @@ export default function Account() {
     <main className="dashboard-page">
       <header className="dashboard-header">
         <div className="dashboard-brand">
-          <div className="brand-mark">RO</div>
+          <div className="brand-mark">Ξ</div>
 
           <div>
-            <h1>Running OS</h1>
+            <h1><Logo /></h1>
             <span>Training management</span>
           </div>
         </div>

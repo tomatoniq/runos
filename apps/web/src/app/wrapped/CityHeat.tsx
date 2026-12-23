@@ -17,7 +17,7 @@ const RACE_MS = 1300; // tracing each race on top
 const HOT_AT = 14; // passes along the same street before it's at its brightest
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
-const RACE_OPACITY = 0.7; // so well-run streets show through
+const RACE_OPACITY = 0.8; // so well-run streets show through
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */

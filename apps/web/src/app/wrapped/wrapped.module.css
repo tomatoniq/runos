@@ -1624,3 +1624,5 @@
 .shareActions button:disabled { opacity: 0.5; }
 .shareActions .sharePrimary { background: var(--gold); border-color: var(--gold); color: var(--race-ink); font-weight: 700; }
 .shareBody .shareMessage { min-height: 1.4em; font-size: 13px; color: var(--ink); }
+
+.brand > span { font-size: 1.15em; color: var(--ink); }

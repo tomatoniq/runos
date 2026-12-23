@@ -4,7 +4,7 @@ import { Unbounded } from "next/font/google";
 const display = Unbounded({ variable: "--font-display", subsets: ["latin"], weight: ["400", "600", "800", "900"] });
 
 export const metadata: Metadata = {
-  title: "Running Wrapped · Running OS",
+  title: "Wrapped · Treximos",
   description: "My year in running.",
   // Already dark: ask Dark Reader not to recolour it (it turns black-on-yellow text white).
   other: { "darkreader-lock": "true" },

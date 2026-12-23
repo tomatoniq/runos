@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import Logo from "@/app/Logo";
 
 type Athlete = {
   athlete_id: string;
@@ -77,7 +78,7 @@ export default function ProfilePage() {
       setTimezone(data.timezone);
       setMessage("Profile saved.");
     } catch {
-      setMessage("Unable to connect to Running OS.");
+      setMessage("Unable to connect to Treximos.");
     } finally {
       setSaving(false);
     }
@@ -110,10 +111,10 @@ export default function ProfilePage() {
     <main className="dashboard-page">
       <header className="dashboard-header">
         <div className="dashboard-brand">
-          <div className="brand-mark">RO</div>
+          <div className="brand-mark">Ξ</div>
 
           <div>
-            <h1>Running OS</h1>
+            <h1><Logo /></h1>
             <span>Training management</span>
           </div>
         </div>

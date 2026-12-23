@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import Logo from "@/app/Logo";
 
 type Mode = "login" | "register";
+
+// Sign-ups are closed. To reopen: set this to true and SIGNUPS_ENABLED=true for the API.
+const SIGNUPS_OPEN: boolean = false;
 
 export default function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
@@ -52,7 +56,7 @@ export default function LoginPage() {
 
       window.location.href = "/";
     } catch {
-      setMessage("Unable to connect to Running OS.");
+      setMessage("Unable to connect to Treximos.");
     } finally {
       setLoading(false);
     }
@@ -62,15 +66,15 @@ export default function LoginPage() {
     <main className="login-page">
       <section className="login-card">
         <div className="brand">
-          <div className="brand-mark">RO</div>
+          <div className="brand-mark">Ξ</div>
 
           <div>
-            <h1>Running OS</h1>
+            <h1><Logo /></h1>
             <p>Training management system</p>
           </div>
         </div>
 
-        <div className="auth-tabs">
+        {SIGNUPS_OPEN && <div className="auth-tabs">
           <button
             type="button"
             className={mode === "login" ? "active" : ""}
@@ -92,7 +96,7 @@ export default function LoginPage() {
           >
             Create account
           </button>
-        </div>
+        </div>}
 
         <form className="login-form" onSubmit={handleSubmit}>
           <h2>{mode === "login" ? "Welcome back" : "Create your account"}</h2>

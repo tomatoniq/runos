@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
@@ -39,6 +40,11 @@ def register(
     request: RegisterRequest,
     db: Session = Depends(get_db),
 ):
+    if os.getenv("SIGNUPS_ENABLED", "").lower() != "true":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="New accounts are closed at the moment.",
+        )
     try:
         register_user(
             db,
@@ -89,7 +95,7 @@ def login(
         key="session_token",
         value=token,
         httponly=True,
-        secure=False,  # HTTPS will be enabled before production.
+        secure=os.getenv("APP_BASE_URL", "").startswith("https://"),
         samesite="lax",
         max_age=60 * 60 * 24 * 30,
     )

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import Logo from "@/app/Logo";
 
 export default function ResetPasswordPage() {
   const [token, setToken] = useState("");
@@ -50,7 +51,7 @@ export default function ResetPasswordPage() {
       setMessage("Your password has been changed successfully.");
     } catch (error) {
       console.error(error);
-      setMessage("Unable to connect to Running OS.");
+      setMessage("Unable to connect to Treximos.");
     } finally {
       setLoading(false);
     }
@@ -60,10 +61,10 @@ export default function ResetPasswordPage() {
     <main className="login-page">
       <section className="login-card">
         <div className="brand">
-          <div className="brand-mark">RO</div>
+          <div className="brand-mark">Ξ</div>
 
           <div>
-            <h1>Running OS</h1>
+            <h1><Logo /></h1>
             <p>Training management system</p>
           </div>
         </div>

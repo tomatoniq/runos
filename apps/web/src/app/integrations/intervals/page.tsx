@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import Logo from "@/app/Logo";
 
 type Connection = {
   connected: boolean;
@@ -97,7 +98,7 @@ export default function IntervalsIntegrationPage() {
         const data = await readJson<Connection>(response);
         if (!data) {
           if (active) {
-            setPageError("Running OS returned an invalid connection response.");
+            setPageError("Treximos returned an invalid connection response.");
           }
           return;
         }
@@ -110,7 +111,7 @@ export default function IntervalsIntegrationPage() {
         }
       } catch {
         if (active) {
-          setPageError("Unable to connect to Running OS.");
+          setPageError("Unable to connect to Treximos.");
         }
       } finally {
         if (active) {
@@ -161,7 +162,7 @@ export default function IntervalsIntegrationPage() {
         } else if (response.status === 502) {
           setMessage("Intervals.icu is unavailable right now. Try again shortly.");
         } else {
-          setMessage("Running OS could not save this connection. Try again.");
+          setMessage("Treximos could not save this connection. Try again.");
         }
         return;
       }
@@ -170,7 +171,7 @@ export default function IntervalsIntegrationPage() {
       setApiKey("");
       setMessage("Intervals.icu connected successfully.");
     } catch {
-      setMessage("Unable to connect to Running OS. Check your connection and try again.");
+      setMessage("Unable to connect to Treximos. Check your connection and try again.");
     } finally {
       setConnecting(false);
     }
@@ -196,7 +197,7 @@ export default function IntervalsIntegrationPage() {
       }
 
       if (!response.ok) {
-        setMessage("Running OS could not disconnect Intervals.icu. Try again.");
+        setMessage("Treximos could not disconnect Intervals.icu. Try again.");
         return;
       }
 
@@ -205,7 +206,7 @@ export default function IntervalsIntegrationPage() {
       setApiKey("");
       setMessage("Intervals.icu has been disconnected.");
     } catch {
-      setMessage("Unable to connect to Running OS. Check your connection and try again.");
+      setMessage("Unable to connect to Treximos. Check your connection and try again.");
     } finally {
       setDisconnecting(false);
     }
@@ -223,9 +224,9 @@ export default function IntervalsIntegrationPage() {
     <main className="dashboard-page">
       <header className="dashboard-header">
         <div className="dashboard-brand">
-          <div className="brand-mark">RO</div>
+          <div className="brand-mark">Ξ</div>
           <div>
-            <h1>Running OS</h1>
+            <h1><Logo /></h1>
             <span>Training management</span>
           </div>
         </div>

@@ -1,14 +1,17 @@
 from fastapi import FastAPI
 
 from app.auth.routes import router as auth_router
+from app.limits import limit_requests
 from app.intervals.routes import router as intervals_router
 from app.wrapped.routes import router as wrapped_router
 
 
 app = FastAPI(
-    title="Running OS API",
+    title="Treximos API",
     version="0.1.0",
 )
+
+app.middleware("http")(limit_requests)
 
 app.include_router(auth_router)
 app.include_router(intervals_router)

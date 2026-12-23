@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import Logo from "@/app/Logo";
 
 type Status = "verifying" | "success" | "error";
 
@@ -43,7 +44,7 @@ export default function VerifyEmailPage() {
       } catch (error) {
         console.error(error);
         setStatus("error");
-        setMessage("Unable to connect to Running OS.");
+        setMessage("Unable to connect to Treximos.");
       }
     }
 
@@ -54,10 +55,10 @@ export default function VerifyEmailPage() {
     <main className="login-page">
       <section className="login-card">
         <div className="brand">
-          <div className="brand-mark">RO</div>
+          <div className="brand-mark">Ξ</div>
 
           <div>
-            <h1>Running OS</h1>
+            <h1><Logo /></h1>
             <p>Training management system</p>
           </div>
         </div>

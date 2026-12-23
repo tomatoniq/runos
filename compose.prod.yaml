@@ -20,7 +20,8 @@ services:
     image: running-os-api:prod
     volumes: !reset []
     environment:
-      APP_BASE_URL: https://running.170-64-167-231.sslip.io
+      APP_BASE_URL: https://treximos.com
+    cpus: 1.0 # of 2, so a flood here leaves room for everything else
     mem_limit: 256m
     logging: *logging
 
@@ -31,6 +32,7 @@ services:
     image: running-os-web:prod
     ports: !reset []
     volumes: !reset []
+    cpus: 1.0 # of 2, so a flood here leaves room for everything else
     mem_limit: 384m
     logging: *logging
     networks:
