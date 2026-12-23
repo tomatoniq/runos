@@ -41,9 +41,9 @@ function Moment({ label, value, moment, note, delay }: { label: string; value: s
       {note && <span className={styles.wxDetail}>{note}</span>}
       <span className={styles.wxDetail}>
         <Flag country={countryAt(moment.lat, moment.lng)} />
-        {moment.place ? `${moment.place} · ` : ""}
-        {fmtDate(moment.date, false)}
+        {moment.place ?? fmtDate(moment.date, false)}
       </span>
+      {moment.place && <span className={styles.wxDetail}>{fmtDate(moment.date, false)}</span>}
     </div>
   );
 }
