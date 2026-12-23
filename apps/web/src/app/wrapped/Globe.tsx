@@ -138,7 +138,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
   const detailed = useDetailedCountries();
   const placeInfos = useMemo(() => places.map((p) => countryAt(p.lat, p.lng)), [places]);
   const placeCountries = useMemo(() => placeInfos.map((c) => c?.name ?? null), [placeInfos]);
-  // Countries in order of the first run in each, for the flag row and country list.
+  // Countries in order of the first run in each, for the flag row.
   const yearCountries = useMemo(() => {
     const first = new Map<string, { country: CountryInfo; date: string }>();
     placeInfos.forEach((c, i) => {
@@ -334,7 +334,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
   const homeIndex = home ? places.findIndex((p) => p.lat === home.lat && p.lng === home.lng) : -1;
   const furthest = geo?.furthest ?? null;
   const furthestIndex = furthest ? places.findIndex((p) => p.lat === furthest.lat && p.lng === furthest.lng) : -1;
-  const ranked = [...places.map((p, i) => ({ p, i }))].sort((a, b) => b.p.runs - a.p.runs).slice(0, 6);
+  const ranked = [...places.map((p, i) => ({ p, i }))].sort((a, b) => b.p.runs - a.p.runs).slice(0, 5);
 
   return (
     <div className={styles.mapSlide} onClick={onClick}>
@@ -507,16 +507,6 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
               </li>
             ))}
           </ol>
-          {yearCountries.length > 0 && (
-            <p className={`${styles.muted} ${styles.countryList}`}>
-              {yearCountries.map((c) => (
-                <span key={c.name}>
-                  <Flag country={c} />
-                  {c.name}
-                </span>
-              ))}
-            </p>
-          )}
         </aside>
       </div>
 
