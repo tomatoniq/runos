@@ -1,6 +1,6 @@
 import { Flag } from "./Flag";
 import { CountUp } from "./fx";
-import { fmtDate, fmtTimeOfDay } from "./format";
+import { fmtDate } from "./format";
 import { countryAt } from "./geo";
 import { rampColor } from "./themes";
 import type { WeatherMoment, WeatherYear } from "./types";
@@ -38,12 +38,12 @@ function Moment({ label, value, moment, note, delay }: { label: string; value: s
     <div className={`${styles.wxCard} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={styles.statLabel}>{label}</span>
       <strong>{value}</strong>
+      {note && <span className={styles.wxDetail}>{note}</span>}
       <span className={styles.wxDetail}>
         <Flag country={countryAt(moment.lat, moment.lng)} />
         {moment.place ? `${moment.place} · ` : ""}
-        {fmtDate(moment.date, false)}, {fmtTimeOfDay(moment.date)}
+        {fmtDate(moment.date, false)}
       </span>
-      {note && <span className={styles.wxDetail}>{note}</span>}
     </div>
   );
 }
