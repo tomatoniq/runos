@@ -56,7 +56,7 @@ const INTRO_SPIN_MS = 1600;
 const HOLD_PER_STAY_MS = 600;
 const ZOOM_OUT_MS = 700;
 const ZOOM_IN_MS = 1000;
-const NEARBY_DEG = 12; // closer than this: pan across at country level instead of zooming out
+const NEARBY_DEG = 25; // about 2,800 km. Closer than this: pan across at country level instead of zooming out
 const DEFAULT_ZOOM = 4;
 const MIN_ZOOM = 1.6;
 const MAX_ZOOM = 7;
@@ -212,7 +212,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
           if (stopped()) break;
           await animateView(target, targetZoom, ZOOM_IN_MS);
         } else {
-          await animateView(target, targetZoom, i === 0 ? ZOOM_IN_MS : 1000, draw);
+          await animateView(target, targetZoom, i === 0 ? ZOOM_IN_MS : Math.max(1000, angle * 60), draw);
         }
         if (stopped()) break;
         setTravel(null);
