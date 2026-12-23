@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Story from "./Story";
-import { ThemeContext, themeByKey, themeStyle } from "./themes";
+import { DEFAULT_THEME, ThemeContext, themeStyle } from "./themes";
 import type { Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -10,8 +10,8 @@ type Phase = "auth" | "syncing" | "loading" | "ready" | "empty" | "error";
 
 const PHASE_TEXT: Record<string, string> = {
   auth: "Warming up…",
-  syncing: "Pulling your latest runs from Intervals.icu…",
-  loading: "Lacing up your year…",
+  syncing: "Pulling my latest runs from Intervals.icu…",
+  loading: "Lacing up my year…",
 };
 
 export default function WrappedPage() {
@@ -20,23 +20,7 @@ export default function WrappedPage() {
   const [data, setData] = useState<Wrapped | null>(null);
   const [notice, setNotice] = useState("");
   const [video, setVideo] = useState(false);
-  const [themeKey, setThemeKey] = useState("neon");
-  const theme = themeByKey(themeKey);
-
-  // Theme: ?theme= in the link wins (so video-mode links keep their look), then the last one picked here.
-  useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("theme");
-    const saved = window.localStorage.getItem("wrapped-theme");
-    setThemeKey(themeByKey(fromUrl ?? saved).key);
-  }, []);
-
-  const chooseTheme = useCallback((key: string) => {
-    setThemeKey(key);
-    window.localStorage.setItem("wrapped-theme", key);
-    const url = new URL(window.location.href);
-    url.searchParams.set("theme", key);
-    window.history.replaceState(null, "", url);
-  }, []);
+  const theme = DEFAULT_THEME;
 
   const loadYear = useCallback(async (year: number) => {
     setPhase("loading");
@@ -128,7 +112,6 @@ export default function WrappedPage() {
           years={years}
           video={video}
           onResynced={onResynced}
-          onTheme={chooseTheme}
           onYear={(y) => loadYear(y).catch(() => setPhase("error"))}
         />
         </ThemeContext.Provider>

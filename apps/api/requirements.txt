@@ -11,3 +11,4 @@ email-validator
 cryptography
 requests
 httpx
+shapely

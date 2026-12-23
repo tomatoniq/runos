@@ -1,0 +1,309 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Flag } from "./Flag";
+import { usePrefersReducedMotion } from "./fx";
+import { fmtNumber } from "./format";
+import { countryAt } from "./geo";
+import { rampColor, useTheme } from "./themes";
+import type { CityRoutes, Place } from "./types";
+import styles from "./wrapped.module.css";
+
+type Pt = [number, number]; // x, y in metres from the city centre (y down)
+
+const DRAW_MS = 4200; // painting on all the everyday runs
+const TRACE_MS = 800; // each one, start to finish (many overlap)
+const RACE_MS = 1300; // tracing each race on top
+const HOT_AT = 14; // passes along the same street before it's at its brightest
+const HEAT_WIDTH = 3;
+const RACE_WIDTH = 3;
+const RACE_OPACITY = 0.7; // so well-run streets show through
+const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
+
+/** Google encoded polyline -> [lat, lng] pairs. */
+function decodeLine(line: string): Pt[] {
+  const out: Pt[] = [];
+  const at = [0, 0];
+  let i = 0;
+  let axis = 0;
+  while (i < line.length) {
+    let shift = 0;
+    let result = 0;
+    let b: number;
+    do {
+      b = line.charCodeAt(i++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    at[axis] += result & 1 ? ~(result >> 1) : result >> 1;
+    if (axis) out.push([at[0] / 1e5, at[1] / 1e5]);
+    axis ^= 1;
+  }
+  return out;
+}
+
+const lengthOf = (l: Pt[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+
+/** The span holding the middle `keep` of the running, so one far-flung run doesn't shrink the map. */
+function span(samples: number[], keep: number): [number, number] {
+  const s = [...samples].sort((a, b) => a - b);
+  const cut = (1 - keep) / 2;
+  return [s[Math.floor(cut * (s.length - 1))], s[Math.ceil((1 - cut) * (s.length - 1))]];
+}
+
+type Prepared = {
+  water: { areas: Pt[][][]; rivers: Pt[][] } | null;
+  runs: Pt[][][]; races: { name: string; lines: Pt[][] }[]; box: [number, number, number, number] };
+
+function prepare(city: CityRoutes, place: Place): Prepared {
+  const k = Math.cos((place.lat * Math.PI) / 180) * 111_195;
+  const toXY = (line: string): Pt[] => decodeLine(line).map(([lat, lng]) => [(lng - place.lng) * k, (place.lat - lat) * 111_195]);
+  const runs: Pt[][][] = [];
+  const races: Prepared["races"] = [];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const raceXs: number[] = [];
+  const raceYs: number[] = [];
+  for (const route of city.routes) {
+    const lines = route.lines.map(toXY);
+    if (route.race) races.push({ name: route.race, lines });
+    else runs.push(lines);
+    for (const l of lines) {
+      // Simplified lines have uneven points: sample every ~100 m so distance counts, not detail.
+      for (let i = 1; i < l.length; i++) {
+        const n = Math.max(1, Math.round(Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]) / 100));
+        for (let j = 0; j < n; j++) {
+          const x = l[i - 1][0] + ((l[i][0] - l[i - 1][0]) * j) / n;
+          const y = l[i - 1][1] + ((l[i][1] - l[i - 1][1]) * j) / n;
+          (route.race ? raceXs : xs).push(x);
+          (route.race ? raceYs : ys).push(y);
+        }
+      }
+    }
+  }
+  const [x0, x1] = span(xs.length ? xs : raceXs, 0.95);
+  const [y0, y1] = span(ys.length ? ys : raceYs, 0.95);
+  // Races always fit in the frame.
+  return {
+    water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
+    runs,
+    races,
+    box: [
+      raceXs.reduce((a, b) => Math.min(a, b), x0),
+      raceYs.reduce((a, b) => Math.min(a, b), y0),
+      raceXs.reduce((a, b) => Math.max(a, b), x1),
+      raceYs.reduce((a, b) => Math.max(a, b), y1),
+    ],
+  };
+}
+
+export default function CityHeat({ city, place, failed }: { city: CityRoutes | undefined; place: Place; failed: boolean }) {
+  const theme = useTheme();
+  const reduced = usePrefersReducedMotion();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const waterRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState<[number, number] | null>(null);
+  const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
+  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place) : null), [city, place]);
+  const country = countryAt(place.lat, place.lng);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setSize([el.clientWidth, el.clientHeight]);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !prepared || !size || !size[0] || !size[1]) return;
+    const [w, h] = size;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(w * dpr);
+    const H = Math.round(h * dpr);
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    const heat = document.createElement("canvas");
+    heat.width = W;
+    heat.height = H;
+    const hctx = heat.getContext("2d", { willReadFrequently: true });
+    if (!ctx || !hctx) return;
+
+    const [x0, y0, x1, y1] = prepared.box;
+    const pad = 18 * dpr;
+    const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - pad * 2) / Math.max(500, y1 - y0));
+    const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, H / 2 + (p[1] - (y0 + y1) / 2) * scale];
+    const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
+    setScaleBar({ km: barKm, px: (barKm * 1000 * scale) / dpr });
+
+    const waterCanvas = waterRef.current;
+    const wctx = waterCanvas?.getContext("2d");
+    if (waterCanvas && wctx) {
+      waterCanvas.width = W;
+      waterCanvas.height = H;
+      if (prepared.water) {
+        const colour = getComputedStyle(waterCanvas).color;
+        wctx.fillStyle = wctx.strokeStyle = colour;
+        wctx.lineWidth = 1.5 * dpr;
+        wctx.lineJoin = wctx.lineCap = "round";
+        const shape = new Path2D();
+        for (const ring of prepared.water.areas.flat()) {
+          ring.forEach((p, i) => (i ? shape.lineTo(...px(p)) : shape.moveTo(...px(p))));
+          shape.closePath();
+        }
+        wctx.fill(shape, "evenodd");
+        const rivers = new Path2D();
+        for (const l of prepared.water.rivers) l.forEach((p, i) => (i ? rivers.lineTo(...px(p)) : rivers.moveTo(...px(p))));
+        wctx.stroke(rivers);
+      }
+    }
+
+    const frameCanvas = document.createElement("canvas");
+    frameCanvas.width = W;
+    frameCanvas.height = H;
+    const fctx = frameCanvas.getContext("2d", { willReadFrequently: true });
+    if (!fctx) return;
+
+    /** The first `t` (0-1) of a route, by distance. */
+    const partial = (lines: Pt[][], total: number, t: number) => {
+      const path = new Path2D();
+      let left = t >= 1 ? Infinity : total * t;
+      for (const l of lines) {
+        if (left <= 0) break;
+        path.moveTo(...px(l[0]));
+        for (let i = 1; i < l.length && left > 0; i++) {
+          const d = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
+          const f = d > left ? left / d : 1;
+          path.lineTo(...px([l[i - 1][0] + (l[i][0] - l[i - 1][0]) * f, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * f]));
+          left -= d;
+        }
+      }
+      return path;
+    };
+    const total = (lines: Pt[][]) => lines.reduce((sum, l) => sum + lengthOf(l), 0);
+
+    // Heat value -> colour: the pace ramp's dark-to-light, ending near white.
+    const lut = new Uint8ClampedArray(256 * 4);
+    for (let v = 1; v < 256; v++) {
+      const passes = v / PASS;
+      const t = Math.min(1, Math.log(Math.max(1, passes)) / Math.log(HOT_AT));
+      const [r, g, b] = (rampColor(theme.pace, 0.18 + 0.82 * t).match(/\d+/g) ?? []).map(Number);
+      const white = Math.max(0, t - 0.75) * 2.4;
+      lut[v * 4] = r + (255 - r) * white;
+      lut[v * 4 + 1] = g + (255 - g) * white;
+      lut[v * 4 + 2] = b + (255 - b) * white;
+      lut[v * 4 + 3] = 255 * Math.min(1, passes);
+    }
+
+    // Opaque black first: on a transparent canvas, reading back soft edges gives wrong values.
+    hctx.fillStyle = "#000";
+    hctx.fillRect(0, 0, W, H);
+    for (const c of [hctx, fctx]) {
+      c.strokeStyle = `rgb(${PASS} 0 0)`;
+      c.lineWidth = HEAT_WIDTH * dpr;
+      c.lineJoin = c.lineCap = "round";
+    }
+    hctx.globalCompositeOperation = "lighter";
+    const heated = ctx.createImageData(W, H);
+    // Whole pixels at a time: this runs every frame while the routes paint on.
+    const lut32 = new Uint32Array(lut.buffer);
+    const heated32 = new Uint32Array(heated.data.buffer);
+    const colourise = () => {
+      const src = fctx.getImageData(0, 0, W, H).data;
+      for (let i = 0; i < heated32.length; i++) heated32[i] = lut32[src[i * 4]];
+    };
+    const runLengths = prepared.runs.map(total);
+    const raceLengths = prepared.races.map((r) => total(r.lines));
+    const gold = getComputedStyle(canvas).getPropertyValue("--gold") || "#ffd23f";
+    const drawRace = (index: number, t: number) => {
+      ctx.lineJoin = ctx.lineCap = "round";
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = RACE_WIDTH * dpr;
+      ctx.globalAlpha = RACE_OPACITY;
+      ctx.stroke(partial(prepared.races[index].lines, raceLengths[index], t));
+      ctx.globalAlpha = 1;
+    };
+
+    const count = prepared.runs.length;
+    const drawMs = count ? DRAW_MS : 0;
+    const gap = count > 1 ? (DRAW_MS - TRACE_MS) / (count - 1) : 0; // between one run starting and the next
+    let finished = 0; // runs fully drawn onto the heat layer
+    let painted = false;
+    let frame = 0;
+    const start = performance.now() + 500;
+    const tick = (now: number) => {
+      const elapsed = reduced ? Infinity : now - start;
+      if (!painted) {
+        const progress = (i: number) => (elapsed - i * gap) / TRACE_MS;
+        // Runs start in order and take equally long, so they finish in order too. One stroke
+        // per run, so laps within a run count once.
+        while (finished < count && progress(finished) >= 1) {
+          hctx.stroke(partial(prepared.runs[finished], runLengths[finished], 1));
+          finished++;
+        }
+        fctx.globalCompositeOperation = "copy";
+        fctx.drawImage(heat, 0, 0);
+        fctx.globalCompositeOperation = "lighter";
+        for (let i = finished; i < count && progress(i) > 0; i++) fctx.stroke(partial(prepared.runs[i], runLengths[i], progress(i)));
+        colourise();
+        painted = finished === count;
+      }
+      ctx.putImageData(heated, 0, 0);
+      const raceTime = elapsed - drawMs;
+      prepared.races.forEach((_, i) => {
+        const t = Math.min(1, (raceTime - i * RACE_MS) / RACE_MS);
+        if (t > 0) drawRace(i, t);
+      });
+      if (!painted || elapsed < drawMs + prepared.races.length * RACE_MS) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [prepared, size, reduced, theme]);
+
+  return (
+    <div className={styles.city}>
+      <div className={styles.cityHead}>
+        <p className={styles.kicker}>My routes in</p>
+        <h2 className={styles.h2}>{place.label ?? country?.name ?? "This city"}</h2>
+        <p className={styles.cityStats}>
+          <Flag country={country} />
+          <b>{place.runs}</b> runs · <b>{fmtNumber(place.km)}</b> km
+        </p>
+      </div>
+      <div className={styles.cityMap} ref={wrapRef}>
+        <canvas ref={waterRef} className={styles.cityWater} aria-hidden />
+        <canvas ref={canvasRef} role="img" aria-label={`Heatmap of my running routes in ${place.label ?? "this city"}`} />
+        {prepared?.water && <small className={styles.cityCredit}>Water © OpenStreetMap contributors</small>}
+        {!prepared && (
+          <p className={styles.cityEmpty}>
+            {failed ? "Couldn't load these routes." : city ? "These routes haven't synced yet." : "Loading routes…"}
+          </p>
+        )}
+      </div>
+      <div className={styles.cityLegend}>
+        <span>
+          once <i className={styles.legendBar} /> often
+        </span>
+        {prepared?.races.map((r, i) => (
+          <span
+            key={i}
+            className={`${styles.cityRace} ${styles.reveal}`}
+            style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + i * RACE_MS}ms` } as React.CSSProperties}
+          >
+            <i /> {r.name}
+          </span>
+        ))}
+        {scaleBar && prepared && (
+          <span className={styles.scaleBar} style={{ width: scaleBar.px }}>
+            {scaleBar.km} km
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

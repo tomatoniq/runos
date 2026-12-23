@@ -16,6 +16,7 @@ from sqlalchemy import extract
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityLocation
+from app.wrapped.tracks import decode
 
 RUN_TYPES = {"Run", "VirtualRun", "TrailRun"}
 MIN_FASTEST_KM = 5.0
@@ -219,6 +220,57 @@ def cluster_runs(runs: list[Run]) -> list[dict[str, Any]]:
         home["lng"] += (run.lng - home["lng"]) / n
 
     return clusters
+
+
+MIN_CITY_RUNS = 10
+MAX_CITIES = 5
+# Track points further than this from the city are glitches (or a wrong-continent GPS fix).
+CITY_REACH_KM = 45.0
+
+
+def top_cities(places: list[dict[str, Any]]) -> list[int]:
+    """Indexes of places with more than MIN_CITY_RUNS runs, most runs first."""
+    busy = [i for i, p in enumerate(places) if p["runs"] > MIN_CITY_RUNS]
+    return sorted(busy, key=lambda i: -places[i]["runs"])[:MAX_CITIES]
+
+
+def top_city_centres(runs_all: list[Run]) -> list[tuple[float, float]]:
+    """Centres of every year's top cities (the same city can appear once per year)."""
+    runs_all = infer_missing_locations(runs_all)
+    centres = []
+    for year in sorted({r.local.year for r in runs_all}, reverse=True):
+        places = build_places([r for r in runs_all if r.local.year == year])
+        centres += [(places[i]["lat"], places[i]["lng"]) for i in top_cities(places)]
+    return centres
+
+
+def city_routes(year: int, runs_all: list[Run], tracks: dict[str, str]) -> list[dict[str, Any]]:
+    """The routes run in each top city that year, oldest first.
+
+    ``tracks`` maps run id to its stored lines. ``place`` indexes into the year's places.
+    """
+    runs = [r for r in infer_missing_locations(runs_all) if r.local.year == year]
+    clusters = cluster_runs(runs)
+    cities = []
+    for i in top_cities(build_places(runs)):
+        centre = (clusters[i]["lat"], clusters[i]["lng"])
+        routes = []
+        for run in clusters[i]["runs"]:
+            lines = [
+                line
+                for line in (tracks.get(run.id) or "").split()
+                if haversine_km(centre, decode(line)[0]) <= CITY_REACH_KM
+            ]
+            if lines:
+                routes.append(
+                    {
+                        "date": run.local.date().isoformat(),
+                        "race": run.name if run.is_race else None,
+                        "lines": lines,
+                    }
+                )
+        cities.append({"place": i, "centre": centre, "routes": routes})
+    return cities
 
 
 def build_journey(runs: list[Run]) -> list[dict[str, Any]]:
@@ -547,6 +599,10 @@ def build_wrapped(
         "months": months,
         "totals": totals,
         "previous_year": prev_totals,
+        # [date, km] for each of last year's runs, for the day-by-day race against it.
+        "previous_days": [
+            [r.local.date().isoformat(), round(r.km, 2)] for r in sorted(previous_year, key=lambda r: r.local)
+        ],
         "races": [_race_payload(r, runs_all, labeller) for r in runs if r.is_race],
         "highlights": {
             "longest_run": run_payload(longest) if longest else None,
@@ -570,6 +626,7 @@ def build_wrapped(
         },
         "places": (places := build_places(runs, place_names)),
         "journey": build_journey(runs),
+        "top_cities": top_cities(places),
         "geo": geo_summary(places),
         "other_activities": sorted(
             ({"type": t, **v} for t, v in other.items()),
@@ -601,6 +658,15 @@ def load_year_activities(
         elif row.activity_type and local_start(row).year == year:
             other.append((row.activity_type, row.moving_time_seconds or row.elapsed_time_seconds or 0))
     return runs, other, latest
+
+
+def load_tracks(db: Session, athlete_id: Any) -> dict[str, str]:
+    rows = (
+        db.query(ActivityLocation.activity_id, ActivityLocation.track)
+        .join(Activity, Activity.id == ActivityLocation.activity_id)
+        .filter(Activity.athlete_id == athlete_id, ActivityLocation.track.is_not(None))
+    )
+    return {str(activity_id): track for activity_id, track in rows}
 
 
 def run_years(db: Session, athlete_id: Any) -> list[int]:

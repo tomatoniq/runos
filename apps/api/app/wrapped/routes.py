@@ -1,17 +1,29 @@
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
-from app.db.models import Activity, Athlete, AthleteMembership, IntervalsConnection, PlaceName, User
+from app.db.models import Activity, Athlete, AthleteMembership, CityWater, IntervalsConnection, PlaceName, User, WrappedShare
 from app.db.session import get_db
 from app.intervals.activity_sync import IntervalsActivitySyncError, sync_intervals_activities
 from app.wrapped.locations import fetch_missing_locations
+from app.wrapped.water import start_water_fetch, water_near
+from app.wrapped.share import get_share, public_payload, save_share
 from app.wrapped.resync import is_running, resync_status, start_resync
-from app.wrapped.service import build_wrapped, load_year_activities, run_years
+from app.wrapped.service import (
+    build_wrapped,
+    city_routes,
+    infer_missing_locations,
+    load_tracks,
+    load_year_activities,
+    place_labeller,
+    run_years,
+)
+from app.wrapped.weather import fetch_missing_weather, load_weather, weather_summary
 
 router = APIRouter(prefix="/wrapped", tags=["wrapped"])
 
@@ -49,18 +61,106 @@ def resync_progress(db: Session = Depends(get_db), user: User = Depends(get_curr
     return resync_status(_current_athlete(db, user).id) or {"status": "idle"}
 
 
-@router.get("/{year}")
-def wrapped(year: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    if not 2000 <= year <= 2100:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid year.")
-    athlete = _current_athlete(db, user)
+def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     runs, other, latest = load_year_activities(db, athlete.id, year)
     place_names = [
         (p.lat, p.lng, p.name) for p in db.query(PlaceName).filter(PlaceName.athlete_id == athlete.id)
     ]
     payload = build_wrapped(year, runs, other, latest, place_names)
     payload["display_name"] = athlete.display_name
+    located = infer_missing_locations(runs)
+    payload["weather"] = weather_summary(
+        [r for r in located if r.local.year == year],
+        load_weather(db, athlete.id),
+        place_labeller(located, place_names),
+    )
     return payload
+
+
+def _year_routes(db: Session, athlete: Athlete, year: int) -> list[dict]:
+    runs, _, _ = load_year_activities(db, athlete.id, year)
+    cities = city_routes(year, runs, load_tracks(db, athlete.id))
+    stored = db.query(CityWater).all()
+    for city in cities:
+        water = water_near(stored, *city.pop("centre"))
+        city["water"] = water.data if water else None
+    return cities
+
+
+# ---------- Shared links (public: no login, read only) ----------
+
+
+def _shared(token: str, response: Response, db: Session = Depends(get_db)) -> WrappedShare:
+    share = db.query(WrappedShare).filter(WrappedShare.token == token).first()
+    if share is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This link isn't active.")
+    response.headers["Cache-Control"] = "no-store"  # so turning a link off takes effect at once
+    return share
+
+
+@router.get("/shared/{token}")
+def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
+    athlete = db.get(Athlete, share.athlete_id)
+    return public_payload(_year_payload(db, athlete, share.year), share.include_maps)
+
+
+@router.get("/shared/{token}/routes")
+def shared_routes(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
+    if not share.include_maps:
+        return {"cities": []}
+    return {"cities": _year_routes(db, db.get(Athlete, share.athlete_id), share.year)}
+
+
+class ShareSettings(BaseModel):
+    include_maps: bool = False
+
+
+def _share_info(share: WrappedShare | None) -> dict:
+    return {"share": {"token": share.token, "include_maps": share.include_maps} if share else None}
+
+
+@router.get("/{year}/share")
+def share_status(year: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _share_info(get_share(db, _current_athlete(db, user).id, year))
+
+
+@router.put("/{year}/share")
+def share_year(
+    year: int, settings: ShareSettings, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    athlete = _current_athlete(db, user)
+    if year not in run_years(db, athlete.id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No runs that year.")
+    return _share_info(save_share(db, athlete.id, year, settings.include_maps))
+
+
+@router.delete("/{year}/share")
+def stop_sharing(year: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    share = get_share(db, _current_athlete(db, user).id, year)
+    if share:
+        db.delete(share)
+        db.commit()
+    return _share_info(None)
+
+
+# ---------- The athlete's own pages ----------
+
+
+@router.get("/{year}")
+def wrapped(year: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if not 2000 <= year <= 2100:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid year.")
+    return _year_payload(db, _current_athlete(db, user), year)
+
+
+@router.get("/{year}/routes")
+def routes(year: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Route lines for each top city's heatmap (loaded separately: it's the bulky part)."""
+    athlete = _current_athlete(db, user)
+    cities = _year_routes(db, athlete, year)
+    if any(city["water"] is None for city in cities):
+        start_water_fetch(athlete.id)  # ready for the next visit
+    return {"cities": cities}
 
 
 @router.post("/refresh")
@@ -110,7 +210,9 @@ def refresh(db: Session = Depends(get_db), user: User = Depends(get_current_user
 def _locate(db: Session, athlete: Athlete) -> dict[str, int] | None:
     """Best effort: a failure here shouldn't fail the refresh."""
     try:
-        return fetch_missing_locations(db, athlete)
+        located = fetch_missing_locations(db, athlete)
+        fetch_missing_weather(db, athlete.id)  # needs the location
+        return located
     except Exception:
         db.rollback()
         return None

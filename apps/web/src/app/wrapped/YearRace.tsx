@@ -1,0 +1,141 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { fmtDate, fmtNumber } from "./format";
+import type { Wrapped } from "./types";
+import styles from "./wrapped.module.css";
+
+const RACE_MS = 7000; // January to December
+const DAYS_IN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+type Point = [number, number]; // months into the year (0-12), km so far
+
+/** Where a date sits on the chart's month axis. By month and day, so leap years line up. */
+function monthsIn(date: string) {
+  const [, m, d] = date.slice(0, 10).split("-").map(Number);
+  return m - 1 + Math.min(1, d / DAYS_IN[m - 1]);
+}
+
+function running(days: [string, number][], until: number): Point[] {
+  const points: Point[] = [[0, 0]];
+  let km = 0;
+  for (const [date, more] of days) points.push([monthsIn(date), (km += more)]);
+  points.push([until, km]);
+  return points;
+}
+
+/** The line up to month `t`, and the distance reached by then. */
+function upTo(points: Point[], t: number): { line: Point[]; km: number } {
+  const line: Point[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const [x, y] = points[i];
+    if (x <= t) {
+      line.push(points[i]);
+      continue;
+    }
+    // Flat until the day of the next run, like the real total.
+    const last = line[line.length - 1] ?? points[0];
+    line.push([t, last[1]]);
+    return { line, km: last[1] };
+  }
+  return { line, km: line[line.length - 1][1] };
+}
+
+export type YearRaceState = { months: number; now: number; before: number; over: boolean };
+
+/** This year and last year, and how far through January-December the race has got. */
+export function useYearRace(data: Wrapped, phase: "wait" | "run" | "end", onEnd: () => void) {
+  const lines = useMemo(() => {
+    // A year still in progress stops at its latest day; last year carries on to December.
+    const until = data.as_of?.startsWith(String(data.year)) ? monthsIn(data.as_of) : 12;
+    return {
+      now: running(data.runs.map((r) => [r.date, r.km]), until),
+      before: running(data.previous_days, 12),
+    };
+  }, [data]);
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (phase !== "run") return;
+    let frame = 0;
+    let start: number | null = null;
+    const tick = (time: number) => {
+      start ??= time;
+      const p = Math.min(1, (time - start) / RACE_MS);
+      setProgress(p);
+      if (p < 1) frame = requestAnimationFrame(tick);
+      else onEnd();
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [phase, onEnd]);
+
+  const months = phase === "end" ? 12 : phase === "run" ? progress * 12 : 0;
+  const now = upTo(lines.now, months);
+  const before = upTo(lines.before, months);
+  const top = Math.max(1, lines.now[lines.now.length - 1][1], lines.before[lines.before.length - 1][1]);
+  return { months, now, before, top, over: phase === "end" };
+}
+
+type Race = ReturnType<typeof useYearRace>;
+
+export function YearLines({ race, year, width, height }: { race: Race; year: number; width: number; height: number }) {
+  const room = 34; // above the finish, for its label
+  const px = ([m, km]: Point): Point => [(m / 12) * width, height - (km / race.top) * (height - room)];
+  const path = (line: Point[]) => line.map((p, i) => `${i ? "L" : "M"}${px(p).map((v) => v.toFixed(1)).join(",")}`).join("");
+  const heads = [
+    { key: "before", year: year - 1, at: px(race.before.line[race.before.line.length - 1]), className: styles.lineBefore },
+    { key: "now", year, at: px(race.now.line[race.now.line.length - 1]), className: styles.lineNow },
+  ];
+  const higher = race.now.km >= race.before.km ? "now" : "before";
+  return (
+    <svg className={styles.yearLines} width={width} height={height} role="img" aria-label={`Distance through the year, ${year} against ${year - 1}`}>
+      <path d={path(race.before.line)} className={styles.lineBefore} />
+      <path d={path(race.now.line)} className={styles.lineNow} />
+      {heads.map((h) => (
+        <g key={h.key} className={h.className} transform={`translate(${h.at[0].toFixed(1)},${h.at[1].toFixed(1)})`}>
+          <circle r={5} />
+          {/* The leader's label goes above its line, the other well below its rising line. */}
+          <text y={h.key === higher ? -12 : h.at[0] > width - 24 ? 46 : 30} textAnchor={h.at[0] > width - 24 ? "end" : h.at[0] < 24 ? "start" : "middle"}>
+            {h.year}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+const amount = (km: number) => `${fmtNumber(Math.abs(km))} km`;
+
+/** The card above the chart: the result, or the live gap while the race is on. */
+export function YearCard({ race, data, live }: { race: Race; data: Wrapped; live: boolean }) {
+  const last = data.year - 1;
+  const total = data.totals.km - (data.previous_year?.km ?? 0);
+  const gap = race.now.km - race.before.km;
+  const m = Math.min(11, Math.floor(race.months));
+  const day = Math.max(1, Math.ceil((race.months - m) * DAYS_IN[m]));
+  const now = live ? race.now.km : data.totals.km;
+  const before = live ? race.before.km : (data.previous_year?.km ?? 0);
+  return (
+    <div className={`${styles.ticker} ${styles.tickerDone}`}>
+      <span className={styles.tickerTag}>
+        {live ? fmtDate(`${data.year}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`, false) : `${data.year} vs ${last}`}
+      </span>
+      <strong className={`${styles.tickerName} ${styles.num}`}>
+        {live
+          ? Math.abs(gap) < 0.5
+            ? "Level"
+            : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`
+          : `${amount(total)} ${total >= 0 ? "more" : "less"} than ${last}`}
+      </strong>
+      <span className={`${styles.tickerStats} ${styles.yearScore}`}>
+        <span className={styles.scoreNow}>
+          {data.year} <b>{fmtNumber(now)}</b>
+        </span>
+        <span className={styles.scoreBefore}>
+          {last} <b>{fmtNumber(before)}</b>
+        </span>
+      </span>
+    </div>
+  );
+}

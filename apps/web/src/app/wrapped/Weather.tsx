@@ -1,0 +1,121 @@
+import { Flag } from "./Flag";
+import { CountUp } from "./fx";
+import { fmtDate, fmtTimeOfDay } from "./format";
+import { countryAt } from "./geo";
+import { rampColor } from "./themes";
+import type { WeatherMoment, WeatherYear } from "./types";
+import styles from "./wrapped.module.css";
+
+const LABELS = { sun: "Sunny", cloud: "Cloudy", rain: "Rain", snow: "Snowing", dark: "After dark" };
+const COLD_TO_HOT: [string, string] = ["#3f7bff", "#ff8a3d"];
+const deg = (c: number) => `${c < 0 ? "−" : ""}${Math.abs(c)}°`;
+
+const CLOUD = "M7 17h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 10.1 3.5 3.5 0 0 0 7 17Z";
+
+function Icon({ kind }: { kind: keyof typeof LABELS }) {
+  return (
+    <svg viewBox="0 0 24 24" className={styles[`wx_${kind}`]} aria-hidden>
+      {kind === "sun" && (
+        <>
+          <circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" />
+          <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+        </>
+      )}
+      {kind === "dark" && <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" fill="currentColor" stroke="none" />}
+      {kind === "cloud" && <path d={CLOUD} fill="currentColor" stroke="none" />}
+      {(kind === "rain" || kind === "snow") && (
+        <>
+          <path d={CLOUD} fill="currentColor" stroke="none" transform="translate(0 -4)" />
+          <path d={kind === "rain" ? "M8 16l-1 4M12.5 16l-1 4M17 16l-1 4" : "M8 17v.01M12 17v.01M16 17v.01M10 21v.01M14 21v.01"} />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function Moment({ label, value, moment, note, delay }: { label: string; value: string; moment: WeatherMoment; note?: string; delay: number }) {
+  return (
+    <div className={`${styles.wxCard} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+      <span className={styles.statLabel}>{label}</span>
+      <strong>{value}</strong>
+      <span className={styles.wxDetail}>
+        <Flag country={countryAt(moment.lat, moment.lng)} />
+        {moment.place ? `${moment.place} · ` : ""}
+        {fmtDate(moment.date, false)}, {fmtTimeOfDay(moment.date)}
+      </span>
+      {note && <span className={styles.wxDetail}>{note}</span>}
+    </div>
+  );
+}
+
+export default function Weather({ weather }: { weather: WeatherYear }) {
+  const { coldest, hottest, wettest, bands } = weather;
+  const most = Math.max(1, ...bands.map((b) => b.count));
+  const runs = (n: number) => `${n} run${n === 1 ? "" : "s"}`;
+  const cold = [
+    weather.below_zero > 0 && `${runs(weather.below_zero)} below zero`,
+    weather.snow_ground > 0 && `${runs(weather.snow_ground)} with snow on the ground`,
+  ].filter(Boolean);
+  return (
+    <div className={styles.rhythm}>
+      <p className={`${styles.kicker} ${styles.rise}`}>Rain or shine</p>
+      <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
+        From {deg(coldest.temp_c)} to {deg(hottest.temp_c)}
+      </h2>
+
+      <div className={styles.wxConditions}>
+        {weather.conditions.map((c, i) => (
+          <div key={c.key} className={`${styles.wxCondition} ${styles.pop}`} style={{ "--d": `${250 + i * 120}ms` } as React.CSSProperties}>
+            <Icon kind={c.key} />
+            <strong>
+              <CountUp value={c.count} delay={250 + i * 120} duration={1100} />
+            </strong>
+            <span>{LABELS[c.key]}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className={styles.panel}>
+        <span className={styles.statLabel}>Runs by temperature</span>
+        <div className={styles.wxBars} style={{ gridTemplateColumns: `repeat(${bands.length}, 1fr)` }}>
+          {bands.map((b, i) => (
+            <div key={b.min_c} title={`${deg(b.min_c)} to ${deg(b.max_c)}: ${runs(b.count)}`}>
+              <b className={styles.reveal} style={{ "--d": `${900 + i * 70}ms` } as React.CSSProperties}>
+                {b.count || ""}
+              </b>
+              <i
+                style={
+                  {
+                    height: `${(b.count / most) * 100}%`,
+                    background: rampColor(COLD_TO_HOT, (b.min_c + 15) / 45),
+                    "--d": `${900 + i * 70}ms`,
+                  } as React.CSSProperties
+                }
+              />
+            </div>
+          ))}
+        </div>
+        {/* Labels sit on the lines between bars: each bar covers the 5 degrees between two of them. */}
+        <div className={styles.wxAxis} aria-hidden>
+          {[...bands.map((b) => b.min_c), bands[bands.length - 1].max_c].map((c, i) => (
+            <span key={c} style={{ left: `${(i / bands.length) * 100}%` }}>
+              {deg(c)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.wxCards}>
+        <Moment label="Coldest" value={`${deg(coldest.temp_c)}C`} moment={coldest} note={`felt like ${deg(coldest.feels_c)}`} delay={1900} />
+        <Moment label="Hottest" value={`${deg(hottest.temp_c)}C`} moment={hottest} note={`felt like ${deg(hottest.feels_c)}`} delay={2050} />
+        {wettest && <Moment label="Wettest" value={`${wettest.rain_mm} mm`} moment={wettest} note="fell during the run" delay={2200} />}
+      </div>
+      {cold.length > 0 && (
+        <p className={`${styles.wxCold} ${styles.rise}`} style={{ "--d": "2450ms" } as React.CSSProperties}>
+          {cold.join(" · ")}
+        </p>
+      )}
+      <small className={styles.wxCredit}>{runs(weather.measured)} outdoors. Weather data by Open-Meteo.com</small>
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 """Fetch and store an approximate location for each outdoor run.
 
-We keep only the route's median point, rounded to 2 decimal places
-(~1 km), never the start point or the track itself.
+The location is the route's median point, rounded to 2 decimal places (~1 km). The
+route itself is kept as a simplified line with its ends cut off (see tracks.py).
 """
 
 from __future__ import annotations
@@ -11,11 +11,13 @@ from datetime import datetime, timezone
 from statistics import median
 from typing import Any
 
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityLocation, Athlete, IntervalsConnection
 from app.intervals.client import IntervalsAPIError, IntervalsClient
 from app.intervals.security import decrypt_api_key
+from app.wrapped.tracks import compact_track
 
 GPS_TYPES = ("Run", "TrailRun")
 PRECISION = 2
@@ -49,7 +51,10 @@ def missing_location_query(db: Session, athlete_id: Any):
         .filter(
             Activity.athlete_id == athlete_id,
             Activity.activity_type.in_(GPS_TYPES),
-            ActivityLocation.activity_id.is_(None),
+            or_(
+                ActivityLocation.activity_id.is_(None),
+                and_(ActivityLocation.has_gps.is_(True), ActivityLocation.track.is_(None)),
+            ),
         )
     )
 
@@ -60,7 +65,7 @@ def fetch_missing_locations(
     limit: int = 60,
     time_budget_s: float = 25.0,
 ) -> dict[str, int]:
-    """Fetch locations for runs that don't have one yet, newest first.
+    """Fetch locations and routes for runs that don't have them yet, newest first.
 
     Stops after ``limit`` activities, ``time_budget_s`` seconds, or the first upstream
     error other than "not found", so it's safe to call from a request.
@@ -80,25 +85,36 @@ def fetch_missing_locations(
     for activity in pending:
         if time.monotonic() - started > time_budget_s:
             break
-        intervals_id = (activity.source_data or {}).get("id")
+        source = activity.source_data or {}
+        intervals_id = source.get("id")
+        is_race = source.get("race") is True or source.get("sub_type") == "RACE"
         centre = None
+        track = ""
         if intervals_id:
             try:
-                centre = route_centre(client.get_activity_map(str(intervals_id)))
+                payload = client.get_activity_map(str(intervals_id))
+                centre = route_centre(payload)
+                track = compact_track(payload, is_race=is_race)
             except IntervalsAPIError as exc:
                 if exc.status_code != 404:
                     break
             except Exception:
                 break
-        db.add(
-            ActivityLocation(
-                activity_id=activity.id,
-                has_gps=centre is not None,
-                lat=centre[0] if centre else None,
-                lng=centre[1] if centre else None,
-                fetched_at=datetime.now(timezone.utc),
+        existing = db.get(ActivityLocation, activity.id)
+        if existing is not None:
+            # Keep the stored point: it may have been corrected by hand.
+            existing.track = track
+        else:
+            db.add(
+                ActivityLocation(
+                    activity_id=activity.id,
+                    has_gps=centre is not None,
+                    lat=centre[0] if centre else None,
+                    lng=centre[1] if centre else None,
+                    track=track,
+                    fetched_at=datetime.now(timezone.utc),
+                )
             )
-        )
         fetched += 1
         if fetched % 20 == 0:
             db.commit()

@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Flag } from "./Flag";
 import { Confetti, usePrefersReducedMotion } from "./fx";
 import { countryAt } from "./geo";
 import {
   MONTHS,
-  MONTHS_LONG,
   fmtDate,
   fmtDuration,
   fmtNumber,
@@ -14,6 +13,7 @@ import {
   paceColor,
 } from "./format";
 import { useTheme } from "./themes";
+import { YearCard, YearLines, useYearRace } from "./YearRace";
 import type { Race, RunItem, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -22,7 +22,8 @@ const FIRST_DELAY = 900;
 const TARGET_DROP_MS = 18000;
 const MIN_STEP = 70;
 const MAX_STEP = 450;
-const LAND_MS = 750; // let a race block land before opening its card
+const ADMIRE_MS = 2200; // the finished chart and result, before the race against last year
+const LAND_MS = 100; // a beat between a race landing and its pause starting
 const HOLD_MS = 2800; // pause on each race (tap to carry on sooner)
 
 function percentile(values: number[], p: number) {
@@ -36,9 +37,11 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const [count, setCount] = useState(0);
+  const [settled, setSettled] = useState(0); // runs that have touched down
   const [skipped, setSkipped] = useState(false);
   const [holding, setHolding] = useState<Race | null>(null);
   const [chartH, setChartH] = useState(360);
+  const [chartW, setChartW] = useState(360);
   const chartRef = useRef<HTMLDivElement>(null);
   const held = useRef(new Set<string>());
   const done = count >= runs.length;
@@ -59,7 +62,10 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
   useLayoutEffect(() => {
     const el = chartRef.current;
     if (!el) return;
-    const measure = () => setChartH(el.clientHeight || 360);
+    const measure = () => {
+      setChartH(el.clientHeight || 360);
+      setChartW(el.clientWidth || 360);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -73,6 +79,9 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
     }
   }, [reduced, runs.length]);
 
+  // A yes/no, so that each landing doesn't restart the timer for the next drop.
+  const allDown = settled >= count;
+
   // The drop loop. Order matters: an open race card pauses everything, a race that
   // just landed opens its card, otherwise the next run drops at a steady pace.
   useEffect(() => {
@@ -81,42 +90,87 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
     if (holding) {
       timer = window.setTimeout(() => setHolding(null), HOLD_MS);
     } else if (last?.is_race && !skipped && !held.current.has(last.id) && racesById.has(last.id)) {
+      if (!allDown) return; // still falling: this runs again when it lands
       timer = window.setTimeout(() => {
         held.current.add(last.id);
         setHolding(racesById.get(last.id) ?? null);
       }, LAND_MS);
     } else if (done) {
-      onDone();
+      if (skipped) onDone(); // free to move on; otherwise the race against last year comes first
     } else {
       timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : step);
     }
     return () => window.clearTimeout(timer);
-  }, [count, done, holding, skipped, runs, racesById, step, onDone]);
+  }, [count, allDown, done, holding, skipped, runs, racesById, step, onDone]);
 
-  const landed = useMemo(() => runs.slice(0, count), [runs, count]);
+  // Told by the blocks' own animations rather than a timer, so text can't get ahead on a slow device.
+  const runIndex = useMemo(() => new Map(runs.map((r, i) => [r.id, i])), [runs]);
+  function onLanded(e: React.AnimationEvent<HTMLDivElement>) {
+    const index = runIndex.get((e.target as HTMLElement).dataset.run ?? "");
+    if (index === undefined || !e.animationName.includes("drop")) return;
+    if (!skipped) {
+      setSettled((s) => Math.max(s, index + 1));
+      return;
+    }
+    // Skipping drops everything at once, in no particular order: wait for the last one.
+    const stillFalling = e.currentTarget
+      .getAnimations({ subtree: true })
+      .some((a) => a instanceof CSSAnimation && a.animationName.includes("drop") && a.playState === "running");
+    if (!stillFalling) setSettled(runs.length);
+  }
+
+  const falling = useMemo(() => runs.slice(0, count), [runs, count]);
   const columns = useMemo(() => {
     const cols: RunItem[][] = Array.from({ length: 12 }, () => []);
-    for (const run of landed) cols[run.month - 1].push(run);
+    for (const run of falling) cols[run.month - 1].push(run);
     return cols;
+  }, [falling]);
+  const newest = falling[falling.length - 1];
+  // Text follows the runs that have landed, not the ones still in the air.
+  const landed = useMemo(() => runs.slice(0, settled), [runs, settled]);
+  const monthKm = useMemo(() => {
+    const km = Array<number>(12).fill(0);
+    for (const run of landed) km[run.month - 1] += run.km;
+    return km;
   }, [landed]);
-  const monthKm = columns.map((col) => col.reduce((sum, r) => sum + r.km, 0));
   const totalKm = monthKm.reduce((a, b) => a + b, 0);
-  const current = landed[landed.length - 1];
   const busiest = data.highlights.busiest_month;
-  const finished = done && !holding;
-  // The race card shows as soon as a race lands, and stays through its pause.
-  const shownRace = holding ?? (current?.is_race && !finished ? (racesById.get(current.id) ?? null) : null);
+  const lastRun = runs[runs.length - 1];
+  const racePending = !skipped && lastRun?.is_race && racesById.has(lastRun.id) && !held.current.has(lastRun.id);
+  const finished = settled >= runs.length && !holding && !racePending;
+  // Cards follow the block in the air: up as it starts to fall, there as it lands. (The totals
+  // wait for the landing.) A race's card stays through its pause, then the next block brings its own.
+  const shownRace = holding ?? (newest?.is_race && !held.current.has(newest.id) ? (racesById.get(newest.id) ?? null) : null);
+
+  // The ending: result, then this year against last year, day by day.
+  const [ending, setEnding] = useState<"wait" | "run" | "end">("wait");
+  const hasRace = data.previous_days.length > 0;
+  const endRace = useCallback(() => setEnding("end"), []);
+  const yearRace = useYearRace(data, ending, endRace);
+  useEffect(() => {
+    if (!finished || ending !== "wait") return;
+    const timer = window.setTimeout(() => setEnding(hasRace && !reduced ? "run" : "end"), hasRace && !reduced ? ADMIRE_MS : 0);
+    return () => window.clearTimeout(timer);
+  }, [finished, ending, hasRace, reduced]);
+  useEffect(() => {
+    if (ending === "end") onDone();
+  }, [ending, onDone]);
 
   function skip() {
+    if (finished) {
+      setEnding("end");
+      return;
+    }
     setHolding(null);
     setSkipped(true);
     setCount(runs.length);
   }
 
   function onClick(e: React.MouseEvent) {
-    if (finished) return; // let the story advance
+    if (ending === "end" || (skipped && done)) return; // let the story advance
     e.stopPropagation();
     if (holding) setHolding(null);
+    else if (finished) setEnding("end");
   }
 
   return (
@@ -127,14 +181,14 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
           <span className={styles.num}>{fmtNumber(totalKm)}</span>
           <small>km</small>
           <span className={styles.buildCount}>
-            {count} / {runs.length} runs
+            {finished ? `in ${runs.length} runs` : `${settled} / ${runs.length} runs`}
           </span>
         </div>
       </header>
 
       <div className={styles.tickerWrap} aria-live="polite">
         {shownRace && !skipped ? (
-          // One card from the moment the race lands until the pause ends (same key, so it pops once).
+          // One card from take-off to the end of the pause (same key, so it pops once).
           <RaceTicker
             key={`race-${shownRace.id}`}
             race={shownRace}
@@ -142,34 +196,25 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
             total={data.races.length}
             paused={holding?.id === shownRace.id}
           />
-        ) : current && !finished && !skipped ? (
-          <div key={current.id} className={`${styles.ticker} ${current.is_race ? styles.tickerRace : ""}`}>
+        ) : newest && !newest.is_race && !finished && !skipped ? (
+          <div key={newest.id} className={styles.ticker}>
             <span className={styles.tickerTag}>
-              {current.is_race ? "★ Race day" : fmtDate(current.date)}
-              {current.indoor && " · indoor"}
+              {fmtDate(newest.date)}
+              {newest.indoor && " · indoor"}
             </span>
             <strong className={styles.tickerName}>
-              <Flag country={countryAt(current.lat, current.lng)} />
-              {current.name}
+              <Flag country={countryAt(newest.lat, newest.lng)} />
+              {newest.name}
             </strong>
             <span className={styles.tickerStats}>
-              <b>{current.km.toFixed(1)}</b> km
+              <b>{newest.km.toFixed(1)}</b> km
               <i>·</i>
-              <b>{fmtPace(current.pace_s)}</b> /km
-              {current.is_race && <><i>·</i>{fmtDate(current.date)}</>}
+              <b>{fmtPace(newest.pace_s)}</b> /km
             </span>
           </div>
         ) : finished ? (
-          <div className={`${styles.ticker} ${styles.tickerDone}`}>
-            <span className={styles.tickerTag}>Busiest month</span>
-            <strong className={styles.tickerName}>
-              {busiest ? `${MONTHS_LONG[busiest.month - 1]}: ${fmtNumber(busiest.km, 1)} km` : "–"}
-            </strong>
-            <span className={styles.tickerStats}>
-              {busiest?.runs} runs<span className={styles.noVideo}> · tap to continue →</span>
-            </span>
-          </div>
-        ) : (
+          hasRace && <YearCard key={ending === "run" ? "live" : "result"} race={yearRace} data={data} live={ending === "run"} />
+        ) : skipped || newest ? null : (
           <div className={styles.ticker}>
             <span className={styles.tickerTag}>Get ready</span>
             <strong className={styles.tickerName}>{runs.length} runs incoming</strong>
@@ -178,13 +223,14 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
       </div>
 
       <div
-        className={styles.chart}
+        className={`${styles.chart} ${hasRace && ending !== "wait" ? styles.chartRacing : ""}`}
+        onAnimationEnd={onLanded}
         ref={chartRef}
         style={{ "--chart-h": `${chartH}px` } as React.CSSProperties}
       >
         {columns.map((col, i) => {
           const isBusiest = finished && busiest?.month === i + 1;
-          const hit = current && current.month === i + 1 && !done;
+          const hit = newest && newest.month === i + 1 && !done;
           return (
             <div
               key={i}
@@ -195,10 +241,11 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
                 {monthKm[i] ? Math.round(monthKm[i]) : ""}
               </span>
               <div className={styles.stack}>
-                {hit && <span key={count} className={`${styles.impact} ${current?.is_race ? styles.impactRace : ""}`} />}
+                {hit && <span key={count} className={`${styles.impact} ${newest?.is_race ? styles.impactRace : ""}`} />}
                 {col.map((run, j) => (
                   <div
                     key={run.id}
+                    data-run={run.id}
                     className={`${styles.block} ${run.is_race ? styles.blockRace : ""} ${run.indoor ? styles.blockIndoor : ""} ${
                       skipped ? styles.blockQuick : ""
                     } ${holding?.id === run.id ? styles.blockFocus : ""}`}
@@ -222,6 +269,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
             </div>
           );
         })}
+        {hasRace && ending !== "wait" && <YearLines race={yearRace} year={data.year} width={chartW} height={chartH} />}
       </div>
 
       <footer className={styles.buildFoot}>
@@ -234,14 +282,15 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
             <i /> indoor
           </span>
         </div>
-        {!finished && (
-          <button className={`${styles.ghostBtn} ${styles.noVideo}`} onClick={(e) => { e.stopPropagation(); skip(); }}>
-            Skip to the end »
-          </button>
-        )}
+        {/* Hidden rather than removed when done: losing its row would resize the whole chart. */}
+        <button
+          style={ending === "end" || (skipped && done) ? { visibility: "hidden" } : undefined}
+          className={`${styles.ghostBtn} ${styles.noVideo}`} onClick={(e) => { e.stopPropagation(); skip(); }}>
+          Skip to the end »
+        </button>
       </footer>
 
-      {shownRace && shownRace.is_pb && !skipped && <Confetti burstKey={shownRace.id} count={50} />}
+      {shownRace && allDown && shownRace.is_pb && !skipped && <Confetti burstKey={shownRace.id} count={50} />}
     </div>
   );
 }
@@ -257,7 +306,10 @@ function bestWhere(race: Race) {
 /** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
 function RaceTicker({ race, number, total, paused }: { race: Race; number: number; total: number; paused: boolean }) {
   return (
-    <div className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig}`}>
+    <div
+      className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${paused ? styles.tickerLeaving : ""}`}
+      style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}
+    >
       <span className={styles.tickerTag}>
         ★ Race {number} of {total} · {race.category}
       </span>
@@ -272,11 +324,15 @@ function RaceTicker({ race, number, total, paused }: { race: Race; number: numbe
           <span className={styles.raceNote}>First {race.category.toLowerCase()} on record</span>
         </span>
       ) : race.is_pb && race.previous_best_s ? (
-        <span className={styles.raceTickerLine}>
-          <span className={styles.pb}>Personal best</span>
-          <span className={`${styles.raceDelta} ${styles.faster}`}>▼ {fmtDuration(race.previous_best_s - race.time_s)} faster</span>
-          <span className={styles.raceNote}>prev best {fmtDuration(race.previous_best_s)}{bestWhere(race)}</span>
-        </span>
+        <>
+          <span className={styles.raceTickerLine}>
+            <span className={`${styles.pb} ${styles.pbGood}`}>Personal best</span>
+          </span>
+          <span className={styles.raceTickerLine}>
+            <b className={styles.raceSaved}>−{fmtDuration(race.previous_best_s - race.time_s)}</b>
+            <span className={styles.raceNote}>prev best {fmtDuration(race.previous_best_s)}{bestWhere(race)}</span>
+          </span>
+        </>
       ) : race.previous_best_s ? (
         <span className={styles.raceTickerLine}>
           <span className={`${styles.raceDelta} ${styles.slower}`}>▲ {fmtDuration(race.time_s - race.previous_best_s)} off best</span>
@@ -284,7 +340,7 @@ function RaceTicker({ race, number, total, paused }: { race: Race; number: numbe
         </span>
       ) : null}
       {paused && (
-        <span className={styles.holdBarMini} style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}>
+        <span className={styles.holdBarMini}>
           <span />
         </span>
       )}

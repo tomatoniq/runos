@@ -385,6 +385,8 @@ class ActivityLocation(Base):
     has_gps: Mapped[bool] = mapped_column(Boolean, nullable=False)
     lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Simplified route (see app/wrapped/tracks.py): None = not fetched yet, "" = nothing usable.
+    track: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -402,3 +404,45 @@ class PlaceName(UUIDMixin, TimestampMixin, Base):
     lat: Mapped[float] = mapped_column(Float, nullable=False)
     lng: Mapped[float] = mapped_column(Float, nullable=False)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+class CityWater(Base):
+    """Water outlines around a city, from OpenStreetMap (see app/wrapped/water.py)."""
+
+    __tablename__ = "city_water"
+
+    lat: Mapped[float] = mapped_column(Float, primary_key=True)
+    lng: Mapped[float] = mapped_column(Float, primary_key=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class WrappedShare(UUIDMixin, TimestampMixin, Base):
+    """A public link to one year's wrapped. Deleting the row turns the link off."""
+
+    __tablename__ = "wrapped_shares"
+    __table_args__ = (UniqueConstraint("athlete_id", "year", name="uq_wrapped_shares_athlete_year"),)
+
+    athlete_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("athletes.id", ondelete="CASCADE"), nullable=False)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    include_maps: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class RunWeather(Base):
+    """Weather during an outdoor run, from Open-Meteo (see app/wrapped/weather.py)."""
+
+    __tablename__ = "run_weather"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    temp_c: Mapped[float] = mapped_column(Float, nullable=False)
+    feels_c: Mapped[float] = mapped_column(Float, nullable=False)
+    rain_mm: Mapped[float] = mapped_column(Float, nullable=False)
+    snow_cm: Mapped[float] = mapped_column(Float, nullable=False)
+    snow_depth_cm: Mapped[float] = mapped_column(Float, nullable=False)
+    cloud_pct: Mapped[float] = mapped_column(Float, nullable=False)
+    wind_kmh: Mapped[float] = mapped_column(Float, nullable=False)
+    daylight: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

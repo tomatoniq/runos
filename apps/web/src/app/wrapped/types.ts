@@ -62,6 +62,7 @@ export type Wrapped = {
   months: Month[];
   totals: Totals;
   previous_year: Totals | null;
+  previous_days: [string, number][]; // date and km of each of last year's runs
   races: Race[];
   highlights: {
     longest_run: RunItem | null;
@@ -80,6 +81,8 @@ export type Wrapped = {
   };
   places: Place[];
   journey: JourneyLeg[];
+  weather: WeatherYear | null;
+  top_cities: number[]; // indexes into places: more than 10 runs, busiest first
   geo: { home: Place; furthest: Place | null; furthest_km: number; spread_km: number } | null;
   other_activities: { type: string; count: number; moving_s: number }[];
 };
@@ -92,4 +95,32 @@ export type JourneyLeg = {
   runs: number;
   km: number;
   races: number;
+};
+
+export type CityRoutes = {
+  place: number; // index into places
+  routes: { date: string; race: string | null; lines: string[] }[]; // lines are encoded polylines
+  water: { areas: string[][]; rivers: string[] } | null; // encoded outlines (first ring outer, rest islands)
+};
+
+export type WeatherMoment = {
+  date: string; // local, "YYYY-MM-DDTHH:MM"
+  name: string;
+  place: string | null;
+  lat: number | null;
+  lng: number | null;
+  temp_c: number;
+  feels_c: number;
+  rain_mm: number;
+};
+
+export type WeatherYear = {
+  measured: number; // outdoor runs with known weather
+  conditions: { key: "sun" | "cloud" | "rain" | "snow" | "dark"; count: number }[]; // one per run
+  bands: { min_c: number; max_c: number; count: number }[];
+  coldest: WeatherMoment;
+  hottest: WeatherMoment;
+  wettest: WeatherMoment | null;
+  below_zero: number;
+  snow_ground: number;
 };

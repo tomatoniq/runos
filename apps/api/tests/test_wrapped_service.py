@@ -73,6 +73,10 @@ class BuildWrappedTests(unittest.TestCase):
         self.assertFalse(race["first_time"])
         self.assertEqual(race["previous"]["delta_s"], 2478 - 2704)
 
+    def test_previous_days_for_the_year_race(self):
+        self.assertEqual(self.wrapped["previous_days"], [["2025-03-23", 10.04], ["2025-06-01", 8.0]])
+        self.assertEqual(build_wrapped(2025, self.runs, [], None)["previous_days"], [])
+
     def test_previous_best_details(self):
         (race,) = self.wrapped["races"]
         self.assertEqual(race["previous_best"]["date"], "2025-03-23")

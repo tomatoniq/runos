@@ -339,7 +339,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
   return (
     <div className={styles.mapSlide} onClick={onClick}>
       <div className={styles.mapHead}>
-        <p className={styles.kicker}>Where you ran</p>
+        <p className={styles.kicker}>Where I ran</p>
         <h2 className={styles.h2}>
           {places.length} place{places.length === 1 ? "" : "s"}, {visitedCountries.size} countr
           {visitedCountries.size === 1 ? "y" : "ies"}
@@ -356,7 +356,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={styles.globe} role="img" aria-label="Globe with a pin for each place you ran">
+          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={styles.globe} role="img" aria-label="Globe with a pin for each place I ran">
             <defs>
               <radialGradient id="ocean" cx="40%" cy="35%" r="75%">
                 <stop offset="0%" style={{ stopColor: "var(--ocean-1)" }} />
