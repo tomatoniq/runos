@@ -258,7 +258,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
                     }
                     title={`${fmtDate(run.date)} · ${run.name} · ${run.km.toFixed(1)} km @ ${fmtPace(run.pace_s)}/km${run.indoor ? " · indoor" : ""}`}
                   >
-                    {run.is_race && run.km * pxPerKm > 16 && <span className={styles.blockStar}>★</span>}
+                    {run.is_race && run.km * pxPerKm > 16 && <span className={styles.blockR}>R</span>}
                   </div>
                 ))}
               </div>
@@ -277,7 +277,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
           <span>slower</span>
           <span className={styles.legendBar} />
           <span>faster</span>
-          <span className={styles.legendRace}>★ race</span>
+          <span className={styles.legendRace}><b>R</b> race</span>
           <span className={styles.legendIndoor}>
             <i /> indoor
           </span>
@@ -310,7 +310,7 @@ function RaceTicker({ race, number, total, paused }: { race: Race; number: numbe
       style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}
     >
       <span className={styles.tickerTag}>
-        ★ Race {number} of {total} · {race.category}
+        Race {number} of {total} · {race.category}
       </span>
       <strong className={styles.tickerName}>
         <Flag country={countryAt(race.lat, race.lng)} />

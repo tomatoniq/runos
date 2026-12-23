@@ -89,6 +89,15 @@ function lerpRotation(a: Rotation, b: Rotation, t: number): Rotation {
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+/** The race marker: a yellow R, with the count when there was more than one. */
+function RaceR({ count }: { count: number }) {
+  return (
+    <span className={styles.raceR} role="img" aria-label={count > 1 ? `${count} races` : "race"}>
+      R{count > 1 ? ` ×${count}` : ""}
+    </span>
+  );
+}
+
 function placeName(p: Place, country: string | null) {
   return p.label ?? country ?? `${Math.abs(p.lat).toFixed(1)}°${p.lat >= 0 ? "N" : "S"}, ${Math.abs(p.lng).toFixed(1)}°${p.lng >= 0 ? "E" : "W"}`;
 }
@@ -429,7 +438,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
               <span className={styles.tickerTag}>
                 {focus === 0 ? "First stop · " : ""}
                 {`Stop ${focus! + 1} of ${legs.length}`}
-                {focusPlace.races ? " · ★ race" : ""}
+                {focusPlace.races ? <> · <RaceR count={focusPlace.races} /></> : null}
               </span>
               <strong className={styles.placeName}>
                 <Flag country={placeInfos[focusIndex]} size="lg" />
@@ -452,7 +461,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                             <span>{range(st.start, st.end)}</span>
                             <b>
                               {st.runs} run{st.runs === 1 ? "" : "s"}
-                              {st.races ? " ★" : ""}
+                              {st.races ? <> <RaceR count={st.races} /></> : null}
                             </b>
                           </li>
                         ))}
@@ -498,7 +507,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                 <span className={styles.placeListName}>
                   <Flag country={placeInfos[i]} />
                   {placeName(p, placeCountries[i])}
-                  {p.races ? <span className={styles.legendRace}> ★</span> : null}
+                  {p.races ? <> <RaceR count={p.races} /></> : null}
                 </span>
                 <span className={styles.placeBar}>
                   <span style={{ "--w": `${(p.runs / maxRuns) * 100}%` } as React.CSSProperties} />
