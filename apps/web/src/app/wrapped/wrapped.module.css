@@ -39,9 +39,9 @@
   --r-pill: 999px;
   --heading-bg: linear-gradient(90deg, var(--ink), color-mix(in srgb, var(--a2) 60%, var(--ink)));
   --heading-color: transparent;
-  --year-bg: linear-gradient(100deg, var(--gold) 0%, var(--pink) 35%, var(--violet) 65%, var(--cyan) 100%);
+  --year-bg: linear-gradient(100deg, #ff9ad6 0%, var(--pink) 35%, var(--violet) 65%, var(--cyan) 100%);
   --year-color: transparent;
-  --cta-bg: linear-gradient(90deg, var(--gold), var(--pink));
+  --cta-bg: linear-gradient(90deg, #ff9ad6, var(--pink));
   --cta-ink: #0b0b14;
   --pin: var(--pink);
   --ocean-1: #1d2257;
@@ -77,7 +77,7 @@
 .story[data-theme="highlights"] { --a1: #ff3d81; --a2: #ff8a3d; --a3: #7c5cff; }
 .story[data-theme="rhythm"] { --a1: #3ee0d0; --a2: #2f6bff; --a3: #b4ff39; }
 .story[data-theme="beyond"] { --a1: #b4ff39; --a2: #00c2a8; --a3: #7c5cff; }
-.story[data-theme="finale"] { --a1: #ffd23f; --a2: #ff3d81; --a3: #7c5cff; }
+.story[data-theme="finale"] { --a1: #ff9ad6; --a2: #ff3d81; --a3: #7c5cff; }
 
 .bg {
   position: absolute;
@@ -434,8 +434,8 @@
   from { transform: scale(0.7) rotate(-2deg); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
-.tickerDone { border-color: rgb(var(--race-rgb) / 0.5); animation: reveal 0.4s ease; }
-.tickerDone .tickerTag { color: var(--gold); }
+.tickerDone { border-color: rgb(var(--tint) / 0.25); animation: reveal 0.4s ease; }
+.tickerDone .tickerTag { color: var(--muted); }
 
 .chart {
   flex: 1;
@@ -468,17 +468,6 @@
   transition: opacity 0.3s;
 }
 .colTotalOn { opacity: 1; }
-.crown {
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  transform: translateX(-50%);
-  color: var(--gold);
-  font-size: clamp(16px, 2.6cqw, 26px);
-  animation: crown 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) both, float 2.4s ease-in-out 0.9s infinite;
-  text-shadow: 0 0 6px rgb(var(--race-rgb) / calc(0.4 * var(--glow)));
-}
-@keyframes crown { from { transform: translate(-50%, -30px) scale(0); } to { transform: translate(-50%, 0) scale(1); } }
 @keyframes float { 50% { transform: translate(-50%, -4px); } }
 
 .stack {
@@ -556,7 +545,7 @@
 .impactRace { background: radial-gradient(closest-side, rgb(var(--race-rgb) / 0.95), transparent); animation-duration: 0.9s; }
 @keyframes impact { from { opacity: 0; transform: scale(0.2); } 30% { opacity: 1; } to { opacity: 0; transform: scale(1.8, 1); } }
 
-.colBest .stack { filter: drop-shadow(0 0 6px rgb(var(--race-rgb) / calc(0.25 * var(--glow)))); }
+.colBest .stack { filter: drop-shadow(0 0 6px rgb(var(--tint) / calc(0.25 * var(--glow)))); }
 .colLabel {
   position: absolute;
   top: 100%;
@@ -567,7 +556,7 @@
   font-size: 12px;
   color: var(--muted);
 }
-.colBest .colLabel { color: var(--gold); font-weight: 700; }
+.colBest .colLabel { color: var(--ink); font-weight: 700; }
 
 .buildFoot {
   margin-top: 30px;
@@ -835,7 +824,7 @@
 }
 .arc {
   fill: none;
-  stroke: var(--gold);
+  stroke: var(--ink);
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-dasharray: 4 5;
@@ -1093,13 +1082,6 @@
   transition: transform 0.2s ease, border-color 0.2s;
 }
 .hl:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--a1) 60%, transparent); }
-.hlIcon {
-  position: absolute;
-  right: 12px;
-  top: 8px;
-  font-size: 40px;
-  opacity: 0.18;
-}
 .hlValue { font-family: var(--display); font-weight: 800; font-size: 30px; margin-top: 4px; }
 .hlDetail { color: var(--muted); font-size: 13px; }
 
@@ -1136,7 +1118,8 @@
   animation: grow 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) both;
   animation-delay: var(--d);
 }
-.dayFav { background: linear-gradient(180deg, var(--race-light), var(--gold), var(--gold-2)) !important; box-shadow: 0 0 8px rgb(var(--race-rgb) / calc(0.25 * var(--glow))); }
+/* The biggest bar: a brighter version of its neighbours. Yellow is only for races. */
+.dayFav { background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--a1) 70%, #fff)) !important; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
 .dayLabel { font-size: 12px; color: var(--muted); }
 .slots { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
@@ -1173,7 +1156,7 @@
 
 /* ---------- When and how far ---------- */
 
-.story[data-theme="clock"] { --a1: #ff8a3d; --a2: #7c5cff; --a3: #2f6bff; }
+.story[data-theme="clock"] { --a1: #ff5fa2; --a2: #7c5cff; --a3: #2f6bff; }
 .clock { max-width: 1100px; width: 100%; margin: auto; }
 .clockGrid {
   display: grid;
@@ -1205,7 +1188,7 @@
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--ink);
 }
 .hourBar:has(.hourPeak) { z-index: 1; }
 .hourAxis {
@@ -1218,7 +1201,7 @@
 .bands { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .bands li { display: grid; grid-template-columns: 96px 1fr 36px; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
 .bands b { color: var(--ink); text-align: right; font-family: var(--mono); }
-.bandSweet .bandLabel { color: var(--gold); font-weight: 700; }
+.bandSweet .bandLabel { color: var(--ink); font-weight: 700; }
 .clockNote { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .clockNote b { color: var(--ink); }
 
@@ -1273,7 +1256,7 @@
 .wxCondition svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wxCondition strong { font-family: var(--display); font-weight: var(--display-weight); font-size: 26px; line-height: 1.15; }
 .wxCondition > span { font-size: 12px; color: var(--muted); }
-.wx_sun { color: #ffd23f; }
+.wx_sun { color: #ff8a3d; }
 .wx_cloud { color: #a7a3c7; }
 .wx_rain { color: #5b9bff; }
 .wx_snow { color: #e4f1ff; }
@@ -1352,7 +1335,7 @@
     radial-gradient(120% 80% at 100% 100%, color-mix(in srgb, var(--a3) 45%, transparent), transparent 60%),
     var(--surface);
   border: 1px solid rgb(var(--tint) / 0.18);
-  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgb(var(--race-rgb) / calc(0.15 * var(--glow))) inset;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgb(var(--tint) / calc(0.15 * var(--glow))) inset;
 }
 .posterHead {
   display: flex;
@@ -1363,7 +1346,7 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.posterHead b { font-family: var(--display); font-size: 22px; color: var(--gold); letter-spacing: 0; }
+.posterHead b { font-family: var(--display); font-size: 22px; color: var(--ink); letter-spacing: 0; }
 .posterKm {
   margin-top: 10px;
   font-family: var(--display);
@@ -1391,7 +1374,6 @@
   animation: grow 0.8s cubic-bezier(0.3, 1.4, 0.5, 1) both;
   animation-delay: var(--d);
 }
-.posterBars .posterRaceBar { background: linear-gradient(180deg, var(--race-light), var(--gold), var(--gold-2)); }
 .posterStats {
   margin: 0;
   display: grid;
@@ -1417,7 +1399,7 @@
   font-size: 12px;
   color: var(--ink);
   background: rgb(var(--surface-rgb) / 0.75);
-  border: 1px solid rgb(var(--race-rgb) / 0.4);
+  border: 1px solid rgb(var(--tint) / 0.4);
   padding: 8px 14px;
   border-radius: var(--r-pill);
   font-family: var(--body);
@@ -1548,7 +1530,6 @@
 
   .hlGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .hl { padding: 12px; border-radius: var(--r-md); }
-  .hlIcon { font-size: 26px; }
   .hlValue { font-size: 20px; }
   .hlDetail { font-size: 11px; }
 
@@ -1614,7 +1595,7 @@
 .shareBody h2 { margin: 0; font-size: 18px; }
 .shareBody p { margin: 0; color: var(--muted); }
 .shareBody label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
-.shareBody label input { margin: 3px 0 0; accent-color: var(--gold); }
+.shareBody label input { margin: 3px 0 0; accent-color: var(--pink); }
 .shareBody label small { display: block; color: var(--muted); font-size: 12px; }
 .shareBody > input {
   width: 100%;
@@ -1637,7 +1618,7 @@
   cursor: pointer;
 }
 .shareActions button:disabled { opacity: 0.5; }
-.shareActions .sharePrimary { background: var(--gold); border-color: var(--gold); color: var(--race-ink); font-weight: 700; }
+.shareActions .sharePrimary { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 700; }
 .shareBody .shareMessage { min-height: 1.4em; font-size: 13px; color: var(--ink); }
 
 .brand > span { font-size: 1.15em; color: var(--ink); }

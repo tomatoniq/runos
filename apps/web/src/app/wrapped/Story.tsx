@@ -317,7 +317,7 @@ function Intro({
         <div className={`${styles.introExtras} ${styles.noVideo}`}>
           {years.length > 1 && <YearChips years={years} current={data.year} onYear={onYear} />}
           <a className={styles.videoBtn} href={`/wrapped?year=${data.year}&video=1`}>
-            🎬 Video mode: plays by itself, for screen recording
+            Video mode: plays by itself, for screen recording
           </a>
           <div className={styles.introTools}>
             <ShareButton year={data.year} hasMaps={data.top_cities.length > 0} />
@@ -612,14 +612,12 @@ function Totals({ data }: { data: Wrapped }) {
 }
 
 function Highlight({
-  icon,
   label,
   value,
   detail,
   flag,
   delay,
 }: {
-  icon: string;
   label: string;
   value: string;
   detail: string;
@@ -628,9 +626,6 @@ function Highlight({
 }) {
   return (
     <div className={`${styles.hl} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
-      <span className={styles.hlIcon} aria-hidden>
-        {icon}
-      </span>
       <span className={styles.statLabel}>{label}</span>
       <span className={styles.hlValue}>{value}</span>
       <span className={styles.hlDetail}>
@@ -643,11 +638,10 @@ function Highlight({
 
 function Highlights({ data }: { data: Wrapped }) {
   const h = data.highlights;
-  const items: { icon: string; label: string; value: string; detail: string; flag?: CountryInfo | null }[] = [];
+  const items: { label: string; value: string; detail: string; flag?: CountryInfo | null }[] = [];
   if (h.longest_run)
     items.push({
       flag: countryAt(h.longest_run.lat, h.longest_run.lng),
-      icon: "⟷",
       label: "Longest run",
       value: `${h.longest_run.km.toFixed(1)} km`,
       detail: `${h.longest_run.name} · ${fmtDate(h.longest_run.date)}`,
@@ -655,21 +649,18 @@ function Highlights({ data }: { data: Wrapped }) {
   if (h.fastest_run)
     items.push({
       flag: countryAt(h.fastest_run.lat, h.fastest_run.lng),
-      icon: "⚡",
       label: "Fastest run",
       value: `${fmtPace(h.fastest_run.pace_s)} /km`,
       detail: `${h.fastest_run.km.toFixed(1)} km · ${h.fastest_run.name}`,
     });
   if (h.biggest_week)
     items.push({
-      icon: "▦",
       label: "Biggest week",
       value: `${fmtNumber(h.biggest_week.km, 1)} km`,
       detail: `${h.biggest_week.runs} runs, week of ${fmtDate(h.biggest_week.start, false)}`,
     });
   if (h.longest_streak)
     items.push({
-      icon: "✦",
       label: "Longest streak",
       value: `${h.longest_streak.days} days`,
       detail: `${fmtDate(h.longest_streak.start, false)} → ${fmtDate(h.longest_streak.end, false)}`,
@@ -677,13 +668,11 @@ function Highlights({ data }: { data: Wrapped }) {
   if (h.hilliest_run)
     items.push({
       flag: countryAt(h.hilliest_run.lat, h.hilliest_run.lng),
-      icon: "▲",
       label: "Hilliest run",
       value: `${fmtNumber(h.hilliest_run.elevation_m)} m`,
       detail: `${h.hilliest_run.name} · ${h.hilliest_run.km.toFixed(1)} km`,
     });
   items.push({
-    icon: "◷",
     label: "Months with a run",
     value: `${h.months_active} / 12`,
     detail: h.months_active === 12 ? "Never missed a month" : "Room to grow",
@@ -691,14 +680,12 @@ function Highlights({ data }: { data: Wrapped }) {
   if (h.earliest_run)
     items.push({
       flag: countryAt(h.earliest_run.lat, h.earliest_run.lng),
-      icon: "☀",
       label: "Earliest start",
       value: fmtTimeOfDay(h.earliest_run.date),
       detail: `${h.earliest_run.name} · ${fmtDate(h.earliest_run.date)}`,
     });
   if (h.busiest_month)
     items.push({
-      icon: "♛",
       label: "Busiest month",
       value: MONTHS_LONG[h.busiest_month.month - 1],
       detail: `${fmtNumber(h.busiest_month.km, 1)} km over ${h.busiest_month.runs} runs`,
@@ -819,9 +806,9 @@ function hourColor(hour: number, theme: Theme) {
     const daylight = (1 - Math.cos((2 * Math.PI * hour) / 24)) / 2; // 0 at midnight, 1 at noon
     return rampColor(theme.pace, 0.15 + daylight * 0.85);
   }
-  // Original spectrum: night blues, dawn gold, day pinks, dusk violet.
+  // Original spectrum: night blues, day pinks, dusk violet.
   const stops: [number, number][] = [
-    [0, 230], [5, 250], [7, 40], [11, 330], [16, 345], [19, 280], [22, 235], [24, 230],
+    [0, 230], [5, 250], [11, 330], [16, 345], [19, 280], [22, 235], [24, 230],
   ];
   for (let i = 1; i < stops.length; i++) {
     const [h1, c1] = stops[i - 1];
@@ -979,7 +966,6 @@ function Finale({
           {data.months.map((m) => (
             <span key={m.month} title={`${MONTHS[m.month - 1]}: ${m.km} km`}>
               <i
-                className={m.races ? styles.posterRaceBar : ""}
                 style={{ "--h": `${(m.km / maxKm) * 100}%`, "--d": `${300 + m.month * 60}ms` } as React.CSSProperties}
               />
             </span>

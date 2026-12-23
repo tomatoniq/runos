@@ -238,7 +238,6 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
               className={`${styles.col} ${isBusiest ? styles.colBest : ""}`}
             >
               <span className={`${styles.colTotal} ${monthKm[i] ? styles.colTotalOn : ""}`}>
-                {isBusiest && <span className={styles.crown}>♛</span>}
                 {monthKm[i] ? Math.round(monthKm[i]) : ""}
               </span>
               <div className={styles.stack}>
