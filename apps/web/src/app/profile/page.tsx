@@ -98,7 +98,7 @@ export default function ProfilePage() {
           <p className="dashboard-message">
             {message || "No athlete profile found."}
           </p>
-          <Link href="/" className="verification-button">
+          <Link href="/account" className="verification-button">
             Back to dashboard
           </Link>
         </div>
@@ -118,7 +118,7 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <Link href="/" className="logout-button">
+        <Link href="/account" className="logout-button">
           Dashboard
         </Link>
       </header>

@@ -212,6 +212,21 @@ class Activity(UUIDMixin, TimestampMixin, Base):
     athlete: Mapped["Athlete"] = relationship(back_populates="activities")
 
 
+class MetricDefinition(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "metric_definitions"
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_metric_definitions_key"),
+    )
+
+    key: Mapped[str] = mapped_column(String(150), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(String(50), nullable=False)
+    unit: Mapped[str] = mapped_column(String(50), nullable=False)
+    aggregation: Mapped[str] = mapped_column(String(30), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
 class AthleteMembership(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "athlete_memberships"
 
@@ -353,3 +368,37 @@ class PasswordResetToken(UUIDMixin, Base):
     user: Mapped["User"] = relationship(
         back_populates="password_reset_tokens",
     )
+
+
+class ActivityLocation(Base):
+    """Approximate location of an activity (centre of its route, rounded to ~1 km).
+
+    ``has_gps`` is False for activities with no route (e.g. treadmill runs), so they
+    aren't fetched again.
+    """
+
+    __tablename__ = "activity_locations"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    has_gps: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PlaceName(UUIDMixin, TimestampMixin, Base):
+    """A name the athlete chose for a place, overriding names guessed from run titles.
+
+    Applies to any place whose centre is within ~30 km of (lat, lng).
+    """
+
+    __tablename__ = "place_names"
+
+    athlete_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("athletes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    lat: Mapped[float] = mapped_column(Float, nullable=False)
+    lng: Mapped[float] = mapped_column(Float, nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)

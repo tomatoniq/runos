@@ -17,7 +17,7 @@ type Athlete = {
   membership_status: string;
 };
 
-export default function Home() {
+export default function Account() {
   const [user, setUser] = useState<User | null>(null);
   const [athlete, setAthlete] = useState<Athlete | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,6 +93,10 @@ export default function Home() {
             <span>Training management</span>
           </div>
         </div>
+
+        <Link href="/wrapped" className="integration-link">
+          ✨ Your year in running
+        </Link>
 
         <button
           type="button"

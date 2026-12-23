@@ -1,0 +1,80 @@
+import { rampColor } from "./themes";
+
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTHS_LONG = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** Parse a naive local "YYYY-MM-DD[THH:MM]" without any timezone shifting. */
+function parts(value: string) {
+  const [d, t = "00:00"] = value.split("T");
+  const [y, m, day] = d.split("-").map(Number);
+  const [hh, mm] = t.split(":").map(Number);
+  return { y, m, day, hh, mm, dow: new Date(Date.UTC(y, m - 1, day)).getUTCDay() };
+}
+
+export function fmtDate(value: string, withDay = true) {
+  const p = parts(value);
+  const base = `${p.day} ${MONTHS[p.m - 1]}`;
+  return withDay ? `${WEEKDAYS_SHORT[p.dow]} ${base}` : base;
+}
+
+export function fmtDateYear(value: string) {
+  const p = parts(value);
+  return `${MONTHS[p.m - 1]} ${p.y}`;
+}
+
+export function fmtTimeOfDay(value: string) {
+  const p = parts(value);
+  return `${String(p.hh).padStart(2, "0")}:${String(p.mm).padStart(2, "0")}`;
+}
+
+export function fmtPace(seconds: number | null | undefined) {
+  if (!seconds || !isFinite(seconds)) return "–";
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+export function fmtDuration(seconds: number) {
+  const s = Math.round(Math.abs(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  return `${h ? `${h}:` : ""}${mm}:${String(sec).padStart(2, "0")}`;
+}
+
+export function fmtNumber(value: number, digits = 0) {
+  return value.toLocaleString("en-AU", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+export function pct(now: number, before: number) {
+  if (!before) return null;
+  return Math.round(((now - before) / before) * 100);
+}
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  WeightTraining: "Strength",
+  VirtualRide: "Indoor ride",
+  Ride: "Ride",
+  Walk: "Walks",
+  Hike: "Hikes",
+  Yoga: "Yoga",
+  Swim: "Swims",
+  Workout: "Workouts",
+  RockClimbing: "Climbing",
+  Kayaking: "Kayaking",
+};
+
+export function activityLabel(type: string) {
+  return ACTIVITY_LABELS[type] ?? type.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+/** Colour a run by pace using the theme's scale: slowest = dark, fastest = light. */
+export function paceColor(pace: number | null, fastest: number, slowest: number, scale: [string, string]) {
+  const t = !pace || slowest <= fastest ? 0.5 : Math.min(1, Math.max(0, (slowest - pace) / (slowest - fastest)));
+  return rampColor(scale, t);
+}

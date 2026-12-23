@@ -1,0 +1,44 @@
+# Production overrides. Use with:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Differences from dev: no source bind mounts, production Next.js build,
+# no public port (served via SpawnHUB's Caddy on the spawnhub_default network),
+# memory limits and log rotation.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    mem_limit: 256m
+    logging: *logging
+
+  redis:
+    mem_limit: 64m
+    logging: *logging
+
+  api:
+    image: running-os-api:prod
+    volumes: !reset []
+    environment:
+      APP_BASE_URL: https://running.170-64-167-231.sslip.io
+    mem_limit: 256m
+    logging: *logging
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile.prod
+    image: running-os-web:prod
+    ports: !reset []
+    volumes: !reset []
+    mem_limit: 384m
+    logging: *logging
+    networks:
+      default:
+      proxy:
+        aliases: [running-os-web]
+
+networks:
+  proxy:
+    name: spawnhub_default
+    external: true

@@ -1,0 +1,95 @@
+export type RunItem = {
+  id: string;
+  date: string; // local, "YYYY-MM-DDTHH:MM"
+  month: number;
+  name: string;
+  type: string;
+  km: number;
+  moving_s: number;
+  pace_s: number | null;
+  elevation_m: number;
+  hr_avg: number | null;
+  is_race: boolean;
+  lat: number | null;
+  lng: number | null;
+  indoor: boolean;
+  location_inferred: boolean;
+};
+
+export type Place = {
+  lat: number;
+  lng: number;
+  label: string | null;
+  runs: number;
+  km: number;
+  races: number;
+  indoor: number;
+  first_date: string;
+  last_date: string;
+};
+
+export type Race = RunItem & {
+  category: string;
+  time_s: number;
+  hr_max: number | null;
+  achievements: number;
+  first_time: boolean;
+  is_pb: boolean;
+  previous: { name: string; date: string; time_s: number; delta_s: number } | null;
+  previous_best_s: number | null;
+  previous_best: { name: string; date: string; time_s: number; place: string | null; lat: number | null; lng: number | null } | null;
+};
+
+export type Month = { month: number; km: number; runs: number; moving_s: number; races: number };
+
+export type Totals = {
+  runs: number;
+  km: number;
+  moving_s: number;
+  elevation_m: number;
+  calories: number;
+  active_days: number;
+  avg_pace_s: number | null;
+  avg_hr: number | null;
+  races: number;
+};
+
+export type Wrapped = {
+  year: number;
+  display_name: string;
+  as_of: string | null;
+  runs: RunItem[];
+  months: Month[];
+  totals: Totals;
+  previous_year: Totals | null;
+  races: Race[];
+  highlights: {
+    longest_run: RunItem | null;
+    fastest_run: RunItem | null;
+    hilliest_run: RunItem | null;
+    earliest_run: RunItem | null;
+    busiest_month: Month | null;
+    biggest_week: { start: string; km: number; runs: number } | null;
+    longest_streak: { days: number; start: string; end: string } | null;
+    months_active: number;
+    weekdays: { day: number; runs: number; km: number }[];
+    time_of_day: { slot: string; runs: number }[];
+    milestones: { "5k": number; "10k": number; half: number; marathon: number };
+    hours: { hour: number; runs: number; km: number }[];
+    distance_bands: { key: string; min_km: number; max_km: number | null; runs: number; km: number }[];
+  };
+  places: Place[];
+  journey: JourneyLeg[];
+  geo: { home: Place; furthest: Place | null; furthest_km: number; spread_km: number } | null;
+  other_activities: { type: string; count: number; moving_s: number }[];
+};
+
+export type JourneyLeg = {
+  place: number; // index into places
+  first_visit: boolean;
+  start: string;
+  end: string;
+  runs: number;
+  km: number;
+  races: number;
+};

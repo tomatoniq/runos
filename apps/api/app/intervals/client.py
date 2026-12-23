@@ -58,3 +58,10 @@ class IntervalsClient:
         if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
             raise ValueError("Intervals.icu returned an invalid activities response.")
         return result
+
+    def get_activity_map(self, activity_id: str) -> dict:
+        """Route data for one activity: ``bounds`` ([[min_lat, min_lng], [max_lat, max_lng]]) and ``latlngs``."""
+        result = self._get(f"/activity/{quote(activity_id, safe='')}/map")
+        if not isinstance(result, dict):
+            raise ValueError("Intervals.icu returned an invalid map response.")
+        return result

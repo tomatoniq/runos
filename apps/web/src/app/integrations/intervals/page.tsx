@@ -229,7 +229,7 @@ export default function IntervalsIntegrationPage() {
             <span>Training management</span>
           </div>
         </div>
-        <Link href="/" className="logout-button">
+        <Link href="/account" className="logout-button">
           Back to dashboard
         </Link>
       </header>

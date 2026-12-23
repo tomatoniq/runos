@@ -140,8 +140,12 @@ def sync_intervals_activities(
     oldest: date | str,
     newest: date | str,
     import_state_id: UUID | None = None,
+    raw_activities: list[dict[str, Any]] | None = None,
 ) -> dict[str, int]:
-    """Fetch and atomically upsert one requested activity date window."""
+    """Fetch and atomically upsert one requested activity date window.
+
+    ``raw_activities`` lets a caller that already fetched the window pass it in.
+    """
     oldest_date = _date_value(oldest)
     newest_date = _date_value(newest)
     if newest_date < oldest_date:
@@ -186,12 +190,13 @@ def sync_intervals_activities(
         db.rollback()
 
     try:
-        api_key = decrypt_api_key(encrypted_api_key)
-        raw_activities = IntervalsClient(api_key).get_activities(
-            intervals_athlete_id,
-            oldest=oldest_date.isoformat(),
-            newest=newest_date.isoformat(),
-        )
+        if raw_activities is None:
+            api_key = decrypt_api_key(encrypted_api_key)
+            raw_activities = IntervalsClient(api_key).get_activities(
+                intervals_athlete_id,
+                oldest=oldest_date.isoformat(),
+                newest=newest_date.isoformat(),
+            )
         mapped_activities = [map_intervals_activity(item) for item in raw_activities]
     except Exception as exc:
         detail = _failure_detail(exc)
