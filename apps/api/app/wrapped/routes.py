@@ -23,7 +23,7 @@ from app.wrapped.service import (
     place_labeller,
     run_years,
 )
-from app.wrapped.intensity import fetch_missing_speeds, load_intensity
+from app.wrapped.intensity import fetch_missing_powers, fetch_missing_speeds, load_intensity
 from app.wrapped.weather import fetch_missing_weather, load_weather, weather_summary
 
 router = APIRouter(prefix="/wrapped", tags=["wrapped"])
@@ -215,6 +215,7 @@ def _locate(db: Session, athlete: Athlete) -> dict[str, int] | None:
         located = fetch_missing_locations(db, athlete)
         fetch_missing_weather(db, athlete.id)  # needs the location
         fetch_missing_speeds(db, athlete)
+        fetch_missing_powers(db, athlete)
         return located
     except Exception:
         db.rollback()

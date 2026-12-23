@@ -31,8 +31,8 @@ function shares(seconds: number[]) {
 function threshold(m: IntensityMeasure) {
   if (!m.threshold) return "";
   const show = (v: number) => (m.key === "hr" ? `${v} bpm` : m.key === "power" ? `${v} W` : `${fmtPace(v)}/km`);
-  const [first, last] = m.threshold;
-  return `Threshold ${first === last ? show(first) : `${show(first)} → ${show(last)}`}${m.key === "pace" ? ", estimated from my races" : ""}`;
+  const steps = m.threshold.filter((v, i, all) => v !== all[i - 1]);
+  return `Threshold ${steps.map(show).join(" → ")}${m.key === "pace" ? ", estimated from my races" : ""}`;
 }
 
 function SplitBar({ parts, delay, slim }: { parts: number[]; delay: number; slim?: boolean }) {

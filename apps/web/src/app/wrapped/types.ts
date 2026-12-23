@@ -136,6 +136,6 @@ export type IntensityMeasure = IntensitySplit & {
   key: "hr" | "power" | "pace";
   runs: number;
   months: number[][]; // January-December, each [easy, moderate, hard] seconds
-  threshold: [number, number] | null; // at the start and end of the year: bpm, watts or seconds per km
+  threshold: number[] | null; // in order through the year: bpm, watts or seconds per km
   previous: IntensitySplit | null;
 };

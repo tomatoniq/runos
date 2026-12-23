@@ -458,3 +458,27 @@ class RunSpeed(Base):
     )
     bins: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class RunPower(Base):
+    """Seconds spent at each watt during a run. Empty = no power recorded."""
+
+    __tablename__ = "run_powers"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    bins: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PowerThreshold(Base):
+    """A threshold power set by hand, from a local date until the next one. Replaces Intervals' own."""
+
+    __tablename__ = "power_thresholds"
+
+    athlete_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("athletes.id", ondelete="CASCADE"), primary_key=True
+    )
+    starts_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    watts: Mapped[int] = mapped_column(Integer, nullable=False)

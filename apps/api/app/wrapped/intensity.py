@@ -3,7 +3,8 @@
 All three use the same rule: easy is zones 1-2, moderate runs from there up to threshold,
 hard is above threshold. Heart rate and power come from Intervals.icu's zone times. Pace is
 worked out here from each run's speed, because Intervals only has it when a threshold pace
-was set; the threshold is estimated from that year's races.
+was set; the threshold is estimated from that year's races. Power can also be given thresholds
+by hand (PowerThreshold); runs they cover are recounted from their recorded watts.
 """
 
 from __future__ import annotations
@@ -11,41 +12,52 @@ from __future__ import annotations
 import math
 import time
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from statistics import median
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, Athlete, IntervalsConnection, RunSpeed
+from app.db.models import Activity, Athlete, IntervalsConnection, PowerThreshold, RunPower, RunSpeed
 from app.intervals.client import IntervalsAPIError, IntervalsClient
 from app.intervals.security import decrypt_api_key
 from app.wrapped.service import RUN_TYPES, Run
 
 BIN_MS = 0.02  # speed histogram step, m/s
 MAX_STEP_S = 10  # a longer gap between samples is a pause
+EASY_POWER = 0.9  # top of power zone 2, as a share of threshold
 EASY_PACE = 0.877  # top of pace zone 2, as a share of threshold speed (Intervals' default)
 MIN_RUNS = 10
 
 Split = list[float]  # seconds [easy, moderate, hard]
 
 
-def speed_histogram(times: list, speeds: list) -> dict[str, int]:
-    """Seconds spent at each speed. Kept instead of zones so thresholds can change later."""
+def histogram(times: list, values: list, step: float) -> dict[str, int]:
+    """Seconds spent at each speed or power. Kept instead of zones so thresholds can change later."""
     bins: dict[str, float] = defaultdict(float)
-    for i in range(1, min(len(times), len(speeds))):
-        if speeds[i] is None or times[i] is None or times[i - 1] is None:
+    for i in range(1, min(len(times), len(values))):
+        if values[i] is None or times[i] is None or times[i - 1] is None:
             continue
-        bins[str(int(speeds[i] / BIN_MS))] += min(times[i] - times[i - 1], MAX_STEP_S)
+        bins[str(int(values[i] / step))] += min(times[i] - times[i - 1], MAX_STEP_S)
     return {k: round(v) for k, v in bins.items() if v >= 0.5}
 
 
 def fetch_missing_speeds(db: Session, athlete: Athlete, limit: int = 30, time_budget_s: float = 12.0) -> dict[str, int]:
+    return _fetch_missing(db, athlete, RunSpeed, "velocity_smooth", BIN_MS, limit, time_budget_s)
+
+
+def fetch_missing_powers(db: Session, athlete: Athlete, limit: int = 30, time_budget_s: float = 12.0) -> dict[str, int]:
+    return _fetch_missing(db, athlete, RunPower, "watts", 1, limit, time_budget_s)
+
+
+def _fetch_missing(
+    db: Session, athlete: Athlete, table: Any, stream: str, step: float, limit: int, time_budget_s: float
+) -> dict[str, int]:
     missing = (
         db.query(Activity)
-        .outerjoin(RunSpeed, RunSpeed.activity_id == Activity.id)
+        .outerjoin(table, table.activity_id == Activity.id)
         .filter(
-            Activity.athlete_id == athlete.id, Activity.activity_type.in_(RUN_TYPES), RunSpeed.activity_id.is_(None)
+            Activity.athlete_id == athlete.id, Activity.activity_type.in_(RUN_TYPES), table.activity_id.is_(None)
         )
     )
     connection = (
@@ -62,14 +74,14 @@ def fetch_missing_speeds(db: Session, athlete: Athlete, limit: int = 30, time_bu
             break
         bins: dict[str, int] = {}
         try:
-            streams = client.get_streams(str((activity.source_data or {}).get("id")), "time,velocity_smooth")
-            bins = speed_histogram(streams.get("time") or [], streams.get("velocity_smooth") or [])
+            streams = client.get_streams(str((activity.source_data or {}).get("id")), f"time,{stream}")
+            bins = histogram(streams.get("time") or [], streams.get(stream) or [], step)
         except IntervalsAPIError as exc:
             if exc.status_code not in (404, 422):
                 break
         except Exception:
             break
-        db.add(RunSpeed(activity_id=activity.id, bins=bins, fetched_at=datetime.now(timezone.utc)))
+        db.add(table(activity_id=activity.id, bins=bins, fetched_at=datetime.now(timezone.utc)))
         db.commit()
         fetched += 1
     return {"fetched": fetched, "remaining": missing.count()}
@@ -116,6 +128,21 @@ def split_speeds(bins: dict[str, int] | None, threshold: float | None) -> Split 
     return split
 
 
+def split_watts(bins: dict[str, int] | None, threshold: int | None) -> Split | None:
+    if not bins or not threshold:
+        return None
+    split: Split = [0.0, 0.0, 0.0]
+    for key, secs in bins.items():
+        watts = int(key)
+        split[0 if watts <= threshold * EASY_POWER else 1 if watts <= threshold else 2] += secs
+    return split
+
+
+def manual_threshold(day: date, thresholds: list[tuple[date, int]]) -> int | None:
+    """``thresholds`` are (first day, watts), oldest first."""
+    return next((watts for start, watts in reversed(thresholds) if start <= day), None)
+
+
 def describe(split: Split) -> dict[str, Any]:
     easy, moderate, hard = (s / (sum(split) or 1) for s in split)
     if moderate >= easy and moderate >= hard:
@@ -130,7 +157,12 @@ def describe(split: Split) -> dict[str, Any]:
 
 
 def intensity_summary(
-    year: int, runs_all: list[Run], sources: dict[str, dict[str, Any]], speeds: dict[str, dict[str, int]]
+    year: int,
+    runs_all: list[Run],
+    sources: dict[str, dict[str, Any]],
+    speeds: dict[str, dict[str, int]],
+    powers: dict[str, dict[str, int]] | None = None,
+    power_thresholds: list[tuple[date, int]] | None = None,
 ) -> list[dict[str, Any]]:
     """One entry per measure that has enough runs this year."""
 
@@ -138,7 +170,7 @@ def intensity_summary(
         runs = sorted((r for r in runs_all if r.local.year == which), key=lambda r: r.local)
         speed = threshold_speed(runs)
         found: dict[str, dict[str, Any]] = {
-            key: {"total": [0.0] * 3, "months": [[0.0] * 3 for _ in range(12)], "runs": 0, "threshold": []}
+            key: {"total": [0.0] * 3, "months": [[0.0] * 3 for _ in range(12)], "runs": 0, "threshold": [], "manual": False}
             for key in ("hr", "power", "pace")
         }
         for run in runs:
@@ -149,6 +181,11 @@ def intensity_summary(
                 "power": (split_zones(s.get("icu_zone_times"), s.get("icu_power_zones"), 100), s.get("icu_ftp")),
                 "pace": (split_speeds(speeds.get(run.id), speed), round(1000 / speed) if speed else None),
             }
+            watts = manual_threshold(run.local.date(), power_thresholds or [])
+            recounted = split_watts((powers or {}).get(run.id), watts)
+            if recounted:
+                splits["power"] = (recounted, watts)
+                found["power"]["manual"] = True
             for key, (split, threshold) in splits.items():
                 if split is None:
                     continue
@@ -168,8 +205,10 @@ def intensity_summary(
             "runs": entry["runs"],
             **describe(entry["total"]),
             "months": [[round(s) for s in month] for month in entry["months"]],
-            # First and last value: a threshold can move during the year.
-            "threshold": [entry["threshold"][0], entry["threshold"][-1]] if entry["threshold"] else None,
+            # Hand-set values in full, otherwise the first and last of the year.
+            "threshold": (entry["threshold"] if entry["manual"] else [entry["threshold"][0], entry["threshold"][-1]])
+            if entry["threshold"]
+            else None,
             "previous": describe(before[key]["total"]) if key in before else None,
         }
         for key, entry in now.items()
@@ -186,4 +225,11 @@ def load_intensity(db: Session, year: int, runs_all: list[Run]) -> list[dict[str
         for i, data in db.query(Activity.id, Activity.source_data).filter(Activity.id.in_(ids))
     }
     speeds = {str(i): bins for i, bins in db.query(RunSpeed.activity_id, RunSpeed.bins).filter(RunSpeed.activity_id.in_(ids))}
-    return intensity_summary(year, runs_all, sources, speeds)
+    powers = {str(i): bins for i, bins in db.query(RunPower.activity_id, RunPower.bins).filter(RunPower.activity_id.in_(ids))}
+    thresholds = [
+        (start, watts)
+        for start, watts in db.query(PowerThreshold.starts_on, PowerThreshold.watts)
+        .filter(PowerThreshold.athlete_id.in_(db.query(Activity.athlete_id).filter(Activity.id.in_(ids))))
+        .order_by(PowerThreshold.starts_on)
+    ]
+    return intensity_summary(year, runs_all, sources, speeds, powers, thresholds)
