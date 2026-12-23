@@ -24,13 +24,14 @@ import {
   pct,
 } from "./format";
 import ShareButton from "./ShareButton";
+import { BackAgain, GROUND_VIEW_MS, NewGround } from "./Ground";
 import Intensity from "./Intensity";
 import Weather from "./Weather";
 import { rampColor, themeStyle, useTheme, type Theme } from "./themes";
-import type { CityRoutes, Race, Wrapped } from "./types";
+import type { CityRoutes, GroundYear, Race, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "clock" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "clock" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "newground" | "backagain" | "beyond" | "finale" | `city-${number}`;
 
 const EARTH_KM = 40075;
 const EVEREST_M = 8849;
@@ -71,6 +72,7 @@ export default function Story({
     if (data.races.length) list.push("races");
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
+    if (data.ground) list.push("newground", "backagain");
     list.push("totals", "highlights", "rhythm", "clock");
     if (data.intensity.length) list.push("intensity");
     if (data.weather) list.push("weather");
@@ -87,15 +89,20 @@ export default function Story({
 
   // Route lines are bulky, so they load in the background while the first slides play.
   const [cities, setCities] = useState<CityRoutes[] | null>(null);
+  const [ground, setGround] = useState<GroundYear | null>(null);
   const [citiesFailed, setCitiesFailed] = useState(false);
   useEffect(() => {
-    if (!data.top_cities.length) return;
+    if (!data.top_cities.length && !data.ground) return;
     let cancelled = false;
     fetch(sharedToken ? `/api/wrapped/shared/${encodeURIComponent(sharedToken)}/routes` : `/api/wrapped/${data.year}/routes`, {
       credentials: "include",
     })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("routes"))))
-      .then((body: { cities: CityRoutes[] }) => !cancelled && setCities(body.cities))
+      .then((body: { cities: CityRoutes[]; ground: GroundYear | null }) => {
+        if (cancelled) return;
+        setCities(body.cities);
+        setGround(body.ground);
+      })
       .catch(() => !cancelled && setCitiesFailed(true));
     return () => {
       cancelled = true;
@@ -121,11 +128,14 @@ export default function Story({
     else if (cityPlace !== null) {
       const races = cities?.find((c) => c.place === cityPlace)?.routes.filter((r) => r.race).length ?? 0;
       ms = 7200 + races * 1300;
+    } else if (slide === "newground" || slide === "backagain") {
+      const views = (slide === "newground" ? ground?.explored : ground?.favourites)?.length ?? 1;
+      ms = Math.max(1, views) * GROUND_VIEW_MS + 800;
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, cityPlace, cities, buildDone, mapDone, data.races.length, slides.length]);
+  }, [video, slide, cityPlace, cities, ground, buildDone, mapDone, data.races.length, slides.length]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -211,6 +221,12 @@ export default function Story({
         {slide === "map" && <Globe data={data} onDone={onMapDone} />}
         {cityPlace !== null && (
           <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} failed={citiesFailed} />
+        )}
+        {slide === "newground" && (
+          <NewGround ground={ground} cities={cities} places={data.places} year={data.year} failed={citiesFailed} />
+        )}
+        {slide === "backagain" && (
+          <BackAgain ground={ground} cities={cities} places={data.places} year={data.year} failed={citiesFailed} />
         )}
         {slide === "totals" && (
           <Fit>

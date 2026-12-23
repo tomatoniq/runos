@@ -23,6 +23,7 @@ from app.wrapped.service import (
     place_labeller,
     run_years,
 )
+from app.wrapped.ground import MIN_RUNS as MIN_GROUND_RUNS, ground_summary
 from app.wrapped.intensity import fetch_missing_powers, fetch_missing_speeds, load_intensity
 from app.wrapped.weather import fetch_missing_weather, load_weather, weather_summary
 
@@ -71,6 +72,10 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     payload["display_name"] = athlete.display_name
     payload["intensity"] = load_intensity(db, year, runs)
     located = infer_missing_locations(runs)
+    # The slides themselves load with the routes; this says whether to expect them.
+    payload["ground"] = (
+        sum(r.local.year == year and r.lat is not None and not r.location_inferred for r in located) >= MIN_GROUND_RUNS
+    )
     payload["weather"] = weather_summary(
         [r for r in located if r.local.year == year],
         load_weather(db, athlete.id),
@@ -79,14 +84,15 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     return payload
 
 
-def _year_routes(db: Session, athlete: Athlete, year: int) -> list[dict]:
+def _year_routes(db: Session, athlete: Athlete, year: int) -> dict:
     runs, _, _ = load_year_activities(db, athlete.id, year)
-    cities = city_routes(year, runs, load_tracks(db, athlete.id))
+    tracks = load_tracks(db, athlete.id)
+    cities = city_routes(year, runs, tracks)
     stored = db.query(CityWater).all()
     for city in cities:
         water = water_near(stored, *city.pop("centre"))
         city["water"] = water.data if water else None
-    return cities
+    return {"cities": cities, "ground": ground_summary(year, runs, tracks)}
 
 
 # ---------- Shared links (public: no login, read only) ----------
@@ -109,8 +115,8 @@ def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends
 @router.get("/shared/{token}/routes")
 def shared_routes(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
     if not share.include_maps:
-        return {"cities": []}
-    return {"cities": _year_routes(db, db.get(Athlete, share.athlete_id), share.year)}
+        return {"cities": [], "ground": None}
+    return _year_routes(db, db.get(Athlete, share.athlete_id), share.year)
 
 
 class ShareSettings(BaseModel):
@@ -159,10 +165,10 @@ def wrapped(year: int, db: Session = Depends(get_db), user: User = Depends(get_c
 def routes(year: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Route lines for each top city's heatmap (loaded separately: it's the bulky part)."""
     athlete = _current_athlete(db, user)
-    cities = _year_routes(db, athlete, year)
-    if any(city["water"] is None for city in cities):
+    result = _year_routes(db, athlete, year)
+    if any(city["water"] is None for city in result["cities"]):
         start_water_fetch(athlete.id)  # ready for the next visit
-    return {"cities": cities}
+    return result
 
 
 @router.post("/refresh")

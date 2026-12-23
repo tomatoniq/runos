@@ -999,6 +999,26 @@
 .cityRace { color: var(--gold); font-weight: 700; }
 .cityRace i { width: 18px; height: 3px; border-radius: 3px; background: var(--gold); }
 
+/* ---------- New ground / Back again ---------- */
+.story[data-theme="newground"] { --a1: #0c6b52; --a2: #2f6bff; --a3: #14204f; }
+.story[data-theme="backagain"] { --a1: #5a1f6e; --a2: #2b1a7a; --a3: #c03c8a; }
+.newPlaces { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.newPlaces b { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-pill); background: rgb(var(--tint) / 0.1); color: var(--ink); }
+.groundTabs { display: flex; gap: 6px; }
+.groundTabs button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; font: inherit; text-align: left; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.groundTabs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.groundTabs b { font-family: var(--mono); font-size: 14px; }
+.groundTabs button[aria-pressed="true"] { background: rgb(var(--tint) / 0.12); color: var(--ink); }
+.freshKey i, .baseKey i, .routeKey i { width: 18px; height: 3px; border-radius: 3px; background: var(--good); }
+.baseKey i { background: var(--ink); opacity: 0.3; }
+.routeKey i { background: var(--ink); }
+.groundNote { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.groundNote b { color: var(--ink); }
+.spotPin { position: absolute; width: 0; height: 0; }
+.spotPin::before { content: ""; position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgb(var(--bg-rgb) / 0.7); }
+.spotPin b { position: absolute; left: 20px; top: -14px; padding: 4px 9px; border-radius: var(--r-pill); background: #fff; color: #140a26; font-family: var(--mono); font-size: 15px; line-height: 20px; white-space: nowrap; }
+.spotPinLeft b { left: auto; right: 20px; }
+
 /* ---------- Totals ---------- */
 
 .totals { max-width: 1000px; width: 100%; margin: auto; }

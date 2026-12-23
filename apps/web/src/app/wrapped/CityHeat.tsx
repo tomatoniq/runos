@@ -9,7 +9,7 @@ import { rampColor, useTheme } from "./themes";
 import type { CityRoutes, Place } from "./types";
 import styles from "./wrapped.module.css";
 
-type Pt = [number, number]; // x, y in metres from the city centre (y down)
+export type Pt = [number, number]; // x, y in metres from the city centre (y down)
 
 const DRAW_MS = 4200; // painting on all the everyday runs
 const TRACE_MS = 800; // each one, start to finish (many overlap)
@@ -21,7 +21,7 @@ const RACE_OPACITY = 0.8; // so well-run streets show through
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
-function decodeLine(line: string): Pt[] {
+export function decodeLine(line: string): Pt[] {
   const out: Pt[] = [];
   const at = [0, 0];
   let i = 0;
@@ -42,17 +42,39 @@ function decodeLine(line: string): Pt[] {
   return out;
 }
 
-const lengthOf = (l: Pt[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+export const lengthOf = (l: Pt[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
 
 /** The span holding the middle `keep` of the running, so one far-flung run doesn't shrink the map. */
-function span(samples: number[], keep: number): [number, number] {
+export function span(samples: number[], keep: number): [number, number] {
   const s = [...samples].sort((a, b) => a - b);
   const cut = (1 - keep) / 2;
   return [s[Math.floor(cut * (s.length - 1))], s[Math.ceil((1 - cut) * (s.length - 1))]];
 }
 
+type Water = { areas: Pt[][][]; rivers: Pt[][] } | null;
+
+/** Lakes, sea and rivers, in the canvas's own text colour. */
+export function paintWater(canvas: HTMLCanvasElement, W: number, H: number, dpr: number, water: Water, px: (p: Pt) => Pt) {
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !water) return;
+  ctx.fillStyle = ctx.strokeStyle = getComputedStyle(canvas).color;
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.lineJoin = ctx.lineCap = "round";
+  const shape = new Path2D();
+  for (const ring of water.areas.flat()) {
+    ring.forEach((p, i) => (i ? shape.lineTo(...px(p)) : shape.moveTo(...px(p))));
+    shape.closePath();
+  }
+  ctx.fill(shape, "evenodd");
+  const rivers = new Path2D();
+  for (const l of water.rivers) l.forEach((p, i) => (i ? rivers.lineTo(...px(p)) : rivers.moveTo(...px(p))));
+  ctx.stroke(rivers);
+}
+
 type Prepared = {
-  water: { areas: Pt[][][]; rivers: Pt[][] } | null;
+  water: Water;
   runs: Pt[][][]; races: { name: string; lines: Pt[][] }[]; box: [number, number, number, number] };
 
 function prepare(city: CityRoutes, place: Place): Prepared {
@@ -141,27 +163,7 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
     const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
     setScaleBar({ km: barKm, px: (barKm * 1000 * scale) / dpr });
 
-    const waterCanvas = waterRef.current;
-    const wctx = waterCanvas?.getContext("2d");
-    if (waterCanvas && wctx) {
-      waterCanvas.width = W;
-      waterCanvas.height = H;
-      if (prepared.water) {
-        const colour = getComputedStyle(waterCanvas).color;
-        wctx.fillStyle = wctx.strokeStyle = colour;
-        wctx.lineWidth = 1.5 * dpr;
-        wctx.lineJoin = wctx.lineCap = "round";
-        const shape = new Path2D();
-        for (const ring of prepared.water.areas.flat()) {
-          ring.forEach((p, i) => (i ? shape.lineTo(...px(p)) : shape.moveTo(...px(p))));
-          shape.closePath();
-        }
-        wctx.fill(shape, "evenodd");
-        const rivers = new Path2D();
-        for (const l of prepared.water.rivers) l.forEach((p, i) => (i ? rivers.lineTo(...px(p)) : rivers.moveTo(...px(p))));
-        wctx.stroke(rivers);
-      }
-    }
+    if (waterRef.current) paintWater(waterRef.current, W, H, dpr, prepared.water, px);
 
     const frameCanvas = document.createElement("canvas");
     frameCanvas.width = W;

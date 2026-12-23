@@ -83,6 +83,7 @@ export type Wrapped = {
   journey: JourneyLeg[];
   weather: WeatherYear | null;
   intensity: IntensityMeasure[];
+  ground: boolean; // whether the new-ground slides have anything to show (they load with the routes)
   top_cities: number[]; // indexes into places: more than 10 runs, busiest first
   geo: { home: Place; furthest: Place | null; furthest_km: number; spread_km: number } | null;
   other_activities: { type: string; count: number; moving_s: number }[];
@@ -102,6 +103,27 @@ export type CityRoutes = {
   place: number; // index into places
   routes: { date: string; race: string | null; lines: string[] }[]; // lines are encoded polylines
   water: { areas: string[][]; rivers: string[] } | null; // encoded outlines (first ring outer, rest islands)
+};
+
+export type GroundYear = {
+  since: string; // first tracked run: "never before" means since then
+  km: number;
+  new_km: number;
+  previous_new_km: number | null;
+  mostly_new_runs: number;
+  tracked_runs: number;
+  best: { date: string; name: string; place: number; km: number; new_km: number; is_race: boolean } | null;
+  new_places: number[]; // indexes into places
+  routes: number;
+  repeated_routes: number;
+  explored: { place: number; new_km: number; base: string[]; fresh: string[] }[]; // encoded polylines
+  favourites: {
+    place: number;
+    spot: { lat: number; lng: number; runs: number };
+    runs: number;
+    route: { times: number; km: number; lines: string[] } | null;
+    squares: [number, number, number][]; // lat, lng, runs
+  }[];
 };
 
 export type WeatherMoment = {
