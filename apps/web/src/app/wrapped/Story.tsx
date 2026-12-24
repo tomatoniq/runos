@@ -1,13 +1,13 @@
 "use client";
 
-import { geoDistance } from "d3-geo";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
 import BarBuild from "./BarBuild";
 import CityHeat from "./CityHeat";
-import { Flag, FlagRow } from "./Flag";
+import { FlagRow } from "./Flag";
+import { Spot, spotName } from "./Spot";
 import { countryAt, type CountryInfo } from "./geo";
 import Globe from "./Globe";
 import { CountUp, Fit, useMotionChoice } from "./fx";
@@ -27,7 +27,7 @@ import ShareButton from "./ShareButton";
 import Intensity, { intensityBy } from "./Intensity";
 import Weather, { deg, Icon as WeatherIcon } from "./Weather";
 import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
-import type { NewGround, Race, Wrapped, YearRoutes } from "./types";
+import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
 type SlideId = "intro" | "build" | "races" | "map" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
@@ -137,6 +137,8 @@ export default function Story({
     else next();
   }
 
+  // Every city keeps room for the longest key, so the map never changes size.
+  const mostRaces = Math.max(0, ...data.top_cities.map((i) => data.places[i].race_types.length));
   const title = cityPlace !== null ? "My routes in" : slide === "build" ? `${data.year}, one run at a time` : TITLES[slide];
 
   function replay() {
@@ -181,8 +183,10 @@ export default function Story({
         )}
       </div>
 
-      <section className={styles.slide} key={`${data.year}-${slide}`}>
-        {title && <p className={styles.kicker}>{title}</p>}
+      {/* Outside the slide, so it stays put while slides change. */}
+      {title && <p className={`${styles.kicker} ${styles.title}`}>{title}</p>}
+      {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
+      <section className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
         {slide === "intro" && (
           <Fit>
             <Intro
@@ -202,7 +206,7 @@ export default function Story({
         )}
         {slide === "map" && <Globe data={data} onDone={onMapDone} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} legendRows={2 + mostRaces} />
         )}
         {slide === "totals" && (
           <Fit>
@@ -456,17 +460,6 @@ function YearChips({ years, current, onYear }: { years: number[]; current: numbe
   );
 }
 
-/** Name for where a race was: the matching place's name, else its country. */
-function raceWhere(race: Race, places: Wrapped["places"]) {
-  if (race.lat == null || race.lng == null) return null;
-  let best: { label: string | null; d: number } | null = null;
-  for (const p of places) {
-    const d = geoDistance([p.lng, p.lat], [race.lng, race.lat]) * 6371;
-    if (d <= 30 && (!best || d < best.d)) best = { label: p.label, d };
-  }
-  return best?.label ?? countryAt(race.lat, race.lng)?.name ?? null;
-}
-
 /** Official distances, so two marathons measured at 42.5 and 42.7 km sort as equals. */
 const RACE_KM: Record<string, number> = { "5K": 5, "10K": 10, "Half Marathon": 21.1, Marathon: 42.2 };
 const raceKm = (r: Race) => RACE_KM[r.category] ?? r.km;
@@ -489,7 +482,7 @@ function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) 
       >
         {/* Shortest first; the same distance in date order. */}
         {[...races].sort((a, b) => raceKm(a) - raceKm(b) || a.date.localeCompare(b.date)).map((race, i) => (
-          <RaceRow key={race.id} race={race} where={raceWhere(race, places)} delay={350 + i * step} />
+          <RaceRow key={race.id} race={race} where={spotName(race, places)} delay={350 + i * step} />
         ))}
       </ol>
     </div>
@@ -503,12 +496,12 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
       <span className={`${styles.raceCat} ${race.category === "Marathon" ? styles.raceCatLong : ""}`}>{race.category === "Half Marathon" ? "Half" : race.category}</span>
       <span className={styles.raceMain}>
         <strong>
-          <Flag country={countryAt(race.lat, race.lng)} />
           {race.name}
         </strong>
         <span className={styles.raceMeta}>
           {fmtDate(race.date, false)}
-          {where ? ` · ${where}` : ""}
+          {where && " · "}
+          <Spot at={race} name={where} />
           {race.start_temp_c != null && (
             <span className={styles.raceWeather}>
               {" · "}
@@ -628,13 +621,11 @@ function Highlight({
   label,
   value,
   detail,
-  flag,
   delay,
 }: {
   label: string;
   value: string;
-  detail: string;
-  flag?: CountryInfo | null;
+  detail: React.ReactNode;
   delay: number;
 }) {
   return (
@@ -642,7 +633,6 @@ function Highlight({
       <span className={styles.statLabel}>{label}</span>
       <span className={styles.hlValue}>{value}</span>
       <span className={styles.hlDetail}>
-        <Flag country={flag} />
         {detail}
       </span>
     </div>
@@ -651,20 +641,28 @@ function Highlight({
 
 function Highlights({ data }: { data: Wrapped }) {
   const h = data.highlights;
-  const items: { label: string; value: string; detail: string; flag?: CountryInfo | null }[] = [];
+  const items: { label: string; value: string; detail: React.ReactNode }[] = [];
+  const spot = (run: RunItem, extra: string) => {
+    const name = spotName(run, data.places);
+    return (
+      <>
+        <Spot at={run} name={name} />
+        {name && " · "}
+        {extra}
+      </>
+    );
+  };
   if (h.longest_run)
     items.push({
-      flag: countryAt(h.longest_run.lat, h.longest_run.lng),
       label: "Longest run",
       value: `${h.longest_run.km.toFixed(1)} km`,
-      detail: `${h.longest_run.name} · ${fmtDate(h.longest_run.date)}`,
+      detail: spot(h.longest_run, fmtDate(h.longest_run.date, false)),
     });
   if (h.fastest_run)
     items.push({
-      flag: countryAt(h.fastest_run.lat, h.fastest_run.lng),
       label: "Fastest run",
       value: `${fmtPace(h.fastest_run.pace_s)} /km`,
-      detail: `${h.fastest_run.km.toFixed(1)} km · ${h.fastest_run.name}`,
+      detail: spot(h.fastest_run, `${h.fastest_run.km.toFixed(1)} km`),
     });
   if (h.weeks)
     items.push({
@@ -701,24 +699,21 @@ function Highlights({ data }: { data: Wrapped }) {
     });
   if (h.hilliest_run)
     items.push({
-      flag: countryAt(h.hilliest_run.lat, h.hilliest_run.lng),
       label: "Hilliest run",
       value: `${fmtNumber(h.hilliest_run.elevation_m)} m`,
-      detail: `${h.hilliest_run.name} · ${h.hilliest_run.km.toFixed(1)} km`,
+      detail: spot(h.hilliest_run, `${h.hilliest_run.km.toFixed(1)} km`),
     });
   if (h.earliest_run)
     items.push({
-      flag: countryAt(h.earliest_run.lat, h.earliest_run.lng),
       label: "Earliest start",
       value: fmtTimeOfDay(h.earliest_run.date),
-      detail: `${h.earliest_run.name} · ${fmtDate(h.earliest_run.date)}`,
+      detail: spot(h.earliest_run, fmtDate(h.earliest_run.date, false)),
     });
   if (h.latest_run)
     items.push({
-      flag: countryAt(h.latest_run.lat, h.latest_run.lng),
       label: "Latest start",
       value: fmtTimeOfDay(h.latest_run.date),
-      detail: `${h.latest_run.name} · ${fmtDate(h.latest_run.date)}`,
+      detail: spot(h.latest_run, fmtDate(h.latest_run.date, false)),
     });
 
   return (

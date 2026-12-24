@@ -6,7 +6,7 @@ import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Flag, FlagRow } from "./Flag";
-import { CountUp, usePrefersReducedMotion } from "./fx";
+import { usePrefersReducedMotion } from "./fx";
 import { COUNTRIES, countryAt, countryFeatureAt, type Country, type CountryInfo } from "./geo";
 import { fmtDate, fmtNumber } from "./format";
 import type { JourneyLeg, Place, Wrapped } from "./types";
@@ -88,20 +88,6 @@ function lerpRotation(a: Rotation, b: Rotation, t: number): Rotation {
 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-
-const SHORT_RACE: Record<string, string> = { Marathon: "M", "Half Marathon": "HM" };
-const shortRace = (type: string) => SHORT_RACE[type] ?? type.replace(/\.0 km$|(?<=\.\d) km$/, "K");
-
-/** The distances raced, in yellow: "10K HM", with a count for more than one of the same. */
-function RaceTypes({ types }: { types: string[] }) {
-  const counts = new Map<string, number>();
-  for (const t of types) counts.set(t, (counts.get(t) ?? 0) + 1);
-  return (
-    <span className={styles.raceR} role="img" aria-label={`Raced: ${types.join(", ")}`}>
-      {[...counts].map(([t, n]) => `${shortRace(t)}${n > 1 ? ` ×${n}` : ""}`).join(" · ")}
-    </span>
-  );
-}
 
 function placeName(p: Place, country: string | null) {
   return p.label ?? country ?? `${Math.abs(p.lat).toFixed(1)}°${p.lat >= 0 ? "N" : "S"}, ${Math.abs(p.lng).toFixed(1)}°${p.lng >= 0 ? "E" : "W"}`;
@@ -344,16 +330,6 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
     }
   }
 
-  const geo = data.geo;
-  const home = geo?.home ?? null;
-  const homeIndex = home ? places.findIndex((p) => p.lat === home.lat && p.lng === home.lng) : -1;
-  const furthest = geo?.furthest ?? null;
-  const furthestIndex = furthest ? places.findIndex((p) => p.lat === furthest.lat && p.lng === furthest.lng) : -1;
-  // 5K and 10K speak for themselves.
-  const raceKey = Object.entries({ "Half Marathon": "HM half", Marathon: "M marathon" })
-    .filter(([type]) => places.some((p) => p.race_types.includes(type)))
-    .map(([, text]) => text)
-    .join(", ");
   const ranked = [...places.map((p, i) => ({ p, i }))].sort((a, b) => b.p.runs - a.p.runs).slice(0, 5);
 
   return (
@@ -434,9 +410,9 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                   visibility={hidden ? "hidden" : "visible"}
                 >
                   <g className={styles.pinDrop}>
-                    <circle r={radius * 2.4} className={`${styles.pinRipple} ${p.races ? styles.pinRaceFill : ""}`} />
-                    <circle r={radius * 1.6} className={`${styles.pinGlow} ${p.races ? styles.pinRaceFill : ""}`} />
-                    <circle r={radius} className={`${styles.pin} ${p.races ? styles.pinRace : ""} ${isFocus ? styles.pinFocus : ""}`} />
+                    <circle r={radius * 2.4} className={styles.pinRipple} />
+                    <circle r={radius * 1.6} className={styles.pinGlow} />
+                    <circle r={radius} className={`${styles.pin} ${isFocus ? styles.pinFocus : ""}`} />
                   </g>
                 </g>
               );
@@ -450,7 +426,6 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
               <span className={styles.tickerTag}>
                 {focus === 0 ? "First stop · " : ""}
                 {`Stop ${focus! + 1} of ${legs.length}`}
-                {focusPlace.races ? <> · <RaceTypes types={focusPlace.race_types} /></> : null}
               </span>
               <strong className={styles.placeName}>
                 <Flag country={placeInfos[focusIndex]} size="lg" />
@@ -473,7 +448,6 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                             <span>{range(st.start, st.end)}</span>
                             <b>
                               {st.runs} run{st.runs === 1 ? "" : "s"}
-                              {st.races ? <> <RaceTypes types={st.race_types} /></> : null}
                             </b>
                           </li>
                         ))}
@@ -487,39 +461,12 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
         </div>
 
         <aside className={`${styles.mapPanel} ${finished ? styles.mapPanelOn : ""}`}>
-          <div className={styles.mapStats}>
-          {home && (
-            <div className={styles.mapStat}>
-              <span className={styles.statLabel}>Home base</span>
-              <span className={styles.mapStatValue}>
-                <Flag country={placeInfos[homeIndex]} />
-                {placeName(home, placeCountries[homeIndex] ?? null)}
-              </span>
-              <span className={styles.hlDetail}>
-                {home.runs} runs · {fmtNumber(home.km)} km
-              </span>
-            </div>
-          )}
-          {furthest && geo && (
-            <div className={styles.mapStat}>
-              <span className={styles.statLabel}>Furthest away</span>
-              <span className={styles.mapStatValue}>
-                <Flag country={placeInfos[furthestIndex]} />
-                {placeName(furthest, placeCountries[furthestIndex] ?? null)}
-              </span>
-              <span className={styles.hlDetail}>
-                {finished ? <CountUp value={geo.furthest_km} duration={1400} /> : fmtNumber(geo.furthest_km)} km away
-              </span>
-            </div>
-          )}
-          </div>
           <ol className={styles.placeList}>
             {ranked.map(({ p, i }) => (
               <li key={i}>
                 <span className={styles.placeListName}>
                   <Flag country={placeInfos[i]} />
                   {placeName(p, placeCountries[i])}
-                  {p.races ? <> <RaceTypes types={p.race_types} /></> : null}
                 </span>
                 <span className={styles.placeBar}>
                   <span style={{ "--w": `${(p.runs / maxRuns) * 100}%` } as React.CSSProperties} />
@@ -532,14 +479,14 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
       </div>
 
       <footer className={styles.mapFoot}>
-        {finished && raceKey && <span className={styles.raceKey}>{raceKey}</span>}
-        {!finished ? (
-          <button className={`${styles.ghostBtn} ${styles.noVideo}`} onClick={(e) => { e.stopPropagation(); skip(); }}>
-            Skip to the end »
-          </button>
-        ) : (
-          <span className={`${styles.muted} ${styles.noVideo}`}>Drag the globe to spin it</span>
-        )}
+        {/* Hidden rather than removed when done, so the globe keeps its size. */}
+        <button
+          style={finished ? { visibility: "hidden" } : undefined}
+          className={`${styles.ghostBtn} ${styles.noVideo}`}
+          onClick={(e) => { e.stopPropagation(); skip(); }}
+        >
+          Skip to the end »
+        </button>
       </footer>
     </div>
   );

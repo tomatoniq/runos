@@ -1,4 +1,4 @@
-import { Flag } from "./Flag";
+import { Spot } from "./Spot";
 import { CountUp } from "./fx";
 import { fmtDate } from "./format";
 import { countryAt } from "./geo";
@@ -53,10 +53,9 @@ function Moment({ label, value, moment, note, delay }: { label: string; value: s
       <strong>{value}</strong>
       {note && <span className={styles.wxDetail}>{note}</span>}
       <span className={styles.wxDetail}>
-        <Flag country={countryAt(moment.lat, moment.lng)} />
-        {moment.place ?? fmtDate(moment.date, false)}
+        <Spot at={moment} name={moment.place ?? countryAt(moment.lat, moment.lng)?.name ?? null} />
       </span>
-      {moment.place && <span className={styles.wxDetail}>{fmtDate(moment.date, false)}</span>}
+      <span className={styles.wxDetail}>{fmtDate(moment.date, false)}</span>
     </div>
   );
 }

@@ -228,6 +228,13 @@
   font-weight: 600;
 }
 
+/* On slides: fixed in place, above a gap the slide leaves for it. */
+.title { position: absolute; z-index: 3; top: 68px; left: clamp(16px, 4cqw, 48px); margin: 0; pointer-events: none; }
+.slide.titled { padding-top: 37px; }
+
+/* A flag and its place. */
+.spot { white-space: nowrap; }
+
 .h2 {
   font-family: var(--display);
   font-weight: var(--display-weight);
@@ -539,8 +546,6 @@
   --fall: 0.49s;
 }
 
-.raceR { font-weight: 700; color: var(--gold); white-space: nowrap; }
-.raceKey { font-size: var(--t-small); font-weight: 700; margin-right: auto; color: var(--gold); }
 .blockR {
   font-size: var(--t-label);
   font-weight: 700;
@@ -814,7 +819,6 @@
   100% { transform: none; }
 }
 .pin { fill: var(--pin); stroke: var(--ink); stroke-width: 1.5; }
-.pinRace { fill: var(--gold); }
 .pinFocus { stroke-width: 2.5; animation: pinPulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes pinPulse { 50% { transform: scale(1.35); } }
 .pinGlow { fill: var(--pin); opacity: calc(0.3 * var(--glow)); filter: blur(3px); }
@@ -827,9 +831,6 @@
   transform-origin: center;
   animation: ripple 1.1s ease-out 0.4s both;
 }
-.pinRaceFill { fill: var(--gold); stroke: var(--gold); }
-.pinGlow.pinRaceFill { stroke: none; }
-.pinRipple.pinRaceFill { fill: none; }
 @keyframes ripple {
   from { opacity: 0.9; transform: scale(0.3); }
   to { opacity: 0; transform: scale(1.4); }
@@ -880,16 +881,6 @@
 /* Until it appears it must not swallow taps meant for the buttons under it. */
 .mapPanel:not(.mapPanelOn) { pointer-events: none; }
 .mapPanelOn { opacity: 1; transform: none; }
-.mapStat {
-  padding: 14px 16px;
-  border-radius: var(--r-md);
-  background: var(--card);
-  border: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.mapStatValue { font-size: var(--t-name); font-weight: 700; }
 .placeList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .placeList li { font-size: var(--t-body); display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr 34px; gap: 10px; align-items: center; }
 .placeList b { text-align: right; }
@@ -911,10 +902,8 @@
   .globeWrap { flex: 1; min-height: 0; height: auto; aspect-ratio: auto; }
   .mapPanel { flex: none; height: 202px; gap: 8px; transform: translateY(16px); }
   .mapPanelOn { transform: none; }
-  .mapStat { padding: 8px 12px; }
-  .placeList { gap: 4px; }
+  .placeList { gap: 12px; }
   .placeList li { grid-template-columns: minmax(0, 1.4fr) 1fr 34px; }
-  .mapStats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .placeCard { top: calc(100% + 10px); bottom: auto; z-index: 2; }
 }
 
@@ -932,6 +921,7 @@
   gap: 10px;
 }
 .cityHead .h2 { margin-bottom: 4px; }
+.cityHead .h2 .flag { width: 1.2em; height: 0.8em; margin-right: 0.4em; border-radius: 4px; }
 .cityStats { font-size: var(--t-body); margin: 0; color: var(--muted); }
 .cityStats b { color: var(--ink); }
 .cityMap {
@@ -950,14 +940,19 @@
 .centreMark { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(#fff 0 2px, rgb(0 0 0 / 0.55) 2.8px); }
 .cityMap .centreMark { position: absolute; width: 17px; height: 17px; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.65); }
 .cityEmpty { font-size: var(--t-body); position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); }
-.cityLegend { font-size: var(--t-small); display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); }
-.cityLegend > span { display: inline-flex; align-items: center; gap: 7px; }
-.cityLegend .scaleBar {
+/* One row each, with room kept for the longest key of any city, so every map is the same size. */
+.cityLegend { font-size: var(--t-small); line-height: 18px; min-height: calc(var(--rows) * 22px - 4px); display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.cityLegend > span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.legendCentre { margin-left: 14px; }
+.scaleBar {
+  position: absolute;
+  left: 12px;
+  bottom: 28px;
   font-size: var(--t-small);
-  display: block;
-  margin-left: auto;
   border-bottom: 2px solid var(--muted);
   text-align: center;
+  color: var(--ink);
+  text-shadow: 0 0 4px rgb(var(--bg-rgb)), 0 0 4px rgb(var(--bg-rgb));
 }
 .cityRace { font-weight: 700; color: var(--gold); }
 .cityNew { font-weight: 700; color: var(--good); }

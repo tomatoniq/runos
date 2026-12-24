@@ -133,9 +133,9 @@ function prepare(city: CityRoutes, place: Place): Prepared {
   };
 }
 
-type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean };
+type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; legendRows: number };
 
-export default function CityHeat({ city, place, year, failed }: Props) {
+export default function CityHeat({ city, place, year, failed, legendRows }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -159,6 +159,10 @@ export default function CityHeat({ city, place, year, failed }: Props) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    if (canvas && !prepared) {
+      // Nothing to draw yet: don't leave the last city's map up.
+      for (const c of [canvas, waterRef.current]) if (c) c.width = 0;
+    }
     if (!canvas || !prepared || !size || !size[0] || !size[1]) return;
     const [w, h] = size;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -351,9 +355,11 @@ export default function CityHeat({ city, place, year, failed }: Props) {
   return (
     <div className={styles.city}>
       <div className={styles.cityHead}>
-        <h2 className={styles.h2}>{place.label ?? country?.name ?? "This city"}</h2>
-        <p className={styles.cityStats}>
+        <h2 className={styles.h2}>
           <Flag country={country} />
+          {place.label ?? country?.name ?? "This city"}
+        </h2>
+        <p className={styles.cityStats}>
           <b>{place.runs}</b> runs · <b>{fmtNumber(place.km)}</b> km
         </p>
       </div>
@@ -362,24 +368,25 @@ export default function CityHeat({ city, place, year, failed }: Props) {
         <canvas ref={canvasRef} role="img" aria-label={`Heatmap of my running routes in ${place.label ?? "this city"}`} />
         {prepared && centreAt && <i className={styles.centreMark} style={{ left: centreAt[0], top: centreAt[1] }} aria-hidden />}
         {prepared?.water && <small className={styles.cityCredit}>{prepared.centre ? "Water and city centre" : "Water"} © OpenStreetMap contributors</small>}
+        {scaleBar && prepared && (
+          <span className={styles.scaleBar} style={{ width: scaleBar.px }}>
+            {scaleBar.km} km
+          </span>
+        )}
         {!prepared && (
           <p className={styles.cityEmpty}>
             {failed ? "Couldn't load these routes." : city ? "These routes haven't synced yet." : "Loading routes…"}
           </p>
         )}
       </div>
-      <div className={styles.cityLegend}>
+      <div className={styles.cityLegend} style={{ "--rows": legendRows } as React.CSSProperties}>
         <span>
           Once <i className={styles.legendBar} /> Often
+          <i className={`${styles.centreMark} ${styles.legendCentre}`} /> City centre
         </span>
-        {prepared?.centre && (
-          <span>
-            <i className={styles.centreMark} /> City centre
-          </span>
-        )}
         {prepared?.races.map((r, i) => (
           <span
-            key={i}
+            key={`${place.lat} ${i}`}
             className={`${styles.cityRace} ${styles.reveal}`}
             style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + i * RACE_MS}ms` } as React.CSSProperties}
           >
@@ -388,15 +395,11 @@ export default function CityHeat({ city, place, year, failed }: Props) {
         ))}
         {city?.new_ground && prepared && prepared.fresh.length > 0 && (
           <span
+            key={`${place.lat} new`}
             className={`${styles.cityNew} ${styles.reveal}`}
             style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + prepared.races.length * RACE_MS + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
           >
             <i /> {fmtNumber(city.new_ground.new_km)} km of new trails in {year}
-          </span>
-        )}
-        {scaleBar && prepared && (
-          <span className={styles.scaleBar} style={{ width: scaleBar.px }}>
-            {scaleBar.km} km
           </span>
         )}
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Flag } from "./Flag";
+import { Spot, spotName } from "./Spot";
 import { usePrefersReducedMotion } from "./fx";
 import { countryAt } from "./geo";
 import {
@@ -197,6 +197,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
           <RaceTicker
             key={`race-${shownRace.id}`}
             race={shownRace}
+            where={spotName(shownRace, data.places)}
             number={data.races.findIndex((r) => r.id === shownRace.id) + 1}
             total={data.races.length}
             paused={holding?.id === shownRace.id}
@@ -207,11 +208,10 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
           // half see-through, as the next lands before the fade is over.
           <div key="run" className={styles.ticker}>
             <span className={styles.tickerTag}>
-              {fmtDate(latest.date)}
-              {latest.indoor && " · indoor"}
+              {fmtDate(latest.date, false)}
+              {latest.indoor ? " · indoor" : latest.lat != null && <> · <Spot at={latest} name={spotName(latest, data.places)} /></>}
             </span>
             <strong className={styles.tickerName}>
-              <Flag country={countryAt(latest.lat, latest.lng)} />
               {latest.name}
             </strong>
             <span className={styles.tickerStats}>
@@ -313,7 +313,7 @@ function bestWhere(race: Race) {
 }
 
 /** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
-function RaceTicker({ race, number, total, paused, leaving }: { race: Race; number: number; total: number; paused: boolean; leaving: boolean }) {
+function RaceTicker({ race, where, number, total, paused, leaving }: { race: Race; where: string | null; number: number; total: number; paused: boolean; leaving: boolean }) {
   return (
     <div
       className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${leaving ? styles.tickerLeaving : ""}`}
@@ -323,10 +323,12 @@ function RaceTicker({ race, number, total, paused, leaving }: { race: Race; numb
         Race {number} of {total} · {race.category}
       </span>
       <strong className={styles.tickerName}>
-        <Flag country={countryAt(race.lat, race.lng)} />
         {race.name}
       </strong>
-      <span className={styles.raceTime}>{fmtDuration(race.time_s)}</span>
+      <span className={styles.raceTickerLine}>
+        <span className={styles.raceTime}>{fmtDuration(race.time_s)}</span>
+        <Spot at={race} name={where} />
+      </span>
       {race.first_time ? (
         <span className={styles.raceTickerLine}>
           <span className={styles.pb}>Debut</span>
