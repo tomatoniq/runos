@@ -49,6 +49,24 @@ class GroundTests(unittest.TestCase):
         jumpy = ground_summary(2026, runs + [run(7, 5)], tracks | {"2026-7": road(30, east_km=2)})
         self.assertEqual(jumpy["new_km"], g["new_km"])  # a 30 km track for a 5 km run is ignored
 
+    def test_every_run_on_new_ground_is_green_but_counts_once(self):
+        # A new city: later runs overlap the first, wander off it a little, and turn back.
+        runs = [run(0, 5, 2025, lat=LAT + 5)] + [run(i, 5) for i in range(6)]
+        there_and_back = encode([(LAT, LNG), (LAT + 5 * KM, LNG), (LAT, LNG)])
+        tracks = {r.id: road(5, east_km=i * 0.01) for i, r in enumerate(runs)}
+        tracks |= {"2025-0": road(5, start_km=5 * 111.195), "2026-3": there_and_back, "2026-4": road(0.1, 5.02)}
+        runs[4] = run(3, 10)
+        (city,) = ground_summary(2026, runs, tracks)["explored"]
+        self.assertEqual(len(city["fresh"]), 6)  # all of every run, even the 100 m one
+        self.assertAlmostEqual(city["new_km"], 5.1, delta=0.15)
+
+    def test_next_street_is_new(self):
+        runs = [run(0, 5, 2025)] + [run(i, 5) for i in range(5)]
+        tracks = {r.id: road(5, east_km=0.1) for r in runs} | {"2025-0": road(5)}
+        self.assertAlmostEqual(ground_summary(2026, runs, tracks)["new_km"], 5, delta=0.1)
+        wander = {r.id: road(5, east_km=0.02) for r in runs} | {"2025-0": road(5)}
+        self.assertEqual(ground_summary(2026, runs, wander)["new_km"], 0)
+
     def test_too_few_runs(self):
         self.assertIsNone(ground_summary(2026, [run(0, 5)], {"2026-0": road(5)}))
 

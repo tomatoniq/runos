@@ -113,7 +113,6 @@ export type GroundYear = {
   km: number;
   new_km: number;
   previous_new_km: number | null;
-  mostly_new_runs: number;
   tracked_runs: number;
   best: { date: string; name: string; place: number; km: number; new_km: number; is_race: boolean } | null;
   new_places: number[]; // indexes into places

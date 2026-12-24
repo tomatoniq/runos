@@ -16,7 +16,6 @@ const TRACE_MS = 800; // each one, start to finish (many overlap)
 const RACE_MS = 1300; // tracing each race on top
 const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns green
 const NEW_MS = 1400;
-const NEW_REACH_M = 45; // GPS puts repeat runs of the same road a little to the side
 const HOT_AT = 14; // passes along the same street before it's at its brightest
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
@@ -256,9 +255,9 @@ export default function CityHeat({ city, place, explored, year, failed }: Props)
       const src = hctx.getImageData(0, 0, W, H).data;
       for (let i = 0; i < pixels.length; i++) pixels[i] = green[src[i * 4]];
       nctx.putImageData(image, 0, 0);
-      // Keep it only near the new stretches, wide enough for later runs along the same road.
+      // Keep it only along the new stretches; a little wider than the lines, to cover their edges.
       nctx.globalCompositeOperation = "destination-in";
-      nctx.lineWidth = (HEAT_WIDTH + 2) * dpr + NEW_REACH_M * 2 * scale;
+      nctx.lineWidth = (HEAT_WIDTH + 2) * dpr;
       nctx.lineJoin = nctx.lineCap = "round";
       nctx.stroke(partial(prepared.fresh, 0, 1));
       return layer;
