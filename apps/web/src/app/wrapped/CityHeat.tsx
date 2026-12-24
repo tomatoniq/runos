@@ -361,7 +361,7 @@ export default function CityHeat({ city, place, year, failed }: Props) {
             className={`${styles.cityNew} ${styles.reveal}`}
             style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + prepared.races.length * RACE_MS + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
           >
-            <i /> {fmtNumber(city.new_ground.new_km)} km of new ground in {year}
+            <i /> {fmtNumber(city.new_ground.new_km)} km of new trails in {year}
           </span>
         )}
         {scaleBar && prepared && (

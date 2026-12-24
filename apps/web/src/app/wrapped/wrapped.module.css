@@ -1210,6 +1210,7 @@
 }
 .wxCondition svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wxCondition strong { font-family: var(--display); font-weight: var(--display-weight); font-size: 26px; line-height: 1.15; }
+.wxCondition small { margin-left: 4px; font-family: var(--body); font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .wxCondition > div { display: flex; align-items: center; gap: 10px; }
 .wxCondition > span { font-size: 12px; color: var(--muted); }
 .wx_ground { color: #a9d8ff; }
@@ -1249,6 +1250,8 @@
   .wxCondition { padding: 8px 2px; gap: 0; }
   .wxCondition svg { width: 24px; height: 24px; }
   .wxCondition strong { font-size: 20px; }
+  .wxCondition > div { gap: 6px; }
+  .wxCondition small { margin-left: 3px; font-size: 11px; }
   .wxCondition > span { font-size: 11px; white-space: nowrap; letter-spacing: -0.02em; }
   .wxCard { padding: 10px; }
   .wxCard strong { font-size: 18px; }
