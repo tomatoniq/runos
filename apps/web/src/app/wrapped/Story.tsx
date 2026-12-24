@@ -25,7 +25,7 @@ import {
 } from "./format";
 import ShareButton from "./ShareButton";
 import Intensity, { intensityBy } from "./Intensity";
-import Weather, { deg } from "./Weather";
+import Weather, { deg, Icon as WeatherIcon } from "./Weather";
 import { rampColor, themeStyle, useTheme, type Theme } from "./themes";
 import type { NewGround, Race, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
@@ -484,11 +484,17 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
         <span className={styles.raceMeta}>
           {fmtDate(race.date)}
           {where ? ` · ${where}` : ""}
+          {race.start_temp_c != null && (
+            <span className={styles.raceWeather}>
+              {" · "}
+              {race.weather && <WeatherIcon kind={race.weather} />}
+              {deg(race.start_temp_c)}
+            </span>
+          )}
         </span>
         <span className={styles.raceEffort}>
           {fmtPace(race.time_s / race.km)}/km
           {race.hr_avg ? ` · ${race.hr_avg} bpm` : ""}
-          {race.start_temp_c != null ? ` · ${deg(race.start_temp_c)}` : ""}
         </span>
       </span>
       <span className={styles.raceClock}>{fmtDuration(race.time_s)}</span>

@@ -114,27 +114,37 @@ export function YearCard({ race, data, live }: { race: Race; data: Wrapped; live
   const gap = race.now.km - race.before.km;
   const m = Math.min(11, Math.floor(race.months));
   const day = Math.max(1, Math.ceil((race.months - m) * DAYS_IN[m]));
-  const now = live ? race.now.km : data.totals.km;
-  const before = live ? race.before.km : (data.previous_year?.km ?? 0);
+  const result = `${amount(total)} ${total >= 0 ? "more" : "less"} than ${last}`;
+  const score = (now: number, before: number) => (
+    <span className={`${styles.tickerStats} ${styles.yearScore}`}>
+      <span className={styles.scoreNow}>
+        {data.year} <b>{fmtNumber(now)}</b>
+      </span>
+      <span className={styles.scoreBefore}>
+        {last} <b>{fmtNumber(before)}</b>
+      </span>
+    </span>
+  );
+  const finalScore = score(data.totals.km, data.previous_year?.km ?? 0);
   return (
     <div className={`${styles.ticker} ${styles.tickerDone}`}>
       <span className={styles.tickerTag}>
         {live ? fmtDate(`${data.year}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`, false) : `${data.year} vs ${last}`}
       </span>
-      <strong className={`${styles.tickerName} ${styles.num}`}>
-        {live
-          ? Math.abs(gap) < 0.5
-            ? "Level"
-            : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`
-          : `${amount(total)} ${total >= 0 ? "more" : "less"} than ${last}`}
-      </strong>
-      <span className={`${styles.tickerStats} ${styles.yearScore}`}>
-        <span className={styles.scoreNow}>
-          {data.year} <b>{fmtNumber(now)}</b>
-        </span>
-        <span className={styles.scoreBefore}>
-          {last} <b>{fmtNumber(before)}</b>
-        </span>
+      {/* The hidden result, the longest text it will show, keeps the card one size throughout. */}
+      <span className={styles.sized}>
+        <strong className={`${styles.tickerName} ${styles.num}`}>
+          {!live ? result : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
+        </strong>
+        {live && (
+          <strong className={`${styles.tickerName} ${styles.num}`} aria-hidden>
+            {result}
+          </strong>
+        )}
+      </span>
+      <span className={styles.sized}>
+        {live ? score(race.now.km, race.before.km) : finalScore}
+        {live && <span aria-hidden>{finalScore}</span>}
       </span>
     </div>
   );

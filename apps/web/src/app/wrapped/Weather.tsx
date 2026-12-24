@@ -19,7 +19,7 @@ export const deg = (c: number) => `${c < 0 ? "−" : ""}${Math.abs(c)}°`;
 
 const CLOUD = "M7 17h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 10.1 3.5 3.5 0 0 0 7 17Z";
 
-function Icon({ kind }: { kind: keyof typeof LABELS }) {
+export function Icon({ kind }: { kind: keyof typeof LABELS }) {
   return (
     <svg viewBox="0 0 24 24" className={styles[`wx_${kind}`]} aria-hidden>
       {kind === "sun" && (

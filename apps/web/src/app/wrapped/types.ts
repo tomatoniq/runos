@@ -32,6 +32,7 @@ export type Race = RunItem & {
   category: string;
   time_s: number;
   start_temp_c: number | null;
+  weather: "sun" | "cloud" | "rain" | "snow" | "dark" | null; // over the whole race
   hr_max: number | null;
   achievements: number;
   first_time: boolean;

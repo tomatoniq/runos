@@ -599,6 +599,9 @@
 .yearLines text { font-family: var(--mono); font-size: 13px; font-weight: 700; }
 .yearLines g.lineNow { fill: var(--good); }
 .yearLines g.lineBefore { fill: var(--muted); }
+.sized { display: grid; }
+.sized > * { grid-area: 1 / 1; min-width: 0; }
+.sized > [aria-hidden] { visibility: hidden; }
 .yearScore { display: flex; gap: 16px; font-variant-numeric: tabular-nums; }
 .yearScore .scoreNow, .yearScore .scoreNow b { color: var(--good); }
 .yearScore .scoreBefore, .yearScore .scoreBefore b { color: var(--muted); }
@@ -694,6 +697,8 @@
 .raceMain { display: flex; flex-direction: column; min-width: 0; }
 .raceMain strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .raceMeta { font-size: 12px; color: var(--muted); }
+.raceWeather { white-space: nowrap; }
+.raceWeather svg { width: 15px; height: 15px; margin-right: 3px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .raceEffort { font-family: var(--mono); font-size: 12px; color: var(--ink); opacity: 0.85; }
 .raceClock {
   font-family: var(--display);
