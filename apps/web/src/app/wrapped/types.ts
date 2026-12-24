@@ -116,17 +116,8 @@ export type GroundYear = {
   tracked_runs: number;
   best: { date: string; name: string; place: number; km: number; new_km: number; is_race: boolean } | null;
   new_places: number[]; // indexes into places
-  routes: number;
-  repeated_routes: number;
   explored: { place: number; new_km: number; base: string[]; fresh: string[] }[]; // encoded polylines
-  favourites: {
-    place: number;
-    spot: { lat: number; lng: number; runs: number };
-    runs: number;
-    route: { times: number; km: number; lines: string[] } | null;
-    squares: [number, number, number][]; // lat, lng, runs
-  }[];
-  water: { place: number; water: WaterData }[]; // for places without a heatmap of their own
+ water: { place: number; water: WaterData }[]; // for places without a heatmap of their own
 };
 
 export type WeatherMoment = {

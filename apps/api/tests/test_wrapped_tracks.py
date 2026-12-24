@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta
 
 from app.wrapped.service import Run, city_routes
-from app.wrapped.tracks import PRIVACY_TRIM_M, compact_track, decode, encode, metres, simplify
+from app.wrapped.tracks import PRIVACY_TRIM_M, compact_track, decode, encode, metres, simplify, without_scraps
 
 
 def line(lat, lng, n=200, step=0.0001):
@@ -19,6 +19,16 @@ def run(i, lat, lng, race=False, km=10.0):
 
 
 class TrackTests(unittest.TestCase):
+    def test_floating_scraps_are_dropped(self):
+        def piece(start_m, length_m):
+            return encode([(50 + start_m / 111_195, 30.0), (50 + (start_m + length_m) / 111_195, 30.0)])
+
+        main, dot, across_a_gap, long = piece(0, 5000), piece(5500, 30), piece(5050, 200), piece(6000, 900)
+        self.assertEqual(without_scraps([main, dot]), [main])
+        self.assertEqual(without_scraps([main, across_a_gap]), [main, across_a_gap])
+        self.assertEqual(without_scraps([main, long]), [main, long])
+        self.assertEqual(without_scraps([dot]), [dot])
+
     def test_polyline_known_value_and_round_trip(self):
         points = [(38.5, -120.2), (40.7, -120.95), (43.252, -126.453)]
         self.assertEqual(encode(points), "_p~iF~ps|U_ulLnnqC_mqNvxq`@")

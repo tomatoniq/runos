@@ -16,6 +16,8 @@ PRIVACY_TRIM_M = 250.0
 SIMPLIFY_M = 6.0
 # A jump this big between consecutive points is a GPS glitch or a paused watch, not running.
 MAX_GAP_M = 400.0
+SCRAP_M = 700.0
+SCRAP_GAP_M = 100.0
 
 
 def metres(a: Point, b: Point) -> float:
@@ -51,6 +53,24 @@ def split_gaps(points: list[Point], gap: float = MAX_GAP_M) -> list[list[Point]]
         else:
             parts.append([p])
     return [part for part in parts if len(part) > 1]
+
+
+def without_scraps(lines: list[str]) -> list[str]:
+    """A run's stored lines minus short ones floating on their own.
+
+    Cutting the circle around the start leaves these when a run comes out of its far side. On a map
+    they look like dots in the middle of nowhere, and they ring the very place being hidden.
+    """
+    if len(lines) < 2:
+        return lines
+    parts = [decode(line) for line in lines]
+    kept = []
+    for i, part in enumerate(parts):
+        others = [p for j, other in enumerate(parts) if j != i for p in other]
+        short = sum(metres(a, b) for a, b in zip(part, part[1:])) < SCRAP_M
+        if not (short and others and min(metres(p, q) for p in (part[0], part[-1]) for q in others) > SCRAP_GAP_M):
+            kept.append(lines[i])
+    return kept
 
 
 def simplify(points: list[Point], tolerance: float = SIMPLIFY_M) -> list[Point]:

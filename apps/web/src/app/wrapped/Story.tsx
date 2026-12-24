@@ -10,7 +10,7 @@ import CityHeat from "./CityHeat";
 import { Flag, FlagRow } from "./Flag";
 import { countryAt, type CountryInfo } from "./geo";
 import Globe from "./Globe";
-import { CountUp, Fit } from "./fx";
+import { CountUp, Fit, useMotionChoice } from "./fx";
 import {
   MONTHS,
   MONTHS_LONG,
@@ -24,14 +24,14 @@ import {
   pct,
 } from "./format";
 import ShareButton from "./ShareButton";
-import { BackAgain, GROUND_VIEW_MS, MAX_EXPLORED, NewGround } from "./Ground";
+import { GROUND_VIEW_MS, MAX_EXPLORED, NewGround } from "./Ground";
 import Intensity from "./Intensity";
 import Weather from "./Weather";
 import { rampColor, themeStyle, useTheme, type Theme } from "./themes";
 import type { CityRoutes, GroundYear, Race, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "clock" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "newground" | "backagain" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "clock" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "newground" | "beyond" | "finale" | `city-${number}`;
 
 const EARTH_KM = 40075;
 const EVEREST_M = 8849;
@@ -67,12 +67,13 @@ export default function Story({
   sharedToken?: string;
 }) {
   const theme = useTheme();
+  const motion = useMotionChoice();
   const slides = useMemo<SlideId[]>(() => {
     const list: SlideId[] = ["intro", "build"];
     if (data.races.length) list.push("races");
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
-    if (data.ground) list.push("newground", "backagain");
+    if (data.ground) list.push("newground");
     list.push("totals", "highlights", "rhythm", "clock");
     if (data.intensity.length) list.push("intensity");
     if (data.weather) list.push("weather");
@@ -129,8 +130,8 @@ export default function Story({
       const races = cities?.find((c) => c.place === cityPlace)?.routes.filter((r) => r.race).length ?? 0;
       const fresh = ground?.explored.some((c) => c.place === cityPlace);
       ms = 7200 + races * 1300 + (fresh ? 2400 : 0);
-    } else if (slide === "newground" || slide === "backagain") {
-      const views = (slide === "newground" ? ground?.explored.slice(0, MAX_EXPLORED) : ground?.favourites)?.length ?? 1;
+    } else if (slide === "newground") {
+      const views = ground?.explored.slice(0, MAX_EXPLORED).length ?? 1;
       ms = Math.max(1, views) * GROUND_VIEW_MS + 800;
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
@@ -171,6 +172,7 @@ export default function Story({
       className={`${styles.story} ${video ? styles.video : ""}`}
       data-theme={cityPlace !== null ? "city" : slide}
       data-skin={theme.key}
+      data-motion={motion.forced ? "on" : undefined}
       data-flat={theme.flat ? "" : undefined}
       style={themeStyle(theme)}
       onClick={onTap}
@@ -225,9 +227,6 @@ export default function Story({
         )}
         {slide === "newground" && (
           <NewGround ground={ground} cities={cities} places={data.places} year={data.year} failed={citiesFailed} />
-        )}
-        {slide === "backagain" && (
-          <BackAgain ground={ground} cities={cities} places={data.places} year={data.year} failed={citiesFailed} />
         )}
         {slide === "totals" && (
           <Fit>
@@ -292,6 +291,7 @@ function Intro({
   onStart: () => void;
   onResynced?: (summary: string) => void;
 }) {
+  const motion = useMotionChoice();
   return (
     <div className={styles.intro}>
       <p className={`${styles.kicker} ${styles.rise}`}>This was my</p>
@@ -313,6 +313,14 @@ function Intro({
         <button className={`${styles.cta} ${styles.rise}`} style={{ "--d": "950ms" } as React.CSSProperties} onClick={onStart}>
           Start ▶
         </button>
+        {motion.off && (
+          <p className={styles.motionAsk}>
+            {motion.forced ? "Playing animations, though this device has them off." : "This device has animations turned off."}
+            <button className={styles.ghostBtn} onClick={() => motion.setForced(!motion.forced)}>
+              {motion.forced ? "Turn them off" : "Play animations anyway"}
+            </button>
+          </p>
+        )}
       </div>
       {onYear && onResynced && (
         <div className={`${styles.introExtras} ${styles.noVideo}`}>

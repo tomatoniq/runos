@@ -1,18 +1,54 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import styles from "./wrapped.module.css";
 
+const MOTION_KEY = "treximos-play-animations";
+const REDUCED = "(prefers-reduced-motion: reduce)";
+const listeners = new Set<() => void>();
+let playAnyway: boolean | null = null; // read from storage once
+
+const systemReduced = () => window.matchMedia(REDUCED).matches;
+function animationsForced() {
+  if (playAnyway === null) {
+    try {
+      playAnyway = localStorage.getItem(MOTION_KEY) === "on";
+    } catch {
+      playAnyway = false;
+    }
+  }
+  return playAnyway;
+}
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia(REDUCED);
+  query.addEventListener("change", onChange);
+  listeners.add(onChange);
+  return () => {
+    query.removeEventListener("change", onChange);
+    listeners.delete(onChange);
+  };
+}
+
+/** Whether to skip animations: the device asks for less motion, and nobody chose to play them anyway. */
 export function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduced(query.matches);
-    const onChange = () => setReduced(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
+  return useSyncExternalStore(subscribe, () => systemReduced() && !animationsForced(), () => false);
+}
+
+/** For devices with animations turned off: whether they are, and the choice to play these anyway. */
+export function useMotionChoice() {
+  const off = useSyncExternalStore(subscribe, systemReduced, () => false);
+  const forced = useSyncExternalStore(subscribe, animationsForced, () => false);
+  const setForced = (on: boolean) => {
+    playAnyway = on;
+    try {
+      if (on) localStorage.setItem(MOTION_KEY, "on");
+      else localStorage.removeItem(MOTION_KEY);
+    } catch {
+      // Private browsing: it still holds until the page is closed.
+    }
+    listeners.forEach((tell) => tell());
+  };
+  return { off, forced, setForced };
 }
 
 /** Animate from 0 to `target` (ease-out), starting after `delay` ms. */

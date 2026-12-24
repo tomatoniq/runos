@@ -105,7 +105,7 @@ def _year_routes(db: Session, athlete: Athlete, year: int) -> tuple[dict, list[t
     if ground:
         # Places on the ground maps that have no heatmap of their own.
         places = build_places([r for r in infer_missing_locations(runs) if r.local.year == year])
-        shown = {c["place"] for c in ground["explored"][:MAX_GROUND_CITIES] + ground["favourites"]} - {c["place"] for c in cities}
+        shown = {c["place"] for c in ground["explored"][:MAX_GROUND_CITIES]} - {c["place"] for c in cities}
         ground["water"] = [
             {"place": i, "water": water_at((places[i]["lat"], places[i]["lng"]))} for i in sorted(shown)
         ]

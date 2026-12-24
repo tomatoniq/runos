@@ -6,7 +6,6 @@ import { Flag } from "./Flag";
 import { usePrefersReducedMotion } from "./fx";
 import { fmtDate, fmtNumber } from "./format";
 import { countryAt } from "./geo";
-import { rampColor, useTheme } from "./themes";
 import type { CityRoutes, GroundYear, Place } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -15,16 +14,8 @@ export const GROUND_VIEW_MS = 5600;
 export const MAX_EXPLORED = 4; // cities shown on the New ground slide
 const DRAW_MS = 2800;
 const TRACE_MS = 600;
-const ROUTE_MS = 1000;
-const BUSY_AT = 25; // runs over the same square before its dot is at its brightest
 
-type View = {
-  base: string[];
-  fresh: string[];
-  squares: [number, number, number][];
-  route: string[];
-  spot: { lat: number; lng: number; runs: number } | null;
-};
+type Explored = GroundYear["explored"][number];
 
 const cityName = (place: Place) => place.label ?? countryAt(place.lat, place.lng)?.name ?? "Somewhere";
 
@@ -40,15 +31,13 @@ function CentreKey({ water }: { water: CityRoutes["water"] }) {
   ) : null;
 }
 
-function GroundMap({ view, place, water, label }: { view: View; place: Place; water: CityRoutes["water"]; label: string }) {
-  const theme = useTheme();
+function GroundMap({ view, place, water, label }: { view: Explored; place: Place; water: CityRoutes["water"]; label: string }) {
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const waterRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number] | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null);
-  const [pin, setPin] = useState<Pt | null>(null);
 
   const shapes = useMemo(() => {
     const k = Math.cos((place.lat * Math.PI) / 180) * 111_195;
@@ -56,8 +45,6 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
     const toXY = (line: string) => decodeLine(line).map(([lat, lng]) => at(lat, lng));
     const base = view.base.map(toXY);
     const fresh = view.fresh.map(toXY);
-    const route = view.route.map(toXY);
-    const squares = view.squares.map(([lat, lng, n]) => ({ p: at(lat, lng), n })).sort((a, b) => a.n - b.n);
     const along = (lines: Pt[][]) =>
       lines.flatMap((l) =>
         l.slice(1).flatMap((p, i) => {
@@ -65,16 +52,12 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
           return Array.from({ length: n }, (_, j): Pt => [l[i][0] + ((p[0] - l[i][0]) * j) / n, l[i][1] + ((p[1] - l[i][1]) * j) / n]);
         }),
       );
-    // Frame what the slide is about: the new ground, or the places run more than once.
-    const again = squares.filter((s) => s.n > 1);
-    const frame = fresh.length ? along(fresh) : [...(again.length ? again : squares).map((s) => s.p), ...route.flat()];
-    const spot = view.spot && at(view.spot.lat, view.spot.lng);
-    if (spot) frame.push(spot);
+    const frame = along(fresh);
     const [x0, x1] = span(frame.map((p) => p[0]), 0.98);
     const [y0, y1] = span(frame.map((p) => p[1]), 0.98);
     const centre = water?.centre ? at(...water.centre) : null; // always in the frame
     return {
-      base, fresh, route, squares, spot, centre,
+      base, fresh, centre,
       water: water && { areas: water.areas.map((rings) => rings.map(toXY)), rivers: water.rivers.map(toXY) },
       box: centre
         ? [Math.min(x0, centre[0]), Math.min(y0, centre[1]), Math.max(x1, centre[0]), Math.max(y1, centre[1])]
@@ -105,11 +88,6 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
     const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, H / 2 + (p[1] - (y0 + y1) / 2) * scale];
     if (waterRef.current) paintWater(waterRef.current, W, H, dpr, shapes.water, px);
     setCentreAt(shapes.centre && (px(shapes.centre).map((v) => v / dpr) as Pt));
-    if (shapes.spot) {
-      const [x, y] = px(shapes.spot);
-      setPin([x / dpr, y / dpr]);
-    }
-
     const css = getComputedStyle(canvas);
     const ink = css.getPropertyValue("--ink") || "#fff";
     const good = css.getPropertyValue("--good") || "#7dffb3";
@@ -130,7 +108,6 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
       }
       ctx.stroke();
     };
-    const dot = Math.max(1.1 * dpr, Math.min(4.5 * dpr, 60 * scale * 0.42));
     const gap = shapes.fresh.length > 1 ? (DRAW_MS - TRACE_MS) / (shapes.fresh.length - 1) : 0;
 
     let frame = 0;
@@ -144,36 +121,17 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
       ctx.lineWidth = 1.5 * dpr;
       stroke(shapes.base, 1);
       ctx.globalAlpha = 1;
-      // Quiet squares first, the busiest last.
-      const shown = Math.ceil(shapes.squares.length * Math.min(1, Math.max(0, elapsed / DRAW_MS)));
-      for (let i = 0; i < shown; i++) {
-        const { p, n } = shapes.squares[i];
-        const t = Math.min(1, Math.log(n) / Math.log(BUSY_AT));
-        const [x, y] = px(p);
-        ctx.fillStyle = rampColor(theme.pace, 0.1 + 0.9 * t);
-        ctx.globalAlpha = n > 1 ? 1 : 0.55;
-        ctx.beginPath();
-        ctx.arc(x, y, dot * (0.65 + 0.75 * t), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
       ctx.strokeStyle = good;
       ctx.lineWidth = 3 * dpr;
       shapes.fresh.forEach((line, i) => {
         const t = Math.min(1, (elapsed - i * gap) / TRACE_MS);
         if (t > 0) stroke([line], t);
       });
-      const routeTime = Math.min(1, (elapsed - DRAW_MS) / ROUTE_MS);
-      if (shapes.route.length && routeTime > 0) {
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 2 * dpr;
-        stroke(shapes.route, routeTime);
-      }
-      if (elapsed < DRAW_MS + ROUTE_MS) frame = requestAnimationFrame(tick);
+      if (elapsed < DRAW_MS) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [shapes, size, reduced, theme]);
+  }, [shapes, size, reduced]);
 
   return (
     <div className={styles.cityMap} ref={wrapRef}>
@@ -181,14 +139,6 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
       <canvas ref={canvasRef} role="img" aria-label={label} />
       {centreAt && <i className={styles.centreMark} style={{ left: centreAt[0], top: centreAt[1] }} aria-hidden />}
       {water && <small className={styles.cityCredit}>{water.centre ? "Water and city centre" : "Water"} © OpenStreetMap contributors</small>}
-      {pin && view.spot && (
-        <span
-          className={`${styles.spotPin} ${size && pin[0] > size[0] * 0.6 ? styles.spotPinLeft : ""} ${styles.reveal}`}
-          style={{ left: pin[0], top: pin[1], "--d": `${DRAW_MS - 300}ms` } as React.CSSProperties}
-        >
-          <b>{view.spot.runs}×</b>
-        </span>
-      )}
     </div>
   );
 }
@@ -237,8 +187,7 @@ export function NewGround({ ground, cities, places, year, failed }: Props) {
   const [at, pick] = useCityTour(list.length);
   const city = list[at];
   const water = useMemo(() => waterOf(city?.place, ground, cities), [city, ground, cities]);
-  const view = useMemo<View | null>(() => city && { base: city.base, fresh: city.fresh, squares: [], route: [], spot: null }, [city]);
-  if (!ground || !city || !view) return <Waiting title="New ground" ground={ground} failed={failed} />;
+  if (!ground || !city) return <Waiting title="New ground" ground={ground} failed={failed} />;
   const share = Math.round((ground.new_km / (ground.km || 1)) * 100);
   const { best } = ground;
   return (
@@ -268,7 +217,7 @@ export function NewGround({ ground, cities, places, year, failed }: Props) {
       </div>
       <GroundMap
         key={city.place}
-        view={view}
+        view={city}
         place={places[city.place]}
         water={water}
         label={`Roads I ran for the first time in ${cityName(places[city.place])}`}
@@ -288,57 +237,6 @@ export function NewGround({ ground, cities, places, year, failed }: Props) {
           Biggest adventure: <b>{best.name}</b>, {fmtDate(best.date)}. {fmtNumber(best.new_km)} km of it was new.
         </p>
       )}
-    </div>
-  );
-}
-
-export function BackAgain({ ground, cities, places, failed }: Props) {
-  const list = ground?.favourites ?? [];
-  const [at, pick] = useCityTour(list.length);
-  const city = list[at];
-  const water = useMemo(() => waterOf(city?.place, ground, cities), [city, ground, cities]);
-  const view = useMemo<View | null>(
-    () => city && { base: [], fresh: [], squares: city.squares, route: city.route?.lines ?? [], spot: city.spot },
-    [city],
-  );
-  if (!ground || !city || !view) return <Waiting title="Back again" ground={ground} failed={failed} />;
-  const again = 100 - Math.round((ground.new_km / (ground.km || 1)) * 100);
-  return (
-    <div className={styles.city}>
-      <div className={styles.cityHead}>
-        <p className={styles.kicker}>Back again</p>
-        <h2 className={styles.h2}>My favourite spot: {list[0].spot.runs} runs</h2>
-        <p className={styles.cityStats}>
-          In {cityName(places[list[0].place])}. <b>{again}%</b> of my running was on ground I already knew.
-        </p>
-      </div>
-      <GroundMap
-        key={city.place}
-        view={view}
-        place={places[city.place]}
-        water={water}
-        label={`Where I ran most often in ${cityName(places[city.place])}, with my favourite spot marked`}
-      />
-      <CityTabs items={list.map((c) => ({ place: places[c.place], value: `${c.spot.runs}×` }))} at={at} onPick={pick} />
-      <div className={styles.cityLegend}>
-        <span>
-          once <i className={styles.legendBar} /> often
-        </span>
-        {city.route && (
-          <span className={styles.routeKey}>
-            <i /> most-run route
-          </span>
-        )}
-        <CentreKey water={water} />
-      </div>
-      <p className={styles.groundNote}>
-        {city.route && (
-          <>
-            My most-run route here: <b>{city.route.times} times</b>, about {fmtNumber(city.route.km)} km.{" "}
-          </>
-        )}
-        {ground.routes} different routes this year, {ground.repeated_routes} of them more than once.
-      </p>
     </div>
   );
 }
