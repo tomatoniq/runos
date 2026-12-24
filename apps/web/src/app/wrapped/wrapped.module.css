@@ -614,6 +614,8 @@
 .raceTickerLine .pb { font-size: 10px; padding: 3px 7px; text-transform: uppercase; letter-spacing: 0.06em; }
 /* Grows to fit its content (the normal ticker is fixed to the strip's height). */
 .tickerRaceBig { gap: 2px; padding: 10px 16px 12px; bottom: auto; justify-content: flex-start; z-index: 4; }
+.tickerLeaving { animation: tickerOut 0.16s ease-in forwards; }
+@keyframes tickerOut { to { transform: translateY(-8px); opacity: 0; } }
 .tickerRaceBig .raceTime {
   margin: 0;
   font-family: var(--display);

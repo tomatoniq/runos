@@ -133,15 +133,20 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
     for (const run of landed) km[run.month - 1] += run.km;
     return km;
   }, [landed]);
+  const blockHeight = (run: RunItem) => Math.max(2, run.km * pxPerKm - 1);
+  // Falling runs already take up their space, so hold each total down on top of what has landed.
+  const airborne = Array<number>(12).fill(0);
+  if (!skipped) for (const run of falling.slice(settled)) airborne[run.month - 1] += blockHeight(run) + 1;
   const totalKm = monthKm.reduce((a, b) => a + b, 0);
   const busiest = data.highlights.busiest_month;
   const lastRun = runs[runs.length - 1];
   const racePending = !skipped && lastRun?.is_race && racesById.has(lastRun.id) && !held.current.has(lastRun.id);
   const finished = settled >= runs.length && !holding && !racePending;
-  // One card per run: it appears as that run lands and stays until the next one lands. A race
-  // just keeps its card longer, because the pause delays the next landing.
+  // One card per run: it appears as that run lands and stays until the next one lands. A race's
+  // card leaves when its pause ends instead, so it isn't still up while the next runs fall.
   const latest = landed[landed.length - 1];
   const shownRace = latest?.is_race ? (racesById.get(latest.id) ?? null) : null;
+  const raceLeaving = !!shownRace && !holding && held.current.has(shownRace.id);
 
   // The ending: result, then this year against last year, day by day.
   const [ending, setEnding] = useState<"wait" | "run" | "end">("wait");
@@ -196,9 +201,12 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
             number={data.races.findIndex((r) => r.id === shownRace.id) + 1}
             total={data.races.length}
             paused={holding?.id === shownRace.id}
+            leaving={raceLeaving}
           />
         ) : latest && !latest.is_race && !finished && !skipped ? (
-          <div key={latest.id} className={styles.ticker}>
+          // Same key for every run: only the text changes. Fading each one in left them all
+          // half see-through, as the next lands before the fade is over.
+          <div key="run" className={styles.ticker}>
             <span className={styles.tickerTag}>
               {fmtDate(latest.date)}
               {latest.indoor && " · indoor"}
@@ -237,7 +245,10 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
               key={i}
               className={`${styles.col} ${isBusiest ? styles.colBest : ""}`}
             >
-              <span className={`${styles.colTotal} ${monthKm[i] ? styles.colTotalOn : ""}`}>
+              <span
+                className={`${styles.colTotal} ${monthKm[i] ? styles.colTotalOn : ""}`}
+                style={airborne[i] ? { transform: `translateY(${airborne[i]}px)` } : undefined}
+              >
                 {monthKm[i] ? Math.round(monthKm[i]) : ""}
               </span>
               <div className={styles.stack}>
@@ -251,7 +262,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
                     } ${holding?.id === run.id ? styles.blockFocus : ""}`}
                     style={
                       {
-                        height: `${Math.max(2, run.km * pxPerKm - 1)}px`,
+                        height: `${blockHeight(run)}px`,
                         background: run.is_race ? undefined : paceColor(run.pace_s, fast, slow, theme.pace),
                         "--wait": skipped ? `${(j * 37 + i * 53) % 520}ms` : undefined,
                       } as React.CSSProperties
@@ -303,10 +314,10 @@ function bestWhere(race: Race) {
 }
 
 /** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
-function RaceTicker({ race, number, total, paused }: { race: Race; number: number; total: number; paused: boolean }) {
+function RaceTicker({ race, number, total, paused, leaving }: { race: Race; number: number; total: number; paused: boolean; leaving: boolean }) {
   return (
     <div
-      className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig}`}
+      className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${leaving ? styles.tickerLeaving : ""}`}
       style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}
     >
       <span className={styles.tickerTag}>
