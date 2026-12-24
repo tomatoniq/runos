@@ -1589,6 +1589,8 @@
 [data-flat] .bg,
 [data-flat] .impact,
 [data-flat] .raceCard::before { display: none; }
+[data-flat] .globe { --glow: 1; } /* its shading and halo are what make it a globe */
+[data-flat] .pinGlow { display: none; }
 [data-flat] .tickerRace { background: rgb(var(--race-rgb) / 0.2); }
 [data-flat] .raceCard { background: rgb(var(--race-rgb) / 0.12); }
 [data-flat] .pb:not(.pbGood) { background: var(--gold); }

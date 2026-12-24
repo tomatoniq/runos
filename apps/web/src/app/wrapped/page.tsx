@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Mark from "@/app/Mark";
+import { loadFlags } from "./flags";
 import Story from "./Story";
 import { ThemeContext, themeStyle, useThemeChoice } from "./themes";
 import type { Wrapped } from "./types";
@@ -33,6 +34,7 @@ export default function WrappedPage() {
     const response = await fetch(`/api/wrapped/${year}`, { credentials: "include" });
     if (!response.ok) throw new Error("Could not load your year.");
     const payload: Wrapped = await response.json();
+    await loadFlags(payload);
     setData(payload);
     setPhase(payload.runs.length ? "ready" : "empty");
     const url = new URL(window.location.href);

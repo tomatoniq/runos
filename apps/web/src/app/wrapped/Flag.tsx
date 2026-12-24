@@ -1,3 +1,4 @@
+import { flagSrc } from "./flags";
 import type { CountryInfo } from "./geo";
 import styles from "./wrapped.module.css";
 
@@ -8,11 +9,10 @@ export function Flag({ country, size }: { country: CountryInfo | null | undefine
     // eslint-disable-next-line @next/next/no-img-element
     <img
       className={`${styles.flag} ${size === "lg" ? styles.flagLg : ""}`}
-      src={`/flags/${country.code}.svg`}
+      src={flagSrc(country.code)}
       alt={country.name}
       title={country.name}
-      loading="lazy"
-      decoding="async"
+      decoding="sync"
     />
   );
 }

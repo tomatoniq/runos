@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Mark from "@/app/Mark";
+import { loadFlags } from "../../flags";
 import Story from "../../Story";
 import { DEFAULT_THEME, ThemeContext, themeStyle } from "../../themes";
 import type { Wrapped } from "../../types";
@@ -25,6 +26,7 @@ export default function SharedStory({ token }: { token: string }) {
         if (response.status === 404) throw new Error("This link isn't active any more.");
         if (!response.ok) throw new Error("Couldn't load this page. Please try again in a minute.");
         const body: Wrapped = await response.json();
+        await loadFlags(body);
         if (!cancelled) setData(body);
       })
       .catch((e: Error) => !cancelled && setProblem(e.message));

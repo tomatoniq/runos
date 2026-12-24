@@ -81,7 +81,7 @@ export const THEMES: Theme[] = [
   {
     key: "flat",
     name: "Flat",
-    tagline: "The same colours, solid: only the scales are blended",
+    tagline: "The same colours, solid: only the scales and the globe are shaded",
     flat: true,
     vars: {
       "--glow": "0",
@@ -91,10 +91,6 @@ export const THEMES: Theme[] = [
       "--year-bg": "none",
       "--year-color": "#ff9ad6",
       "--cta-bg": "#ff9ad6",
-      "--ocean-1": "#12163d",
-      "--ocean-2": "#12163d",
-      "--ocean-3": "#12163d",
-      "--land": "#34336b",
     },
     pace: ["#3a1fa8", "#ff9ad6"],
     hours: "spectrum",
