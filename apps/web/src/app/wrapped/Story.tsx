@@ -724,14 +724,6 @@ function Highlights({ data }: { data: Wrapped }) {
       value: fmtTimeOfDay(h.latest_run.date),
       detail: `${h.latest_run.name} · ${fmtDate(h.latest_run.date)}`,
     });
-  if (data.weather)
-    for (const [label, moment] of [["Coldest run", data.weather.coldest], ["Hottest run", data.weather.hottest]] as const)
-      items.push({
-        flag: countryAt(moment.lat, moment.lng),
-        label,
-        value: `${deg(moment.temp_c)}C`,
-        detail: [moment.place, fmtDate(moment.date)].filter(Boolean).join(" · "),
-      });
 
   return (
     <div className={styles.highlights}>
