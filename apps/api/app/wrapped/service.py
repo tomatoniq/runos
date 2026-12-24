@@ -296,13 +296,16 @@ def build_journey(runs: list[Run]) -> list[dict[str, Any]]:
                 "runs": 0,
                 "km": 0.0,
                 "races": 0,
+                "race_types": [],
             }
             visited.add(place)
             legs.append(leg)
         leg["end"] = run.local.date().isoformat()
         leg["runs"] += 1
         leg["km"] = round(leg["km"] + run.km, 1)
-        leg["races"] += 1 if run.is_race else 0
+        if run.is_race:
+            leg["races"] += 1
+            leg["race_types"].append(race_category(run.km))
     return legs
 
 
@@ -328,6 +331,7 @@ def build_places(
                 "runs": len(members),
                 "km": round(sum(r.km for r in members), 1),
                 "races": sum(1 for r in members if r.is_race),
+                "race_types": [race_category(r.km) for r in sorted(members, key=lambda r: r.km) if r.is_race],
                 "indoor": sum(1 for r in members if r.type == "VirtualRun"),
                 "first_date": members[0].local.date().isoformat(),
                 "last_date": members[-1].local.date().isoformat(),

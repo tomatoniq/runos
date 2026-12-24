@@ -952,6 +952,7 @@
   .mapStat { padding: 8px 12px; }
   .mapStatValue { font-size: 17px; }
   .placeList { gap: 4px; }
+  .placeList li { grid-template-columns: minmax(0, 1.4fr) 1fr 34px; }
   .mapStats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .placeName { font-size: 18px; }
   .placeCard { top: calc(100% + 10px); bottom: auto; z-index: 2; }

@@ -51,6 +51,8 @@ class PlaceClusterTests(unittest.TestCase):
         self.assertEqual([p["label"] for p in places], ["Melbourne", "Kyiv"])
         self.assertEqual([p["runs"] for p in places], [3, 2])
         self.assertEqual(places[1]["races"], 1)
+        self.assertEqual(len(places[1]["race_types"]), 1)
+        self.assertEqual(places[0]["race_types"], [])
         self.assertEqual(places[0]["first_date"], "2026-01-02")
         self.assertEqual(places[0]["last_date"], "2026-05-01")
 
@@ -98,6 +100,7 @@ class JourneyTests(unittest.TestCase):
                          [("Melbourne", True, 2), ("Kyiv", True, 1), ("Melbourne", False, 1)])
         self.assertEqual((legs[0]["start"], legs[0]["end"]), ("2026-01-02", "2026-01-03"))
         self.assertEqual(legs[1]["races"], 1)
+        self.assertEqual(len(legs[1]["race_types"]), 1)
 
     def test_empty(self):
         self.assertEqual(build_journey([run_at("2026-01-01", "Treadmill", None, None)]), [])

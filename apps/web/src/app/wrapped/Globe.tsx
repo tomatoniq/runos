@@ -89,11 +89,16 @@ function lerpRotation(a: Rotation, b: Rotation, t: number): Rotation {
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-/** The race marker: a yellow R, with the count when there was more than one. */
-function RaceR({ count }: { count: number }) {
+const SHORT_RACE: Record<string, string> = { Marathon: "M", "Half Marathon": "HM" };
+const shortRace = (type: string) => SHORT_RACE[type] ?? type.replace(/\.0 km$|(?<=\.\d) km$/, "K");
+
+/** The distances raced, in yellow: "10K HM", with a count for more than one of the same. */
+function RaceTypes({ types }: { types: string[] }) {
+  const counts = new Map<string, number>();
+  for (const t of types) counts.set(t, (counts.get(t) ?? 0) + 1);
   return (
-    <span className={styles.raceR} role="img" aria-label={count > 1 ? `${count} races` : "race"}>
-      R{count > 1 ? ` ×${count}` : ""}
+    <span className={styles.raceR} role="img" aria-label={`Raced: ${types.join(", ")}`}>
+      {[...counts].map(([t, n]) => `${shortRace(t)}${n > 1 ? ` ×${n}` : ""}`).join(" · ")}
     </span>
   );
 }
@@ -127,6 +132,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
       runs: p.runs,
       km: p.km,
       races: p.races,
+      race_types: p.race_types,
     }));
   }, [places]);
   // Each place's separate stays (from the journey), for its caption.
@@ -343,6 +349,11 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
   const homeIndex = home ? places.findIndex((p) => p.lat === home.lat && p.lng === home.lng) : -1;
   const furthest = geo?.furthest ?? null;
   const furthestIndex = furthest ? places.findIndex((p) => p.lat === furthest.lat && p.lng === furthest.lng) : -1;
+  // 5K and 10K speak for themselves.
+  const raceKey = Object.entries({ "Half Marathon": "HM half", Marathon: "M marathon" })
+    .filter(([type]) => places.some((p) => p.race_types.includes(type)))
+    .map(([, text]) => text)
+    .join(", ");
   const ranked = [...places.map((p, i) => ({ p, i }))].sort((a, b) => b.p.runs - a.p.runs).slice(0, 5);
 
   return (
@@ -440,7 +451,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
               <span className={styles.tickerTag}>
                 {focus === 0 ? "First stop · " : ""}
                 {`Stop ${focus! + 1} of ${legs.length}`}
-                {focusPlace.races ? <> · <RaceR count={focusPlace.races} /></> : null}
+                {focusPlace.races ? <> · <RaceTypes types={focusPlace.race_types} /></> : null}
               </span>
               <strong className={styles.placeName}>
                 <Flag country={placeInfos[focusIndex]} size="lg" />
@@ -463,7 +474,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                             <span>{range(st.start, st.end)}</span>
                             <b>
                               {st.runs} run{st.runs === 1 ? "" : "s"}
-                              {st.races ? <> <RaceR count={st.races} /></> : null}
+                              {st.races ? <> <RaceTypes types={st.race_types} /></> : null}
                             </b>
                           </li>
                         ))}
@@ -509,7 +520,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                 <span className={styles.placeListName}>
                   <Flag country={placeInfos[i]} />
                   {placeName(p, placeCountries[i])}
-                  {p.races ? <> <RaceR count={p.races} /></> : null}
+                  {p.races ? <> <RaceTypes types={p.race_types} /></> : null}
                 </span>
                 <span className={styles.placeBar}>
                   <span style={{ "--w": `${(p.runs / maxRuns) * 100}%` } as React.CSSProperties} />
@@ -522,11 +533,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
       </div>
 
       <footer className={styles.mapFoot}>
-        {finished && ranked.some(({ p }) => p.races) && (
-          <span className={styles.raceKey}>
-            <b>R</b> race
-          </span>
-        )}
+        {finished && raceKey && <span className={styles.raceKey}>{raceKey}</span>}
         {!finished ? (
           <button className={`${styles.ghostBtn} ${styles.noVideo}`} onClick={(e) => { e.stopPropagation(); skip(); }}>
             Skip to the end »

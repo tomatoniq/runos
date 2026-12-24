@@ -23,6 +23,7 @@ export type Place = {
   runs: number;
   km: number;
   races: number;
+  race_types: string[]; // each race's category, shortest first
   indoor: number;
   first_date: string;
   last_date: string;
@@ -98,6 +99,7 @@ export type JourneyLeg = {
   runs: number;
   km: number;
   races: number;
+  race_types: string[]; // each race's category, in date order
 };
 
 // Encoded outlines (first ring outer, rest islands) and the city centre [lat, lng].
