@@ -27,6 +27,18 @@ type View = {
 
 const cityName = (place: Place) => place.label ?? countryAt(place.lat, place.lng)?.name ?? "Somewhere";
 
+/** The city's water and centre, from its heatmap or (for places without one) the ground data. */
+const waterOf = (place: number | undefined, ground: GroundYear | null, cities: CityRoutes[] | null) =>
+  [...(cities ?? []), ...(ground?.water ?? [])].find((c) => c.place === place)?.water ?? null;
+
+function CentreKey({ water }: { water: CityRoutes["water"] }) {
+  return water?.centre ? (
+    <span>
+      <i className={styles.centreMark} /> centre
+    </span>
+  ) : null;
+}
+
 function GroundMap({ view, place, water, label }: { view: View; place: Place; water: CityRoutes["water"]; label: string }) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
@@ -34,6 +46,7 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const waterRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number] | null>(null);
+  const [centreAt, setCentreAt] = useState<Pt | null>(null);
   const [pin, setPin] = useState<Pt | null>(null);
 
   const shapes = useMemo(() => {
@@ -58,10 +71,13 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
     if (spot) frame.push(spot);
     const [x0, x1] = span(frame.map((p) => p[0]), 0.98);
     const [y0, y1] = span(frame.map((p) => p[1]), 0.98);
+    const centre = water?.centre ? at(...water.centre) : null; // always in the frame
     return {
-      base, fresh, route, squares, spot,
+      base, fresh, route, squares, spot, centre,
       water: water && { areas: water.areas.map((rings) => rings.map(toXY)), rivers: water.rivers.map(toXY) },
-      box: [x0, y0, x1, y1],
+      box: centre
+        ? [Math.min(x0, centre[0]), Math.min(y0, centre[1]), Math.max(x1, centre[0]), Math.max(y1, centre[1])]
+        : [x0, y0, x1, y1],
     };
   }, [view, place, water]);
 
@@ -87,6 +103,7 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
     const scale = Math.min((W - pad * 2) / Math.max(800, x1 - x0), (H - pad * 2) / Math.max(800, y1 - y0));
     const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, H / 2 + (p[1] - (y0 + y1) / 2) * scale];
     if (waterRef.current) paintWater(waterRef.current, W, H, dpr, shapes.water, px);
+    setCentreAt(shapes.centre && (px(shapes.centre).map((v) => v / dpr) as Pt));
     if (shapes.spot) {
       const [x, y] = px(shapes.spot);
       setPin([x / dpr, y / dpr]);
@@ -161,7 +178,8 @@ function GroundMap({ view, place, water, label }: { view: View; place: Place; wa
     <div className={styles.cityMap} ref={wrapRef}>
       <canvas ref={waterRef} className={styles.cityWater} aria-hidden />
       <canvas ref={canvasRef} role="img" aria-label={label} />
-      {water && <small className={styles.cityCredit}>Water © OpenStreetMap contributors</small>}
+      {centreAt && <i className={styles.centreMark} style={{ left: centreAt[0], top: centreAt[1] }} aria-hidden />}
+      {water && <small className={styles.cityCredit}>{water.centre ? "Water and city centre" : "Water"} © OpenStreetMap contributors</small>}
       {pin && view.spot && (
         <span
           className={`${styles.spotPin} ${size && pin[0] > size[0] * 0.6 ? styles.spotPinLeft : ""} ${styles.reveal}`}
@@ -217,6 +235,7 @@ export function NewGround({ ground, cities, places, year, failed }: Props) {
   const list = ground?.explored ?? [];
   const [at, pick] = useCityTour(list.length);
   const city = list[at];
+  const water = useMemo(() => waterOf(city?.place, ground, cities), [city, ground, cities]);
   const view = useMemo<View | null>(() => city && { base: city.base, fresh: city.fresh, squares: [], route: [], spot: null }, [city]);
   if (!ground || !city || !view) return <Waiting title="New ground" ground={ground} failed={failed} />;
   const share = Math.round((ground.new_km / (ground.km || 1)) * 100);
@@ -250,7 +269,7 @@ export function NewGround({ ground, cities, places, year, failed }: Props) {
         key={city.place}
         view={view}
         place={places[city.place]}
-        water={cities?.find((c) => c.place === city.place)?.water ?? null}
+        water={water}
         label={`Roads I ran for the first time in ${cityName(places[city.place])}`}
       />
       <CityTabs items={list.map((c) => ({ place: places[c.place], value: `${fmtNumber(c.new_km)} km` }))} at={at} onPick={pick} />
@@ -261,6 +280,7 @@ export function NewGround({ ground, cities, places, year, failed }: Props) {
         <span className={styles.baseKey}>
           <i /> run before
         </span>
+        <CentreKey water={water} />
       </div>
       {best && (
         <p className={styles.groundNote}>
@@ -275,6 +295,7 @@ export function BackAgain({ ground, cities, places, failed }: Props) {
   const list = ground?.favourites ?? [];
   const [at, pick] = useCityTour(list.length);
   const city = list[at];
+  const water = useMemo(() => waterOf(city?.place, ground, cities), [city, ground, cities]);
   const view = useMemo<View | null>(
     () => city && { base: [], fresh: [], squares: city.squares, route: city.route?.lines ?? [], spot: city.spot },
     [city],
@@ -294,7 +315,7 @@ export function BackAgain({ ground, cities, places, failed }: Props) {
         key={city.place}
         view={view}
         place={places[city.place]}
-        water={cities?.find((c) => c.place === city.place)?.water ?? null}
+        water={water}
         label={`Where I ran most often in ${cityName(places[city.place])}, with my favourite spot marked`}
       />
       <CityTabs items={list.map((c) => ({ place: places[c.place], value: `${c.spot.runs}×` }))} at={at} onPick={pick} />
@@ -307,6 +328,7 @@ export function BackAgain({ ground, cities, places, failed }: Props) {
             <i /> most-run route
           </span>
         )}
+        <CentreKey water={water} />
       </div>
       <p className={styles.groundNote}>
         {city.route && (

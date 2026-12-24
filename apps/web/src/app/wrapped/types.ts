@@ -99,12 +99,13 @@ export type JourneyLeg = {
   races: number;
 };
 
-type Pt2 = [number, number]; // lat, lng
+// Encoded outlines (first ring outer, rest islands) and the city centre [lat, lng].
+type WaterData = { areas: string[][]; rivers: string[]; centre?: [number, number] | null } | null;
 
 export type CityRoutes = {
   place: number; // index into places
   routes: { date: string; race: string | null; lines: string[] }[]; // lines are encoded polylines
-  water: { areas: string[][]; rivers: string[]; centre?: Pt2 | null } | null; // encoded outlines (first ring outer, rest islands)
+  water: WaterData;
 };
 
 export type GroundYear = {
@@ -126,6 +127,7 @@ export type GroundYear = {
     route: { times: number; km: number; lines: string[] } | null;
     squares: [number, number, number][]; // lat, lng, runs
   }[];
+  water: { place: number; water: WaterData }[]; // for places without a heatmap of their own
 };
 
 export type WeatherMoment = {

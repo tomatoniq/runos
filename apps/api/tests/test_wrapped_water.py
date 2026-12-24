@@ -58,14 +58,17 @@ class WaterTests(unittest.TestCase):
         self.assertEqual(len(result["rivers"]), 2)
 
     def test_centre_is_the_biggest_city_not_a_bigger_town(self):
-        def node(lat, place, population=None):
+        def node(lat, place, population=None):  # 1 degree is 111 km
             tags = {"place": place} | ({"population": population} if population else {})
             return {"type": "node", "lat": lat, "lon": 1.0, "tags": tags}
 
         places = [node(1, "town", "900 000"), node(2, "city", "107384"), node(3, "city", "2952301"), node(4, "city")]
-        self.assertEqual(pick_centre(places), [3, 1.0])
-        self.assertEqual(pick_centre([node(5, "town")]), [5, 1.0])
-        self.assertIsNone(pick_centre([]))
+        self.assertEqual(pick_centre(places, 1, 1), [3, 1.0])
+        self.assertIsNone(pick_centre([], 1, 1))
+        # No city: the nearest, not the biggest, and a town over a slightly closer village.
+        towns = [node(5.1, "town", "9000"), node(5.02, "town", "3000"), node(5.0, "village")]
+        self.assertEqual(pick_centre(towns, 5, 1), [5.02, 1.0])
+        self.assertEqual(pick_centre([node(5.1, "town"), node(5.0, "village")], 5, 1), [5.0, 1.0])
 
     def test_no_water(self):
         self.assertEqual(build_water([], BOX), {"areas": [], "rivers": []})

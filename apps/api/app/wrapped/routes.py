@@ -15,6 +15,7 @@ from app.wrapped.water import start_water_fetch, water_near
 from app.wrapped.share import get_share, public_payload, save_share
 from app.wrapped.resync import is_running, resync_status, start_resync
 from app.wrapped.service import (
+    build_places,
     build_wrapped,
     city_routes,
     infer_missing_locations,
@@ -84,15 +85,31 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     return payload
 
 
-def _year_routes(db: Session, athlete: Athlete, year: int) -> dict:
+def _year_routes(db: Session, athlete: Athlete, year: int) -> tuple[dict, list[tuple[float, float]]]:
+    """The maps' data, and the points whose water or city centre isn't stored yet."""
     runs, _, _ = load_year_activities(db, athlete.id, year)
     tracks = load_tracks(db, athlete.id)
     cities = city_routes(year, runs, tracks)
     stored = db.query(CityWater).all()
+    missing = []
+
+    def water_at(point: tuple[float, float]) -> dict | None:
+        water = water_near(stored, *point)
+        if water is None or "centre" not in water.data:
+            missing.append(point)
+        return water.data if water else None
+
     for city in cities:
-        water = water_near(stored, *city.pop("centre"))
-        city["water"] = water.data if water else None
-    return {"cities": cities, "ground": ground_summary(year, runs, tracks)}
+        city["water"] = water_at(city.pop("centre"))
+    ground = ground_summary(year, runs, tracks)
+    if ground:
+        # Places on the ground maps that have no heatmap of their own.
+        places = build_places([r for r in infer_missing_locations(runs) if r.local.year == year])
+        shown = {c["place"] for c in ground["explored"] + ground["favourites"]} - {c["place"] for c in cities}
+        ground["water"] = [
+            {"place": i, "water": water_at((places[i]["lat"], places[i]["lng"]))} for i in sorted(shown)
+        ]
+    return {"cities": cities, "ground": ground}, missing
 
 
 # ---------- Shared links (public: no login, read only) ----------
@@ -116,7 +133,7 @@ def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends
 def shared_routes(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
     if not share.include_maps:
         return {"cities": [], "ground": None}
-    return _year_routes(db, db.get(Athlete, share.athlete_id), share.year)
+    return _year_routes(db, db.get(Athlete, share.athlete_id), share.year)[0]
 
 
 class ShareSettings(BaseModel):
@@ -165,9 +182,9 @@ def wrapped(year: int, db: Session = Depends(get_db), user: User = Depends(get_c
 def routes(year: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Route lines for each top city's heatmap (loaded separately: it's the bulky part)."""
     athlete = _current_athlete(db, user)
-    result = _year_routes(db, athlete, year)
-    if any("centre" not in (city["water"] or {}) for city in result["cities"]):
-        start_water_fetch(athlete.id)  # ready for the next visit
+    result, missing = _year_routes(db, athlete, year)
+    if missing:
+        start_water_fetch(athlete.id, missing)  # ready for the next visit
     return result
 
 
