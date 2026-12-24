@@ -1,7 +1,7 @@
 """Fetch and store an approximate location for each outdoor run.
 
 The location is the route's median point, rounded to 2 decimal places (~1 km). The
-route itself is kept as a simplified line with its ends cut off (see tracks.py).
+route itself is kept as a simplified line (see tracks.py).
 """
 
 from __future__ import annotations
@@ -87,14 +87,13 @@ def fetch_missing_locations(
             break
         source = activity.source_data or {}
         intervals_id = source.get("id")
-        is_race = source.get("race") is True or source.get("sub_type") == "RACE"
         centre = None
         track = ""
         if intervals_id:
             try:
                 payload = client.get_activity_map(str(intervals_id))
                 centre = route_centre(payload)
-                track = compact_track(payload, is_race=is_race)
+                track = compact_track(payload)
             except IntervalsAPIError as exc:
                 if exc.status_code != 404:
                     break

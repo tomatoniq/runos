@@ -13,7 +13,7 @@ from collections import defaultdict
 from typing import Any
 
 from app.wrapped.service import CITY_REACH_KM, PLACE_RADIUS_KM, Run, cluster_runs, haversine_km, infer_missing_locations
-from app.wrapped.tracks import Point, decode, encode, metres, simplify, without_scraps
+from app.wrapped.tracks import Point, decode, encode, metres, simplify
 
 SQUARE_M = 12.5
 STEP_M = 10.0
@@ -159,8 +159,7 @@ def ground_summary(year: int, runs_all: list[Run], tracks: dict[str, str]) -> di
         if is_shifted([s for w in walks for s in w], known):
             continue
         # Only this year and the one before are compared: older runs just need to be known.
-        drawn = without_scraps(lines)
-        fresh = [part for w in map(walk, drawn) for part in fresh_stretches(w, known)] if current >= year - 1 else []
+        fresh = [part for w in walks for part in fresh_stretches(w, known)] if current >= year - 1 else []
         fresh_m = first_time_m(fresh, done)
         done |= {s for w in walks for s, *_ in w}
         totals[run.local.year][0] += length
@@ -173,7 +172,7 @@ def ground_summary(year: int, runs_all: list[Run], tracks: dict[str, str]) -> di
                 "km": round(run.km, 1), "new_km": round(fresh_m / 1000, 1), "is_race": run.is_race,
             }
         city = cities[place_of[run.id]]
-        city["lines"].append(drawn)
+        city["lines"].append(lines)
         city["fresh_m"].append(fresh_m)
         city["fresh"] += [encode(simplify([p for _, p, _ in part])) for part in fresh]
 

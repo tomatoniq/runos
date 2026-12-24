@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta
 
 from app.wrapped.service import Run, city_routes
-from app.wrapped.tracks import PRIVACY_TRIM_M, compact_track, decode, encode, metres, simplify, without_scraps
+from app.wrapped.tracks import compact_track, decode, encode, simplify
 
 
 def line(lat, lng, n=200, step=0.0001):
@@ -19,16 +19,6 @@ def run(i, lat, lng, race=False, km=10.0):
 
 
 class TrackTests(unittest.TestCase):
-    def test_floating_scraps_are_dropped(self):
-        def piece(start_m, length_m):
-            return encode([(50 + start_m / 111_195, 30.0), (50 + (start_m + length_m) / 111_195, 30.0)])
-
-        main, dot, across_a_gap, long = piece(0, 5000), piece(5500, 30), piece(5050, 200), piece(6000, 900)
-        self.assertEqual(without_scraps([main, dot]), [main])
-        self.assertEqual(without_scraps([main, across_a_gap]), [main, across_a_gap])
-        self.assertEqual(without_scraps([main, long]), [main, long])
-        self.assertEqual(without_scraps([dot]), [dot])
-
     def test_polyline_known_value_and_round_trip(self):
         points = [(38.5, -120.2), (40.7, -120.95), (43.252, -126.453)]
         self.assertEqual(encode(points), "_p~iF~ps|U_ulLnnqC_mqNvxq`@")
@@ -38,27 +28,19 @@ class TrackTests(unittest.TestCase):
         corner = [(0.0, i * 1e-4) for i in range(50)] + [(i * 1e-4, 49e-4) for i in range(1, 50)]
         self.assertEqual(simplify(corner), [corner[0], corner[49], corner[-1]])
 
-    def test_everyday_runs_hide_start_and_finish(self):
+    def test_routes_are_kept_whole(self):
         raw = line(-37.8, 144.9)
-        out_and_back = raw + raw[::-1]
-        home = tuple(raw[0])
-        for part in compact_track({"latlngs": out_and_back}, is_race=False).split():
-            for p in decode(part):
-                self.assertGreater(metres(home, p), PRIVACY_TRIM_M - 2)
-
-    def test_races_are_kept_whole(self):
-        raw = line(-37.8, 144.9)
-        points = decode(compact_track({"latlngs": raw}, is_race=True))
+        points = decode(compact_track({"latlngs": raw}))
         self.assertAlmostEqual(points[0][0], raw[0][0], places=4)
         self.assertAlmostEqual(points[-1][0], raw[-1][0], places=4)
 
     def test_glitch_jumps_split_the_line(self):
         raw = line(-12.0, -77.0, 30) + line(50.4, 30.5, 200)
-        self.assertEqual(len(compact_track({"latlngs": raw}, is_race=True).split()), 2)
+        self.assertEqual(len(compact_track({"latlngs": raw}).split()), 2)
 
-    def test_too_short_or_empty(self):
-        self.assertEqual(compact_track({"latlngs": line(0, 0, 10)}, is_race=False), "")
-        self.assertEqual(compact_track({"latlngs": None}, is_race=True), "")
+    def test_empty(self):
+        self.assertEqual(compact_track({"latlngs": line(0, 0, 1)}), "")
+        self.assertEqual(compact_track({"latlngs": None}), "")
 
 
 class CityRouteTests(unittest.TestCase):

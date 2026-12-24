@@ -16,7 +16,7 @@ from sqlalchemy import extract
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityLocation
-from app.wrapped.tracks import decode, without_scraps
+from app.wrapped.tracks import decode
 
 RUN_TYPES = {"Run", "VirtualRun", "TrailRun"}
 MIN_FASTEST_KM = 5.0
@@ -256,13 +256,11 @@ def city_routes(year: int, runs_all: list[Run], tracks: dict[str, str]) -> list[
         centre = (clusters[i]["lat"], clusters[i]["lng"])
         routes = []
         for run in clusters[i]["runs"]:
-            lines = without_scraps(
-                [
-                    line
-                    for line in (tracks.get(run.id) or "").split()
-                    if haversine_km(centre, decode(line)[0]) <= CITY_REACH_KM
-                ]
-            )
+            lines = [
+                line
+                for line in (tracks.get(run.id) or "").split()
+                if haversine_km(centre, decode(line)[0]) <= CITY_REACH_KM
+            ]
             if lines:
                 routes.append(
                     {
