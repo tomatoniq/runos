@@ -32,9 +32,6 @@ import styles from "./wrapped.module.css";
 
 type SlideId = "intro" | "build" | "races" | "map" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
 
-const EARTH_KM = 40075;
-const EVEREST_M = 8849;
-const MARATHON_KM = 42.195;
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
 const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
@@ -609,20 +606,6 @@ function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | nul
         {newGround && (
           <Stat label="On new routes" value={newGround.km} unit="km" delay={1100} versus={versus(newGround.km, newGround.previous_km, (v) => `${fmtNumber(v)} km`)} />
         )}
-      </div>
-      <div className={`${styles.equivs} ${styles.rise}`} style={{ "--d": "2400ms" } as React.CSSProperties}>
-        <span>
-          <b>{fmtNumber(t.km / MARATHON_KM, 1)}</b> marathons back to back
-        </span>
-        <span>
-          <b>{fmtNumber(t.elevation_m / EVEREST_M, 1)}×</b> up Everest
-        </span>
-        <span>
-          <b>{fmtNumber((t.km / EARTH_KM) * 100, 1)}%</b> of the way around the Earth
-        </span>
-        <span>
-          <b>{fmtNumber(hours / 24, 1)}</b> full days of running
-        </span>
       </div>
     </div>
   );
