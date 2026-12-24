@@ -534,11 +534,11 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
 
 type Versus = { change: string; was: string; better: boolean | null };
 
-/** "+30%" and "2,275 km in 2025". */
+/** "+30%" and "2025: 2,275 km". */
 function versusLast(now: number, was: number | null | undefined, year: number, show: (v: number) => string): Versus | null {
   if (!was) return null;
   const change = Math.round((now / was - 1) * 100);
-  return { change: change ? `${change > 0 ? "+" : "−"}${Math.abs(change)}%` : "Same", was: `${show(was)} in ${year - 1}`, better: change ? change > 0 : null };
+  return { change: change ? `${change > 0 ? "+" : "−"}${Math.abs(change)}%` : "Same", was: `${year - 1}: ${show(was)}`, better: change ? change > 0 : null };
 }
 
 function Stat({
@@ -570,7 +570,8 @@ function Stat({
       </span>
       {versus && (
         <span className={`${styles.statVersus} ${styles.reveal}`} style={{ "--d": `${delay + 900}ms` } as React.CSSProperties}>
-          <b className={versus.better === null ? "" : versus.better ? styles.faster : styles.slower}>{versus.change}</b> {versus.was}
+          <b className={versus.better === null ? "" : versus.better ? styles.faster : styles.slower}>{versus.change}</b>
+          {versus.was}
         </span>
       )}
     </div>
@@ -601,8 +602,8 @@ function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | nul
           versus={
             p?.avg_pace_s && paceDelta !== null
               ? {
-                  change: paceDelta ? `${Math.abs(paceDelta)}s ${paceDelta < 0 ? "faster" : "slower"}` : "Same",
-                  was: `${fmtPace(p.avg_pace_s)} in ${data.year - 1}`,
+                  change: paceDelta ? `${paceDelta < 0 ? "−" : "+"}${Math.abs(paceDelta)}s` : "Same",
+                  was: `${data.year - 1}: ${fmtPace(p.avg_pace_s)}/km`,
                   better: paceDelta ? paceDelta < 0 : null,
                 }
               : null
@@ -776,7 +777,6 @@ function Rhythm({ data }: { data: Wrapped }) {
   const favSlot = [...h.time_of_day].sort((a, b) => b.runs - a.runs)[0];
   const hours = h.hours;
   const bands = h.distance_bands;
-  const totalRuns = Math.max(1, data.totals.runs);
   const peak = hours.reduce((best, h) => (h.runs > best.runs ? h : best), hours[0]);
   const maxHour = Math.max(1, ...hours.map((h) => h.runs));
   // Most runs wins; a tie goes to the band with more kilometres.
@@ -839,10 +839,6 @@ function Rhythm({ data }: { data: Wrapped }) {
             <span>6pm</span>
             <span>12am</span>
           </div>
-          <p className={`${styles.clockNote} ${styles.reveal}`} style={{ "--d": `${250 + 23 * 45}ms` } as React.CSSProperties}>
-            Busiest hour: <b>{fmtHour(peak.hour)}–{fmtHour((peak.hour + 1) % 24)}</b>, {peak.runs} runs (
-            {Math.round((peak.runs / totalRuns) * 100)}%)
-          </p>
         </div>
 
         <div className={styles.panel}>
@@ -863,9 +859,6 @@ function Rhythm({ data }: { data: Wrapped }) {
               </li>
             ))}
           </ul>
-          <p className={`${styles.clockNote} ${styles.reveal}`} style={{ "--d": `${900 + (bands.length - 1) * 90}ms` } as React.CSSProperties}>
-            Sweet spot: <b>{bandLabel(sweet)}</b>, {sweet.runs} runs ({Math.round((sweet.runs / totalRuns) * 100)}%)
-          </p>
         </div>
       </div>
     </div>

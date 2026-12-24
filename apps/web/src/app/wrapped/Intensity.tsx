@@ -95,7 +95,7 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
         <div className={styles.panel}>
           <div className={styles.zoneMonthsHead}>
             <span className={styles.statLabel}>Month by month</span>
-            <span className={styles.zoneTarget}>
+            <span className={`${styles.zoneTarget} ${styles.reveal}`} style={{ "--d": "1500ms" } as React.CSSProperties}>
               <i /> 80% easy
             </span>
           </div>
