@@ -67,14 +67,13 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
   ].filter(([, value]) => value != null);
   return (
     <div className={styles.rhythm}>
-      <p className={`${styles.kicker} ${styles.rise}`}>Numbers for nerds</p>
       <h2 className={`${styles.h2} ${styles.zoneTitle} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
         Training distribution:
         <br />
         {KINDS[m.kind].name}
       </h2>
       <p className={`${styles.zoneMeans} ${styles.rise}`} style={{ "--d": "180ms" } as React.CSSProperties}>
-        {KINDS[m.kind].means} Measured by {m.key}.
+        {KINDS[m.kind].means}
       </p>
       <div className={styles.zoneRows}>
         <div className={`${styles.panel} ${styles.zoneSplits}`}>
@@ -91,7 +90,7 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
           </div>
           <Row name={year} kind={KINDS[m.kind].name} parts={parts} delay={200} />
           {m.previous && <Row name={year - 1} kind={KINDS[m.previous.kind].name} parts={shares(m.previous.seconds)} delay={450} slim />}
-          <Row name="Textbook polarized" kind="roughly" parts={TEXTBOOK} delay={700} slim />
+          <Row name="Textbook polarized" kind="Roughly" parts={TEXTBOOK} delay={700} slim />
         </div>
         <div className={styles.panel}>
           <div className={styles.zoneMonthsHead}>

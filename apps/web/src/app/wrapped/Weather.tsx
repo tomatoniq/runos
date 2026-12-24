@@ -11,7 +11,7 @@ const LABELS = {
   cloud: "Cloudy",
   rain: "In rain",
   snow: "Snowing",
-  ground: "Snow/ice on ground",
+  ground: "On snow/ice",
   dark: "After dark",
 };
 const COLD_TO_HOT: [string, string] = ["#3f7bff", "#ff8a3d"];
@@ -70,7 +70,6 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
   );
   return (
     <div className={styles.rhythm}>
-      <p className={`${styles.kicker} ${styles.rise}`}>Rain or shine</p>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
         From {deg(coldest.temp_c)} to {deg(hottest.temp_c)}
       </h2>
@@ -121,9 +120,9 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
       </div>
 
       <div className={styles.wxCards}>
-        <Moment label="Coldest" value={`${deg(coldest.temp_c)}C`} moment={coldest} note={`felt like ${deg(coldest.feels_c)}`} delay={1900} />
-        <Moment label="Hottest" value={`${deg(hottest.temp_c)}C`} moment={hottest} note={`felt like ${deg(hottest.feels_c)}`} delay={2050} />
-        {wettest && <Moment label="Wettest" value={`${wettest.rain_mm} mm`} moment={wettest} note="fell during the run" delay={2200} />}
+        <Moment label="Coldest" value={`${deg(coldest.temp_c)}C`} moment={coldest} note={`Felt like ${deg(coldest.feels_c)}`} delay={1900} />
+        <Moment label="Hottest" value={`${deg(hottest.temp_c)}C`} moment={hottest} note={`Felt like ${deg(hottest.feels_c)}`} delay={2050} />
+        {wettest && <Moment label="Wettest" value={`${wettest.rain_mm} mm`} moment={wettest} note="Fell during the run" delay={2200} />}
       </div>
       <small className={styles.wxCredit}>{runs(weather.measured)} outdoors. Weather data by Open-Meteo.com</small>
     </div>

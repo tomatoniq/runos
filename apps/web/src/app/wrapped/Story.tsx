@@ -137,6 +137,8 @@ export default function Story({
     else next();
   }
 
+  const title = cityPlace !== null ? "My routes in" : slide === "build" ? `${data.year}, one run at a time` : TITLES[slide];
+
   function replay() {
     setBuildDone(false);
     setMapDone(false);
@@ -180,6 +182,7 @@ export default function Story({
       </div>
 
       <section className={styles.slide} key={`${data.year}-${slide}`}>
+        {title && <p className={styles.kicker}>{title}</p>}
         {slide === "intro" && (
           <Fit>
             <Intro
@@ -245,6 +248,18 @@ export default function Story({
     </div>
   );
 }
+
+/** The small title at the top of each slide, always in the same spot. */
+const TITLES: Partial<Record<SlideId, string>> = {
+  races: "Race day",
+  map: "Where I ran",
+  totals: "The year in numbers",
+  rhythm: "My rhythm",
+  intensity: "Numbers for nerds",
+  weather: "Rain or shine",
+  beyond: "Beyond the run",
+  highlights: "My standouts",
+};
 
 function Intro({
   data,
@@ -466,7 +481,6 @@ function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) 
   const step = Math.min(220, 2000 / Math.max(1, races.length));
   return (
     <div className={styles.races}>
-      <p className={`${styles.kicker} ${styles.rise}`}>Race day</p>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "120ms" } as React.CSSProperties}>
         {headline}
       </h2>
@@ -493,7 +507,7 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
           {race.name}
         </strong>
         <span className={styles.raceMeta}>
-          {fmtDate(race.date)}
+          {fmtDate(race.date, false)}
           {where ? ` · ${where}` : ""}
           {race.start_temp_c != null && (
             <span className={styles.raceWeather}>
@@ -580,7 +594,6 @@ function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | nul
   const versus = (now: number, was: number | null | undefined, show: (v: number) => string) => versusLast(now, was, data.year, show);
   return (
     <div className={styles.totals}>
-      <p className={`${styles.kicker} ${styles.rise}`}>The year in numbers</p>
       <div className={styles.statGrid}>
         <Stat big label="Distance" value={t.km} unit="km" delay={150} versus={versus(t.km, p?.km, (v) => `${fmtNumber(v)} km`)} />
         <Stat label="Runs" value={t.runs} delay={350} versus={versus(t.runs, p?.runs, fmtNumber)} />
@@ -673,7 +686,7 @@ function Highlights({ data }: { data: Wrapped }) {
     });
   if (h.weeks)
     items.push({
-      label: "Weeks with a run",
+      label: "Active weeks",
       value: `${h.weeks.active} / ${h.weeks.total}`,
       detail:
         h.weeks.active === h.weeks.total
@@ -710,7 +723,6 @@ function Highlights({ data }: { data: Wrapped }) {
 
   return (
     <div className={styles.highlights}>
-      <p className={`${styles.kicker} ${styles.rise}`}>My standouts</p>
       <div className={styles.hlGrid}>
         {items.map((item, i) => (
           <Highlight key={item.label} {...item} delay={150 + i * 140} />
@@ -781,7 +793,6 @@ function Rhythm({ data }: { data: Wrapped }) {
 
   return (
     <div className={styles.rhythm}>
-      <p className={`${styles.kicker} ${styles.rise}`}>My rhythm</p>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
         {favSlot?.runs ? SLOT_PERSONA[favSlot.slot] : "Runner"}, {favDay ? WEEKDAYS[favDay.day] : ""} devotee
       </h2>
@@ -795,7 +806,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                 <span className={`${styles.dayKm} ${styles.reveal}`} style={{ "--d": `${300 + i * 90}ms` } as React.CSSProperties}>{Math.round(d.km)}</span>
                 <span
                   className={`${styles.dayFill} ${d.day === favDay?.day ? styles.dayFav : ""}`}
-                  style={{ "--h": `${(d.km / maxDayKm) * 100}%`, "--d": `${300 + i * 90}ms` } as React.CSSProperties}
+                  style={{ "--share": d.km / maxDayKm, "--d": `${300 + i * 90}ms` } as React.CSSProperties}
                 />
                 <span className={styles.dayLabel}>{WEEKDAYS[d.day].slice(0, 3)}</span>
               </div>
@@ -872,7 +883,6 @@ function Beyond({ data }: { data: Wrapped }) {
   const runHours = data.totals.moving_s / 3600;
   return (
     <div className={styles.beyond}>
-      <p className={`${styles.kicker} ${styles.rise}`}>Beyond the run</p>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
         Another <CountUp value={otherHours} delay={300} /> hours of training
       </h2>
@@ -952,7 +962,7 @@ function Finale({
             <dd>{pbs}</dd>
           </div>
           <div>
-            <dt>Best month</dt>
+            <dt>Top month</dt>
             <dd>{busiest ? MONTHS[busiest.month - 1] : "–"}</dd>
           </div>
         </dl>

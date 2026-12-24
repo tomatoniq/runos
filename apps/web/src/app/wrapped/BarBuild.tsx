@@ -182,7 +182,6 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
   return (
     <div className={styles.build} onClick={onClick}>
       <header className={styles.buildHead}>
-        <p className={styles.kicker}>{data.year}, one run at a time</p>
         <div className={styles.buildTotal}>
           <span className={styles.num}>{fmtNumber(totalKm)}</span>
           <small>km</small>
@@ -285,12 +284,12 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
 
       <footer className={styles.buildFoot}>
         <div className={styles.legend}>
-          <span>slower</span>
+          <span>Slower</span>
           <span className={styles.legendBar} />
-          <span>faster</span>
-          <span className={styles.legendRace}><b>R</b> race</span>
+          <span>Faster</span>
+          <span className={styles.legendRace}><b>R</b> Race</span>
           <span className={styles.legendIndoor}>
-            <i /> indoor
+            <i /> Indoor
           </span>
         </div>
         {/* Hidden rather than removed when done: losing its row would resize the whole chart. */}

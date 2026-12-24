@@ -359,7 +359,6 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
   return (
     <div className={styles.mapSlide} onClick={onClick}>
       <div className={styles.mapHead}>
-        <p className={styles.kicker}>Where I ran</p>
         <h2 className={styles.h2}>
           {places.length} place{places.length === 1 ? "" : "s"},
           <br />
@@ -503,7 +502,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
           )}
           {furthest && geo && (
             <div className={styles.mapStat}>
-              <span className={styles.statLabel}>Furthest from home</span>
+              <span className={styles.statLabel}>Furthest away</span>
               <span className={styles.mapStatValue}>
                 <Flag country={placeInfos[furthestIndex]} />
                 {placeName(furthest, placeCountries[furthestIndex] ?? null)}

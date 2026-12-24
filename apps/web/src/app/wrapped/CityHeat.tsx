@@ -16,6 +16,7 @@ const TRACE_MS = 800; // each one, start to finish (many overlap)
 const RACE_MS = 1300; // tracing each race on top
 const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns green
 const NEW_MS = 1400;
+const PULSE_MS = 3600; // then the green fades out and back, to show the heat under it
 const HOT_AT = 14; // passes along the same street before it's at its brightest
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
@@ -263,13 +264,13 @@ export default function CityHeat({ city, place, year, failed }: Props) {
     const runLengths = prepared.runs.map(total);
     const raceLengths = prepared.races.map((r) => total(r.lines));
     const gold = getComputedStyle(canvas).getPropertyValue("--gold") || "#ffd23f";
-    const drawRace = (index: number, t: number) => {
-      ctx.lineJoin = ctx.lineCap = "round";
-      ctx.strokeStyle = gold;
-      ctx.lineWidth = RACE_WIDTH * dpr;
-      ctx.globalAlpha = RACE_OPACITY;
-      ctx.stroke(partial(prepared.races[index].lines, raceLengths[index], t));
-      ctx.globalAlpha = 1;
+    const drawRace = (index: number, t: number, on = ctx) => {
+      on.lineJoin = on.lineCap = "round";
+      on.strokeStyle = gold;
+      on.lineWidth = RACE_WIDTH * dpr;
+      on.globalAlpha = RACE_OPACITY;
+      on.stroke(partial(prepared.races[index].lines, raceLengths[index], t));
+      on.globalAlpha = 1;
     };
 
     const count = prepared.runs.length;
@@ -278,12 +279,40 @@ export default function CityHeat({ city, place, year, failed }: Props) {
     let finished = 0; // runs fully drawn onto the heat layer
     let painted = false;
     let newLayer: HTMLCanvasElement | null = null;
+    // Everything but the green, kept once it's all drawn, so pulsing only has to copy pictures.
+    const base = document.createElement("canvas");
+    const raceLayer = document.createElement("canvas");
+    let settled = false;
     const newAt = drawMs + prepared.races.length * RACE_MS + NEW_PAUSE_MS;
     const endAt = prepared.fresh.length ? newAt + NEW_MS : newAt - NEW_PAUSE_MS;
     let frame = 0;
     const start = performance.now() + 500;
+    const pulse = (sinceNew: number) => {
+      const green = 0.5 + 0.5 * Math.cos((2 * Math.PI * sinceNew) / PULSE_MS);
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(base, 0, 0);
+      ctx.globalAlpha = green;
+      if (newLayer) ctx.drawImage(newLayer, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(raceLayer, 0, 0);
+    };
+    const settle = () => {
+      for (const c of [base, raceLayer]) {
+        c.width = W;
+        c.height = H;
+      }
+      base.getContext("2d")?.putImageData(heated, 0, 0);
+      const rctx = raceLayer.getContext("2d");
+      if (rctx) prepared.races.forEach((_, i) => drawRace(i, 1, rctx));
+      settled = true;
+    };
     const tick = (now: number) => {
       const elapsed = reduced ? Infinity : now - start;
+      if (settled) {
+        pulse(elapsed - endAt);
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       if (!painted) {
         const progress = (i: number) => (elapsed - i * gap) / TRACE_MS;
         // Runs start in order and take equally long, so they finish in order too. One stroke
@@ -311,7 +340,9 @@ export default function CityHeat({ city, place, year, failed }: Props) {
         const t = Math.min(1, (raceTime - i * RACE_MS) / RACE_MS);
         if (t > 0) drawRace(i, t);
       });
-      if (!painted || elapsed < endAt) frame = requestAnimationFrame(tick);
+      const drawing = !painted || elapsed < endAt;
+      if (!drawing && !reduced && newLayer) settle();
+      if (drawing || settled) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -320,7 +351,6 @@ export default function CityHeat({ city, place, year, failed }: Props) {
   return (
     <div className={styles.city}>
       <div className={styles.cityHead}>
-        <p className={styles.kicker}>My routes in</p>
         <h2 className={styles.h2}>{place.label ?? country?.name ?? "This city"}</h2>
         <p className={styles.cityStats}>
           <Flag country={country} />
@@ -340,11 +370,11 @@ export default function CityHeat({ city, place, year, failed }: Props) {
       </div>
       <div className={styles.cityLegend}>
         <span>
-          once <i className={styles.legendBar} /> often
+          Once <i className={styles.legendBar} /> Often
         </span>
         {prepared?.centre && (
           <span>
-            <i className={styles.centreMark} /> city centre
+            <i className={styles.centreMark} /> City centre
           </span>
         )}
         {prepared?.races.map((r, i) => (
