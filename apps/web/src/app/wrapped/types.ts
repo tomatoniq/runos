@@ -99,10 +99,12 @@ export type JourneyLeg = {
   races: number;
 };
 
+type Pt2 = [number, number]; // lat, lng
+
 export type CityRoutes = {
   place: number; // index into places
   routes: { date: string; race: string | null; lines: string[] }[]; // lines are encoded polylines
-  water: { areas: string[][]; rivers: string[] } | null; // encoded outlines (first ring outer, rest islands)
+  water: { areas: string[][]; rivers: string[]; centre?: Pt2 | null } | null; // encoded outlines (first ring outer, rest islands)
 };
 
 export type GroundYear = {

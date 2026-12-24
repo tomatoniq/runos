@@ -166,7 +166,7 @@ def routes(year: int, db: Session = Depends(get_db), user: User = Depends(get_cu
     """Route lines for each top city's heatmap (loaded separately: it's the bulky part)."""
     athlete = _current_athlete(db, user)
     result = _year_routes(db, athlete, year)
-    if any(city["water"] is None for city in result["cities"]):
+    if any("centre" not in (city["water"] or {}) for city in result["cities"]):
         start_water_fetch(athlete.id)  # ready for the next visit
     return result
 

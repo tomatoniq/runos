@@ -1,4 +1,4 @@
-"""Water outlines (sea, lakes, rivers) drawn faintly behind the city heatmaps.
+"""Water outlines (sea, lakes, rivers) and the city centre point for the city heatmaps.
 
 Data: OpenStreetMap via the public Overpass API, © OpenStreetMap contributors (ODbL).
 Each city is fetched once, in the background, and stored. Only a rounded box around
@@ -25,6 +25,7 @@ from app.wrapped.tracks import encode
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 HALF_SIZE_KM = 40.0
+CENTRE_REACH_M = 20_000
 MATCH_KM = 12.0  # a city's centre drifts a little as runs are added
 MIN_AREA_KM2 = 0.03
 SIMPLIFY_DEG = 0.00018  # ~20 m
@@ -128,13 +129,7 @@ def build_water(elements: list[dict[str, Any]], bounds: tuple[float, float, floa
     }
 
 
-def fetch_water(lat: float, lng: float) -> dict[str, Any]:
-    bounds = city_box(lat, lng)
-    query = (
-        f"[out:json][timeout:60][bbox:{','.join(map(str, bounds))}];("
-        'way["natural"="coastline"];way["natural"="water"](if:is_closed()&&length()>600);'
-        'relation["natural"="water"];way["waterway"="riverbank"];way["waterway"="river"];);out geom;'
-    )
+def _overpass(query: str) -> list[dict[str, Any]]:
     response = requests.post(
         OVERPASS_URL, data={"data": query}, headers={"User-Agent": "city-water-map/1.0"}, timeout=90
     )
@@ -142,7 +137,35 @@ def fetch_water(lat: float, lng: float) -> dict[str, Any]:
     body = response.json()
     if body.get("remark"):
         raise ValueError("Overpass returned a partial result.")
-    return build_water(body["elements"], bounds)
+    return body["elements"]
+
+
+def pick_centre(elements: list[dict[str, Any]]) -> list[float] | None:
+    """[lat, lng] of the main place: cities before towns, then the most people."""
+
+    def rank(el: dict[str, Any]) -> tuple[bool, int]:
+        tags = el.get("tags") or {}
+        people = "".join(c for c in tags.get("population", "") if c.isdigit())
+        return tags.get("place") == "city", int(people or 0)
+
+    best = max(elements, key=rank, default=None)
+    return [round(best["lat"], 5), round(best["lon"], 5)] if best else None
+
+
+def fetch_centre(lat: float, lng: float) -> list[float] | None:
+    return pick_centre(
+        _overpass(f'[out:json][timeout:25];node(around:{CENTRE_REACH_M},{lat},{lng})["place"~"^(city|town)$"];out;')
+    )
+
+
+def fetch_water(lat: float, lng: float) -> dict[str, Any]:
+    bounds = city_box(lat, lng)
+    query = (
+        f"[out:json][timeout:60][bbox:{','.join(map(str, bounds))}];("
+        'way["natural"="coastline"];way["natural"="water"](if:is_closed()&&length()>600);'
+        'relation["natural"="water"];way["waterway"="riverbank"];way["waterway"="river"];);out geom;'
+    )
+    return build_water(_overpass(query), bounds)
 
 
 def water_near(stored: list[CityWater], lat: float, lng: float) -> CityWater | None:
@@ -152,21 +175,24 @@ def water_near(stored: list[CityWater], lat: float, lng: float) -> CityWater | N
 
 
 def fetch_missing_water(athlete_id: Any, pause_s: float = 5.0) -> dict[str, int]:
-    """Fetch water for any top city (every year) that has none. Stops at the first refusal."""
+    """Fetch water and the centre for any top city (every year) without them. Stops at the first refusal."""
     fetched = missing = 0
     with SessionLocal() as db:
         runs, _, _ = load_year_activities(db, athlete_id, 0)
         for lat, lng in top_city_centres(runs):
-            if water_near(db.query(CityWater).all(), lat, lng):
+            known = water_near(db.query(CityWater).all(), lat, lng)
+            if known and "centre" in known.data:
                 continue
             missing += 1
-            lat, lng = round(lat, 1), round(lng, 1)
+            lat, lng = (known.lat, known.lng) if known else (round(lat, 1), round(lng, 1))
+            data = dict(known.data) if known else None
             db.rollback()  # don't hold a connection open during the download
             try:
-                data = fetch_water(lat, lng)
+                data = data or fetch_water(lat, lng)
+                data["centre"] = fetch_centre(lat, lng)
             except (requests.RequestException, ValueError):
                 break
-            db.add(CityWater(lat=lat, lng=lng, data=data, fetched_at=datetime.now(timezone.utc)))
+            db.merge(CityWater(lat=lat, lng=lng, data=data, fetched_at=datetime.now(timezone.utc)))
             db.commit()
             fetched += 1
             time.sleep(pause_s)

@@ -75,11 +75,14 @@ export function paintWater(canvas: HTMLCanvasElement, W: number, H: number, dpr:
 
 type Prepared = {
   water: Water;
+  centre: Pt | null; // the city centre
   runs: Pt[][][]; races: { name: string; lines: Pt[][] }[]; box: [number, number, number, number] };
 
 function prepare(city: CityRoutes, place: Place): Prepared {
   const k = Math.cos((place.lat * Math.PI) / 180) * 111_195;
-  const toXY = (line: string): Pt[] => decodeLine(line).map(([lat, lng]) => [(lng - place.lng) * k, (place.lat - lat) * 111_195]);
+  const project = ([lat, lng]: Pt): Pt => [(lng - place.lng) * k, (place.lat - lat) * 111_195];
+  const toXY = (line: string): Pt[] => decodeLine(line).map(project);
+  const centre = city.water?.centre ? project(city.water.centre) : null;
   const runs: Pt[][][] = [];
   const races: Prepared["races"] = [];
   const xs: number[] = [];
@@ -103,11 +106,16 @@ function prepare(city: CityRoutes, place: Place): Prepared {
       }
     }
   }
+  // Races and the city centre always fit in the frame.
+  if (centre) {
+    raceXs.push(centre[0]);
+    raceYs.push(centre[1]);
+  }
   const [x0, x1] = span(xs.length ? xs : raceXs, 0.95);
   const [y0, y1] = span(ys.length ? ys : raceYs, 0.95);
-  // Races always fit in the frame.
   return {
     water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
+    centre,
     runs,
     races,
     box: [
@@ -126,6 +134,7 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const waterRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number] | null>(null);
+  const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
   const prepared = useMemo(() => (city?.routes.length ? prepare(city, place) : null), [city, place]);
   const country = countryAt(place.lat, place.lng);
@@ -162,6 +171,8 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
     const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, H / 2 + (p[1] - (y0 + y1) / 2) * scale];
     const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
     setScaleBar({ km: barKm, px: (barKm * 1000 * scale) / dpr });
+
+    setCentreAt(prepared.centre && (px(prepared.centre).map((v) => v / dpr) as Pt));
 
     if (waterRef.current) paintWater(waterRef.current, W, H, dpr, prepared.water, px);
 
@@ -280,7 +291,8 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
       <div className={styles.cityMap} ref={wrapRef}>
         <canvas ref={waterRef} className={styles.cityWater} aria-hidden />
         <canvas ref={canvasRef} role="img" aria-label={`Heatmap of my running routes in ${place.label ?? "this city"}`} />
-        {prepared?.water && <small className={styles.cityCredit}>Water © OpenStreetMap contributors</small>}
+        {prepared && centreAt && <i className={styles.centreMark} style={{ left: centreAt[0], top: centreAt[1] }} aria-hidden />}
+        {prepared?.water && <small className={styles.cityCredit}>{prepared.centre ? "Water and city centre" : "Water"} © OpenStreetMap contributors</small>}
         {!prepared && (
           <p className={styles.cityEmpty}>
             {failed ? "Couldn't load these routes." : city ? "These routes haven't synced yet." : "Loading routes…"}
@@ -291,6 +303,11 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
         <span>
           once <i className={styles.legendBar} /> often
         </span>
+        {prepared?.centre && (
+          <span>
+            <i className={styles.centreMark} /> city centre
+          </span>
+        )}
         {prepared?.races.map((r, i) => (
           <span
             key={i}
