@@ -524,6 +524,28 @@ def _biggest_week(runs: list[Run]) -> dict[str, Any] | None:
     }
 
 
+def weekly_summary(year: int, runs_all: list[Run], as_of: date | None) -> dict[str, Any] | None:
+    """Average km a week and how many Monday-to-Sunday weeks had a run, over the year so far.
+
+    Counts from the first run ever if that was this year, so weeks before any records don't drag it down.
+    """
+    runs = [r for r in runs_all if r.local.year == year]
+    if not runs:
+        return None
+    first = max(date(year, 1, 1), min(r.local.date() for r in runs_all))
+    last = min(date(year, 12, 31), max([r.local.date() for r in runs] + ([as_of] if as_of else [])))
+
+    def monday(day: date) -> date:
+        return day - timedelta(days=day.weekday())
+
+    return {
+        "average_km": round(sum(r.km for r in runs) / max(1.0, ((last - first).days + 1) / 7), 1),
+        "average_runs": round(len(runs) / max(1.0, ((last - first).days + 1) / 7), 1),
+        "active": len({monday(r.local.date()) for r in runs}),
+        "total": (monday(last) - monday(first)).days // 7 + 1,
+    }
+
+
 def _time_of_day(hour: int) -> str:
     for label, low, high in TIME_OF_DAY:
         if low <= hour < high:
@@ -574,15 +596,14 @@ def build_wrapped(
     longest = max(runs, key=lambda r: r.km) if runs else None
     fastest = min(outdoor_fast, key=lambda r: r.pace_s or 0) if outdoor_fast else None
     hilliest = max(runs, key=lambda r: r.elevation_m) if runs else None
-    earliest = min(runs, key=lambda r: (r.local.hour, r.local.minute)) if runs else None
-    busiest_month = max(months, key=lambda m: m["km"]) if runs else None
 
-    milestones = {
-        "5k": sum(1 for r in runs if r.km >= 4.95),
-        "10k": sum(1 for r in runs if r.km >= 9.95),
-        "half": sum(1 for r in runs if r.km >= 21.0),
-        "marathon": sum(1 for r in runs if r.km >= 42.0),
-    }
+    def into_day(run: Run) -> int:
+        # The day starts at 4am here, so a run just after midnight is a late one.
+        return ((run.local.hour - 4) % 24) * 60 + run.local.minute
+
+    earliest = min(runs, key=into_day) if runs else None
+    latest = max(runs, key=into_day) if runs else None
+    busiest_month = max(months, key=lambda m: m["km"]) if runs else None
 
     other: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "moving_s": 0})
     for activity_type, moving_s in other_activities:
@@ -609,10 +630,11 @@ def build_wrapped(
             "fastest_run": run_payload(fastest) if fastest else None,
             "hilliest_run": run_payload(hilliest) if hilliest and hilliest.elevation_m > 0 else None,
             "earliest_run": run_payload(earliest) if earliest else None,
+            "latest_run": run_payload(latest) if latest else None,
             "busiest_month": busiest_month,
             "biggest_week": _biggest_week(runs),
             "longest_streak": longest_streak(r.local.date() for r in runs),
-            "months_active": sum(1 for m in months if m["runs"]),
+            "weeks": weekly_summary(year, runs_all, as_of.date() if as_of else None),
             "weekdays": [
                 {"day": d, "runs": weekday_counts.get(d, 0), "km": round(weekday_km.get(d, 0), 1)}
                 for d in range(7)
@@ -620,7 +642,6 @@ def build_wrapped(
             "time_of_day": [
                 {"slot": label, "runs": tod_counts.get(label, 0)} for label, _, _ in TIME_OF_DAY
             ],
-            "milestones": milestones,
             "hours": hours_of_day(runs),
             "distance_bands": distance_bands(runs),
         },

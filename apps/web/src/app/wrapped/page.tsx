@@ -5,6 +5,7 @@ import Mark from "@/app/Mark";
 import Story from "./Story";
 import { DEFAULT_THEME, ThemeContext, themeStyle } from "./themes";
 import type { Wrapped } from "./types";
+import { RoutesBar, useRoutes } from "./useRoutes";
 import styles from "./wrapped.module.css";
 
 type Phase = "auth" | "syncing" | "loading" | "ready" | "empty" | "error";
@@ -15,6 +16,9 @@ const PHASE_TEXT: Record<string, string> = {
   loading: "Lacing up my year…",
 };
 
+const NO_YEARS: number[] = [];
+const routesUrl = (year: number) => `/api/wrapped/${year}/routes`;
+
 export default function WrappedPage() {
   const [phase, setPhase] = useState<Phase>("auth");
   const [years, setYears] = useState<number[]>([]);
@@ -22,6 +26,7 @@ export default function WrappedPage() {
   const [notice, setNotice] = useState("");
   const [video, setVideo] = useState(false);
   const theme = DEFAULT_THEME;
+  const routes = useRoutes(data ? years : NO_YEARS, data?.year, routesUrl);
 
   const loadYear = useCallback(async (year: number) => {
     setPhase("loading");
@@ -111,11 +116,13 @@ export default function WrappedPage() {
           key={data.year}
           data={data}
           years={years}
+          routes={routes.loaded[data.year]}
           video={video}
           onResynced={onResynced}
           onYear={(y) => loadYear(y).catch(() => setPhase("error"))}
         />
         </ThemeContext.Provider>
+        {!video && <RoutesBar done={routes.done} total={years.length} />}
         {notice && !video && <div className={styles.notice}>{notice}</div>}
       </>
     );

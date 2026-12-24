@@ -69,13 +69,13 @@ export type Wrapped = {
     fastest_run: RunItem | null;
     hilliest_run: RunItem | null;
     earliest_run: RunItem | null;
+    latest_run: RunItem | null;
     busiest_month: Month | null;
     biggest_week: { start: string; km: number; runs: number } | null;
     longest_streak: { days: number; start: string; end: string } | null;
-    months_active: number;
+    weeks: { average_km: number; average_runs: number; active: number; total: number } | null;
     weekdays: { day: number; runs: number; km: number }[];
     time_of_day: { slot: string; runs: number }[];
-    milestones: { "5k": number; "10k": number; half: number; marathon: number };
     hours: { hour: number; runs: number; km: number }[];
     distance_bands: { key: string; min_km: number; max_km: number | null; runs: number; km: number }[];
   };
@@ -83,7 +83,6 @@ export type Wrapped = {
   journey: JourneyLeg[];
   weather: WeatherYear | null;
   intensity: IntensityMeasure[];
-  ground: boolean; // whether the new-ground slides have anything to show (they load with the routes)
   top_cities: number[]; // indexes into places: more than 10 runs, busiest first
   geo: { home: Place; furthest: Place | null; furthest_km: number; spread_km: number } | null;
   other_activities: { type: string; count: number; moving_s: number }[];
@@ -102,22 +101,17 @@ export type JourneyLeg = {
 // Encoded outlines (first ring outer, rest islands) and the city centre [lat, lng].
 type WaterData = { areas: string[][]; rivers: string[]; centre?: [number, number] | null } | null;
 
+/** Distance on roads never run before the year began. */
+export type NewGround = { km: number; previous_km: number | null };
+
+/** The maps' data for a year: bulky, so it loads after the page. */
+export type YearRoutes = { cities: CityRoutes[]; new_ground: NewGround | null };
+
 export type CityRoutes = {
   place: number; // index into places
   routes: { date: string; race: string | null; lines: string[] }[]; // lines are encoded polylines
   water: WaterData;
-};
-
-export type GroundYear = {
-  since: string; // first tracked run: "never before" means since then
-  km: number;
-  new_km: number;
-  previous_new_km: number | null;
-  tracked_runs: number;
-  best: { date: string; name: string; place: number; km: number; new_km: number; is_race: boolean } | null;
-  new_places: number[]; // indexes into places
-  explored: { place: number; new_km: number; base: string[]; fresh: string[] }[]; // encoded polylines
- water: { place: number; water: WaterData }[]; // for places without a heatmap of their own
+  new_ground: { new_km: number; fresh: string[] } | null; // stretches never run before this year
 };
 
 export type WeatherMoment = {

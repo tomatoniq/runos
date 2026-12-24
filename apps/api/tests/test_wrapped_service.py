@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, datetime
 
-from app.wrapped.service import Run, build_wrapped, distance_bands, hours_of_day, longest_streak, race_category
+from app.wrapped.service import Run, build_wrapped, distance_bands, hours_of_day, longest_streak, race_category, weekly_summary
 
 
 def make_run(day: str, km: float, moving_s: int, *, race=False, name="Run", type_="Run", hour=7, elev=0.0):
@@ -34,6 +34,17 @@ class RaceCategoryTests(unittest.TestCase):
 
 
 class StreakTests(unittest.TestCase):
+    def test_weeks(self):
+        # 1 January 2026 is a Thursday: up to Sunday 25 January is 25 days, touching 4 weeks.
+        runs = [make_run(d, km, 3000) for d, km in (("2025-12-01", 10), ("2026-01-01", 10), ("2026-01-13", 10), ("2026-01-14", 30))]
+        weeks = weekly_summary(2026, runs, date(2026, 1, 25))
+        self.assertEqual((weeks["active"], weeks["total"]), (2, 4))
+        self.assertEqual(weeks["average_km"], 14)
+        # Records begin on 13 January: earlier weeks don't count.
+        self.assertEqual(weekly_summary(2026, runs[2:], date(2026, 1, 25))["total"], 2)
+        self.assertEqual(weekly_summary(2025, runs, date(2026, 1, 25))["total"], 5)  # a past year ends on 31 December
+        self.assertIsNone(weekly_summary(2024, runs, None))
+
     def test_longest_streak_picks_longest_run_of_days(self):
         days = [date(2026, 1, d) for d in (1, 2, 5, 6, 7, 8, 20)]
         self.assertEqual(longest_streak(days), {"days": 4, "start": "2026-01-05", "end": "2026-01-08"})
@@ -98,6 +109,11 @@ class BuildWrappedTests(unittest.TestCase):
         self.assertEqual(totals["races"], 1)
         self.assertEqual(self.wrapped["previous_year"]["runs"], 2)
         self.assertEqual(self.wrapped["other_activities"], [{"type": "WeightTraining", "count": 1, "moving_s": 3600}])
+
+    def test_a_run_after_midnight_is_late_not_early(self):
+        runs = self.runs + [make_run("2026-02-01", 5.0, 1500, hour=0, name="Night"), make_run("2026-02-02", 5.0, 1500, hour=5, name="Dawn")]
+        highlights = build_wrapped(2026, runs, [], None)["highlights"]
+        self.assertEqual((highlights["earliest_run"]["name"], highlights["latest_run"]["name"]), ("Dawn", "Night"))
 
     def test_streak_and_time_of_day(self):
         highlights = self.wrapped["highlights"]

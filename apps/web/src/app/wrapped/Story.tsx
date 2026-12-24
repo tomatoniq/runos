@@ -24,14 +24,13 @@ import {
   pct,
 } from "./format";
 import ShareButton from "./ShareButton";
-import { GROUND_VIEW_MS, MAX_EXPLORED, NewGround } from "./Ground";
-import Intensity from "./Intensity";
-import Weather from "./Weather";
+import Intensity, { intensityBy } from "./Intensity";
+import Weather, { deg } from "./Weather";
 import { rampColor, themeStyle, useTheme, type Theme } from "./themes";
-import type { CityRoutes, GroundYear, Race, Wrapped } from "./types";
+import type { NewGround, Race, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "clock" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "newground" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
 
 const EARTH_KM = 40075;
 const EVEREST_M = 8849;
@@ -41,9 +40,8 @@ const MARATHON_KM = 42.195;
 const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   intro: 3500,
   totals: 7500,
-  highlights: 8000,
-  rhythm: 8000,
-  clock: 8500,
+  highlights: 9500,
+  rhythm: 9500,
   weather: 9000,
   intensity: 8000,
   beyond: 6000,
@@ -57,12 +55,15 @@ export default function Story({
   onResynced,
   video = false,
   sharedToken,
+  routes,
 }: {
   data: Wrapped;
   years: number[];
   onYear?: (year: number) => void;
   onResynced?: (summary: string) => void;
   video?: boolean;
+  /** The maps' data: undefined while loading, null if that failed. */
+  routes: YearRoutes | null | undefined;
   /** Set when opened from a share link: hides everything that needs an account. */
   sharedToken?: string;
 }) {
@@ -73,12 +74,11 @@ export default function Story({
     if (data.races.length) list.push("races");
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
-    if (data.ground) list.push("newground");
-    list.push("totals", "highlights", "rhythm", "clock");
-    if (data.intensity.length) list.push("intensity");
+    list.push("totals", "rhythm");
+    if (intensityBy(data.intensity)) list.push("intensity");
     if (data.weather) list.push("weather");
     if (data.other_activities.length) list.push("beyond");
-    list.push("finale");
+    list.push("highlights", "finale");
     return list;
   }, [data]);
 
@@ -88,27 +88,9 @@ export default function Story({
   const slide = slides[index];
   const cityPlace = slide.startsWith("city-") ? Number(slide.slice(5)) : null;
 
-  // Route lines are bulky, so they load in the background while the first slides play.
-  const [cities, setCities] = useState<CityRoutes[] | null>(null);
-  const [ground, setGround] = useState<GroundYear | null>(null);
-  const [citiesFailed, setCitiesFailed] = useState(false);
-  useEffect(() => {
-    if (!data.top_cities.length && !data.ground) return;
-    let cancelled = false;
-    fetch(sharedToken ? `/api/wrapped/shared/${encodeURIComponent(sharedToken)}/routes` : `/api/wrapped/${data.year}/routes`, {
-      credentials: "include",
-    })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("routes"))))
-      .then((body: { cities: CityRoutes[]; ground: GroundYear | null }) => {
-        if (cancelled) return;
-        setCities(body.cities);
-        setGround(body.ground);
-      })
-      .catch(() => !cancelled && setCitiesFailed(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [data, sharedToken]);
+  const cities = routes?.cities ?? null;
+  const newGround = routes?.new_ground ?? null;
+  const citiesFailed = routes === null;
   const blocked = (slide === "build" && !buildDone) || (slide === "map" && !mapDone);
 
   const next = useCallback(() => {
@@ -127,17 +109,14 @@ export default function Story({
     else if (slide === "map") ms = mapDone ? VIDEO_AFTER_ANIMATION_MS + 500 : undefined;
     else if (slide === "races") ms = 4500 + Math.min(data.races.length, 8) * 500;
     else if (cityPlace !== null) {
-      const races = cities?.find((c) => c.place === cityPlace)?.routes.filter((r) => r.race).length ?? 0;
-      const fresh = ground?.explored.some((c) => c.place === cityPlace);
-      ms = 7200 + races * 1300 + (fresh ? 2400 : 0);
-    } else if (slide === "newground") {
-      const views = ground?.explored.slice(0, MAX_EXPLORED).length ?? 1;
-      ms = Math.max(1, views) * GROUND_VIEW_MS + 800;
+      const city = cities?.find((c) => c.place === cityPlace);
+      const races = city?.routes.filter((r) => r.race).length ?? 0;
+      ms = 7200 + races * 1300 + (city?.new_ground ? 2400 : 0);
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, cityPlace, cities, ground, buildDone, mapDone, data.races.length, slides.length]);
+  }, [video, slide, cityPlace, cities, buildDone, mapDone, data.races.length, slides.length]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -223,14 +202,11 @@ export default function Story({
         )}
         {slide === "map" && <Globe data={data} onDone={onMapDone} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} explored={ground?.explored.find((c) => c.place === cityPlace)} year={data.year} failed={citiesFailed} />
-        )}
-        {slide === "newground" && (
-          <NewGround ground={ground} cities={cities} places={data.places} year={data.year} failed={citiesFailed} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} />
         )}
         {slide === "totals" && (
           <Fit>
-            <Totals data={data} />
+            <Totals data={data} newGround={newGround} />
           </Fit>
         )}
         {slide === "highlights" && (
@@ -243,14 +219,9 @@ export default function Story({
             <Rhythm data={data} />
           </Fit>
         )}
-        {slide === "clock" && (
-          <Fit>
-            <Clock data={data} />
-          </Fit>
-        )}
         {slide === "intensity" && (
           <Fit>
-            <Intensity measures={data.intensity} year={data.year} />
+            <Intensity m={intensityBy(data.intensity)!} year={data.year} />
           </Fit>
         )}
         {slide === "weather" && data.weather && (
@@ -408,8 +379,7 @@ function ResyncButton({ onResynced }: { onResynced: (summary: string) => void })
     }
   }
 
-  const pct = state?.months_total ? Math.round(((state.months_done ?? 0) / state.months_total) * 100) : 0;
-  return (
+    return (
     <div className={styles.resync}>
       <button className={styles.resyncBtn} onClick={start} disabled={running}>
         {running ? "Resyncing…" : "↻ Resync all data"}
@@ -525,13 +495,25 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
         {race.first_time ? (
           <span className={styles.pb}>Debut</span>
         ) : race.is_pb && best ? (
-          <span className={`${styles.pb} ${styles.pbGood}`}>−{fmtDuration(best - race.time_s)} PB</span>
+          <>
+            <b className={styles.raceSaved}>−{fmtDuration(best - race.time_s)}</b>
+            <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>
+          </>
         ) : best ? (
           <span className={`${styles.raceDelta} ${styles.slower}`}>+{fmtDuration(race.time_s - best)}</span>
         ) : null}
       </span>
     </li>
   );
+}
+
+type Versus = { change: string; was: string; better: boolean | null };
+
+/** "+30%" and "2,275 km in 2025". */
+function versusLast(now: number, was: number | null | undefined, year: number, show: (v: number) => string): Versus | null {
+  if (!was) return null;
+  const change = Math.round((now / was - 1) * 100);
+  return { change: change ? `${change > 0 ? "+" : "−"}${Math.abs(change)}%` : "Same", was: `${show(was)} in ${year - 1}`, better: change ? change > 0 : null };
 }
 
 function Stat({
@@ -542,6 +524,7 @@ function Stat({
   delay,
   format,
   big,
+  versus,
 }: {
   label: string;
   value: number;
@@ -550,6 +533,8 @@ function Stat({
   delay: number;
   format?: (v: number) => string;
   big?: boolean;
+  /** How it compares with last year: the change, and what it was. */
+  versus?: Versus | null;
 }) {
   return (
     <div className={`${styles.stat} ${big ? styles.statBig : ""} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
@@ -558,27 +543,51 @@ function Stat({
         <CountUp value={value} digits={digits} delay={delay} format={format} />
         {unit && <small>{unit}</small>}
       </span>
+      {versus && (
+        <span className={`${styles.statVersus} ${styles.reveal}`} style={{ "--d": `${delay + 900}ms` } as React.CSSProperties}>
+          <b className={versus.better === null ? "" : versus.better ? styles.faster : styles.slower}>{versus.change}</b> {versus.was}
+        </span>
+      )}
     </div>
   );
 }
 
-function Totals({ data }: { data: Wrapped }) {
+const shortCount = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : fmtNumber(v));
+
+function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | null }) {
   const t = data.totals;
   const p = data.previous_year;
   const hours = t.moving_s / 3600;
-  const kmDelta = p ? pct(t.km, p.km) : null;
-  const runsDelta = p ? t.runs - p.runs : null;
   const paceDelta = p && t.avg_pace_s && p.avg_pace_s ? Math.round(t.avg_pace_s - p.avg_pace_s) : null;
+  const versus = (now: number, was: number | null | undefined, show: (v: number) => string) => versusLast(now, was, data.year, show);
   return (
     <div className={styles.totals}>
       <p className={`${styles.kicker} ${styles.rise}`}>The year in numbers</p>
       <div className={styles.statGrid}>
-        <Stat big label="Distance" value={t.km} unit="km" delay={150} />
-        <Stat label="Runs" value={t.runs} delay={350} />
-        <Stat label="Time on feet" value={hours} unit="h" delay={500} />
-        <Stat label="Climbed" value={t.elevation_m} unit="m" delay={650} />
-        <Stat label="Avg pace" value={t.avg_pace_s ?? 0} unit="/km" delay={800} format={fmtPace} />
-        <Stat label="Calories" value={t.calories} unit="kcal" delay={950} format={(v) => (v >= 10000 ? `${Math.round(v / 1000)}k` : fmtNumber(v))} />
+        <Stat big label="Distance" value={t.km} unit="km" delay={150} versus={versus(t.km, p?.km, (v) => `${fmtNumber(v)} km`)} />
+        <Stat label="Runs" value={t.runs} delay={350} versus={versus(t.runs, p?.runs, fmtNumber)} />
+        <Stat label="Time on feet" value={hours} unit="h" delay={500} versus={versus(hours, p && p.moving_s / 3600, (v) => `${fmtNumber(v)} h`)} />
+        <Stat label="Climbed" value={t.elevation_m} unit="m" delay={650} versus={versus(t.elevation_m, p?.elevation_m, (v) => `${fmtNumber(v)} m`)} />
+        <Stat
+          label="Avg pace"
+          value={t.avg_pace_s ?? 0}
+          unit="/km"
+          delay={800}
+          format={fmtPace}
+          versus={
+            p?.avg_pace_s && paceDelta !== null
+              ? {
+                  change: paceDelta ? `${Math.abs(paceDelta)}s ${paceDelta < 0 ? "faster" : "slower"}` : "Same",
+                  was: `${fmtPace(p.avg_pace_s)} in ${data.year - 1}`,
+                  better: paceDelta ? paceDelta < 0 : null,
+                }
+              : null
+          }
+        />
+        <Stat label="Calories" value={t.calories} unit="kcal" delay={950} format={shortCount} versus={versus(t.calories, p?.calories, shortCount)} />
+        {newGround && (
+          <Stat label="On new routes" value={newGround.km} unit="km" delay={1100} versus={versus(newGround.km, newGround.previous_km, (v) => `${fmtNumber(v)} km`)} />
+        )}
       </div>
       <div className={`${styles.equivs} ${styles.rise}`} style={{ "--d": "2400ms" } as React.CSSProperties}>
         <span>
@@ -594,28 +603,6 @@ function Totals({ data }: { data: Wrapped }) {
           <b>{fmtNumber(hours / 24, 1)}</b> full days of running
         </span>
       </div>
-      {p && (
-        <div className={`${styles.versus} ${styles.rise}`} style={{ "--d": "2800ms" } as React.CSSProperties}>
-          <span className={styles.versusLabel}>vs {data.year - 1}</span>
-          {kmDelta !== null && (
-            <span className={kmDelta >= 0 ? styles.up : styles.down}>
-              {kmDelta >= 0 ? "+" : ""}
-              {kmDelta}% distance
-            </span>
-          )}
-          {runsDelta !== null && (
-            <span className={runsDelta >= 0 ? styles.up : styles.down}>
-              {runsDelta >= 0 ? "+" : ""}
-              {runsDelta} runs
-            </span>
-          )}
-          {paceDelta !== null && paceDelta !== 0 && (
-            <span className={paceDelta < 0 ? styles.up : styles.down}>
-              {paceDelta < 0 ? `${-paceDelta}s/km faster` : `${paceDelta}s/km slower`} on average
-            </span>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -662,6 +649,12 @@ function Highlights({ data }: { data: Wrapped }) {
       value: `${fmtPace(h.fastest_run.pace_s)} /km`,
       detail: `${h.fastest_run.km.toFixed(1)} km · ${h.fastest_run.name}`,
     });
+  if (h.weeks)
+    items.push({
+      label: "Average week",
+      value: `${fmtNumber(h.weeks.average_km, 1)} km`,
+      detail: `${h.weeks.average_runs} runs a week`,
+    });
   if (h.biggest_week)
     items.push({
       label: "Biggest week",
@@ -674,24 +667,14 @@ function Highlights({ data }: { data: Wrapped }) {
       value: `${h.longest_streak.days} days`,
       detail: `${fmtDate(h.longest_streak.start, false)} → ${fmtDate(h.longest_streak.end, false)}`,
     });
-  if (h.hilliest_run)
+  if (h.weeks)
     items.push({
-      flag: countryAt(h.hilliest_run.lat, h.hilliest_run.lng),
-      label: "Hilliest run",
-      value: `${fmtNumber(h.hilliest_run.elevation_m)} m`,
-      detail: `${h.hilliest_run.name} · ${h.hilliest_run.km.toFixed(1)} km`,
-    });
-  items.push({
-    label: "Months with a run",
-    value: `${h.months_active} / 12`,
-    detail: h.months_active === 12 ? "Never missed a month" : "Room to grow",
-  });
-  if (h.earliest_run)
-    items.push({
-      flag: countryAt(h.earliest_run.lat, h.earliest_run.lng),
-      label: "Earliest start",
-      value: fmtTimeOfDay(h.earliest_run.date),
-      detail: `${h.earliest_run.name} · ${fmtDate(h.earliest_run.date)}`,
+      label: "Weeks with a run",
+      value: `${h.weeks.active} / ${h.weeks.total}`,
+      detail:
+        h.weeks.active === h.weeks.total
+          ? "Never missed a week"
+          : `${h.weeks.total - h.weeks.active} week${h.weeks.total - h.weeks.active === 1 ? "" : "s"} off`,
     });
   if (h.busiest_month)
     items.push({
@@ -699,6 +682,35 @@ function Highlights({ data }: { data: Wrapped }) {
       value: MONTHS_LONG[h.busiest_month.month - 1],
       detail: `${fmtNumber(h.busiest_month.km, 1)} km over ${h.busiest_month.runs} runs`,
     });
+  if (h.hilliest_run)
+    items.push({
+      flag: countryAt(h.hilliest_run.lat, h.hilliest_run.lng),
+      label: "Hilliest run",
+      value: `${fmtNumber(h.hilliest_run.elevation_m)} m`,
+      detail: `${h.hilliest_run.name} · ${h.hilliest_run.km.toFixed(1)} km`,
+    });
+  if (h.earliest_run)
+    items.push({
+      flag: countryAt(h.earliest_run.lat, h.earliest_run.lng),
+      label: "Earliest start",
+      value: fmtTimeOfDay(h.earliest_run.date),
+      detail: `${h.earliest_run.name} · ${fmtDate(h.earliest_run.date)}`,
+    });
+  if (h.latest_run)
+    items.push({
+      flag: countryAt(h.latest_run.lat, h.latest_run.lng),
+      label: "Latest start",
+      value: fmtTimeOfDay(h.latest_run.date),
+      detail: `${h.latest_run.name} · ${fmtDate(h.latest_run.date)}`,
+    });
+  if (data.weather)
+    for (const [label, moment] of [["Coldest run", data.weather.coldest], ["Hottest run", data.weather.hottest]] as const)
+      items.push({
+        flag: countryAt(moment.lat, moment.lng),
+        label,
+        value: `${deg(moment.temp_c)}C`,
+        detail: [moment.place, fmtDate(moment.date)].filter(Boolean).join(" · "),
+      });
 
   return (
     <div className={styles.highlights}>
@@ -712,13 +724,6 @@ function Highlights({ data }: { data: Wrapped }) {
   );
 }
 
-const SLOT_LABELS: Record<string, string> = {
-  dawn: "Before 7am",
-  morning: "7–11am",
-  midday: "11am–2pm",
-  afternoon: "2–6pm",
-  evening: "After 6pm",
-};
 const SLOT_PERSONA: Record<string, string> = {
   dawn: "Dawn patrol",
   morning: "Morning runner",
@@ -726,77 +731,6 @@ const SLOT_PERSONA: Record<string, string> = {
   afternoon: "Afternoon runner",
   evening: "Night owl",
 };
-
-function Rhythm({ data }: { data: Wrapped }) {
-  const h = data.highlights;
-  const maxDayKm = Math.max(1, ...h.weekdays.map((d) => d.km));
-  const favDay = [...h.weekdays].sort((a, b) => b.km - a.km)[0];
-  const totalRuns = Math.max(1, data.totals.runs);
-  const favSlot = [...h.time_of_day].sort((a, b) => b.runs - a.runs)[0];
-  const maxSlot = Math.max(1, ...h.time_of_day.map((s) => s.runs));
-  const m = h.milestones;
-
-  return (
-    <div className={styles.rhythm}>
-      <p className={`${styles.kicker} ${styles.rise}`}>My rhythm</p>
-      <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
-        {favSlot?.runs ? SLOT_PERSONA[favSlot.slot] : "Runner"}, {favDay ? WEEKDAYS[favDay.day] : ""} devotee
-      </h2>
-
-      <div className={styles.rhythmGrid}>
-        <div className={styles.panel}>
-          <span className={styles.statLabel}>Kilometres by weekday</span>
-          <div className={styles.dayBars}>
-            {h.weekdays.map((d, i) => (
-              <div key={d.day} className={styles.dayBar}>
-                <span className={`${styles.dayKm} ${styles.reveal}`} style={{ "--d": `${300 + i * 90}ms` } as React.CSSProperties}>{Math.round(d.km)}</span>
-                <span
-                  className={`${styles.dayFill} ${d.day === favDay?.day ? styles.dayFav : ""}`}
-                  style={{ "--h": `${(d.km / maxDayKm) * 100}%`, "--d": `${300 + i * 90}ms` } as React.CSSProperties}
-                />
-                <span className={styles.dayLabel}>{WEEKDAYS[d.day].slice(0, 3)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.panel}>
-          <span className={styles.statLabel}>When I head out</span>
-          <ul className={styles.slots}>
-            {h.time_of_day.map((s, i) => (
-              <li key={s.slot}>
-                <span>{SLOT_LABELS[s.slot]}</span>
-                <span className={styles.slotTrack}>
-                  <span
-                    className={`${styles.slotFill} ${s.slot === favSlot?.slot ? styles.dayFav : ""}`}
-                    style={{ "--w": `${(s.runs / maxSlot) * 100}%`, "--d": `${500 + i * 110}ms` } as React.CSSProperties}
-                  />
-                </span>
-                <b className={styles.reveal} style={{ "--d": `${500 + i * 110}ms` } as React.CSSProperties}>
-                  {Math.round((s.runs / totalRuns) * 100)}%
-                </b>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      <div className={styles.milestones}>
-        {[
-          { label: "runs over 5 km", value: m["5k"] },
-          { label: "over 10 km", value: m["10k"] },
-          { label: "half marathon+", value: m.half },
-          { label: "marathon+", value: m.marathon },
-        ].map((item, i) => (
-          <div key={item.label} className={`${styles.milestone} ${styles.pop}`} style={{ "--d": `${1100 + i * 150}ms` } as React.CSSProperties}>
-            <CountUp value={item.value} delay={1100 + i * 150} duration={1200} />
-            <span>{item.label}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function fmtHour(hour: number) {
   const h = hour % 12 || 12;
@@ -831,10 +765,14 @@ function hourColor(hour: number, theme: Theme) {
   return "hsl(230 90% 62%)";
 }
 
-function Clock({ data }: { data: Wrapped }) {
+function Rhythm({ data }: { data: Wrapped }) {
   const theme = useTheme();
-  const hours = data.highlights.hours;
-  const bands = data.highlights.distance_bands;
+  const h = data.highlights;
+  const maxDayKm = Math.max(1, ...h.weekdays.map((d) => d.km));
+  const favDay = [...h.weekdays].sort((a, b) => b.km - a.km)[0];
+  const favSlot = [...h.time_of_day].sort((a, b) => b.runs - a.runs)[0];
+  const hours = h.hours;
+  const bands = h.distance_bands;
   const totalRuns = Math.max(1, data.totals.runs);
   const peak = hours.reduce((best, h) => (h.runs > best.runs ? h : best), hours[0]);
   const maxHour = Math.max(1, ...hours.map((h) => h.runs));
@@ -846,13 +784,29 @@ function Clock({ data }: { data: Wrapped }) {
   const maxBand = Math.max(1, ...bands.map((b) => b.runs));
 
   return (
-    <div className={styles.clock}>
-      <p className={`${styles.kicker} ${styles.rise}`}>When and how far</p>
+    <div className={styles.rhythm}>
+      <p className={`${styles.kicker} ${styles.rise}`}>My rhythm</p>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
-        Out the door at {fmtHour(peak.hour)}, {bandLabel(sweet).replace("Under ", "under ")} at a time
+        {favSlot?.runs ? SLOT_PERSONA[favSlot.slot] : "Runner"}, {favDay ? WEEKDAYS[favDay.day] : ""} devotee
       </h2>
 
-      <div className={styles.clockGrid}>
+      <div className={styles.rhythmGrid}>
+        <div className={styles.panel}>
+          <span className={styles.statLabel}>Kilometres by weekday</span>
+          <div className={styles.dayBars}>
+            {h.weekdays.map((d, i) => (
+              <div key={d.day} className={styles.dayBar}>
+                <span className={`${styles.dayKm} ${styles.reveal}`} style={{ "--d": `${300 + i * 90}ms` } as React.CSSProperties}>{Math.round(d.km)}</span>
+                <span
+                  className={`${styles.dayFill} ${d.day === favDay?.day ? styles.dayFav : ""}`}
+                  style={{ "--h": `${(d.km / maxDayKm) * 100}%`, "--d": `${300 + i * 90}ms` } as React.CSSProperties}
+                />
+                <span className={styles.dayLabel}>{WEEKDAYS[d.day].slice(0, 3)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className={styles.panel}>
           <span className={styles.statLabel}>Start time</span>
           <div className={styles.hourBars}>

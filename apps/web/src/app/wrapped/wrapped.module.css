@@ -75,7 +75,7 @@
 .story[data-theme="races"] { --a1: var(--gold-2); --a2: #ffd23f; --a3: #ff3d81; }
 .story[data-theme="totals"] { --a1: #00c2a8; --a2: #7c5cff; --a3: #2f6bff; }
 .story[data-theme="highlights"] { --a1: #ff3d81; --a2: #ff8a3d; --a3: #7c5cff; }
-.story[data-theme="rhythm"] { --a1: #3ee0d0; --a2: #2f6bff; --a3: #b4ff39; }
+.story[data-theme="rhythm"] { --a1: #ff5fa2; --a2: #7c5cff; --a3: #2f6bff; }
 .story[data-theme="beyond"] { --a1: #b4ff39; --a2: #00c2a8; --a3: #7c5cff; }
 .story[data-theme="finale"] { --a1: #ff9ad6; --a2: #ff3d81; --a3: #7c5cff; }
 
@@ -524,7 +524,8 @@
   --fall: 0.49s;
 }
 
-.raceR { color: var(--gold); font-weight: 800; white-space: nowrap; }
+.raceR { color: var(--gold); font-size: 0.78em; font-weight: 800; white-space: nowrap; }
+.raceKey { margin-right: auto; font-size: 12px; font-weight: 700; color: var(--gold); }
 .blockR {
   position: absolute;
   inset: 0;
@@ -933,14 +934,14 @@
   border-radius: var(--r-sm);
   background: linear-gradient(90deg, var(--a1), var(--a2));
 }
-.mapFoot { display: flex; justify-content: flex-end; padding-top: 8px; }
+.mapFoot { display: flex; align-items: baseline; justify-content: flex-end; padding-top: 8px; }
 
 @container (max-width: 760px) {
   /* Globe sized to the space left above a fixed-height panel; the caption uses that panel area. */
   .mapSlide, .mapBody { flex: 1; min-height: 0; }
   .mapBody { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
   .globeWrap { flex: 1; min-height: 0; height: auto; aspect-ratio: auto; }
-  .mapPanel { flex: none; height: 196px; gap: 8px; transform: translateY(16px); }
+  .mapPanel { flex: none; height: 202px; gap: 8px; transform: translateY(16px); }
   .mapPanelOn { transform: none; }
   .mapStat { padding: 8px 12px; }
   .mapStatValue { font-size: 17px; }
@@ -997,26 +998,12 @@
 .cityNew i { width: 18px; height: 3px; border-radius: 3px; background: var(--good); }
 .cityRace i { width: 18px; height: 3px; border-radius: 3px; background: var(--gold); }
 
-/* ---------- New ground / Back again ---------- */
-.story[data-theme="newground"] { --a1: #0c6b52; --a2: #2f6bff; --a3: #14204f; }
-.newPlaces { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
-.newPlaces b { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-pill); background: rgb(var(--tint) / 0.1); color: var(--ink); }
-.groundTabs { display: flex; gap: 6px; }
-.groundTabs button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; font: inherit; text-align: left; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; }
-.groundTabs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.groundTabs b { font-family: var(--mono); font-size: 14px; }
-.groundTabs button[aria-pressed="true"] { background: rgb(var(--tint) / 0.12); color: var(--ink); }
-.freshKey i, .baseKey i { width: 18px; height: 3px; border-radius: 3px; background: var(--good); }
-.baseKey i { background: var(--ink); opacity: 0.3; }
-.groundNote { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
-.groundNote b { color: var(--ink); }
-
 /* ---------- Totals ---------- */
 
 .totals { max-width: 1000px; width: 100%; margin: auto; }
 .statGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
 .stat {
@@ -1033,6 +1020,8 @@
   grid-column: 1 / -1;
   background: linear-gradient(120deg, color-mix(in srgb, var(--a1) 35%, transparent), color-mix(in srgb, var(--a2) 25%, transparent));
 }
+.statVersus { font-size: 12px; color: var(--muted); }
+.statVersus b { margin-right: 3px; font-size: 13px; }
 .statLabel { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .statValue {
   font-family: var(--display);
@@ -1053,17 +1042,6 @@
 }
 .equivs span { padding: 10px 14px; border-left: 2px solid var(--a3); }
 .equivs b { color: var(--ink); font-size: 18px; margin-right: 4px; }
-.versus {
-  margin-top: 18px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.versusLabel { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
-.up, .down { padding: 6px 12px; border-radius: var(--r-pill); font-weight: 700; font-size: 14px; }
-.up { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
-.down { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
 
 /* ---------- Highlights ---------- */
 
@@ -1126,9 +1104,6 @@
 .dayFav { background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--a1) 70%, #fff)) !important; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
 .dayLabel { font-size: 12px; color: var(--muted); }
-.slots { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
-.slots li { display: grid; grid-template-columns: 90px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
-.slots b { color: var(--ink); text-align: right; font-family: var(--mono); }
 .slotTrack { height: 12px; border-radius: var(--r-md); background: rgb(var(--tint) / 0.06); overflow: hidden; }
 .slotFill {
   display: block;
@@ -1141,32 +1116,7 @@
   animation-delay: var(--d);
 }
 @keyframes growX { from { transform: scaleX(0); } to { transform: none; } }
-.milestones {
-  margin-top: 14px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
-}
-.milestone {
-  padding: 14px 16px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.25);
-  display: flex;
-  flex-direction: column;
-}
-.milestone .num { font-family: var(--display); font-weight: 800; font-size: 34px; }
-.milestone > span:last-child { color: var(--muted); font-size: 13px; }
 
-/* ---------- When and how far ---------- */
-
-.story[data-theme="clock"] { --a1: #ff5fa2; --a2: #7c5cff; --a3: #2f6bff; }
-.clock { max-width: 1100px; width: 100%; margin: auto; }
-.clockGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 14px;
-}
 .hourBars {
   margin-top: 14px;
   height: 160px;
@@ -1215,12 +1165,9 @@
 .zone0 { background: #6440e0; }
 .zone1 { background: #b069d0; }
 .zone2 { background: #ff9ad6; color: #2a0d1f; }
-.zoneTitle { margin-bottom: 14px; }
-.zoneTabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: var(--r-pill); background: rgb(var(--tint) / 0.08); width: fit-content; max-width: 100%; }
-.zoneTabs button { font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; padding: 9px 14px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; }
-.zoneTabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.zoneLegend { display: flex; gap: 16px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
-.zoneLegend i, .zoneTiles i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 3px; }
+.zoneTitle { margin-bottom: 6px; }
+.zoneMeans { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.zoneTiles i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 3px; }
 .zoneRows { display: flex; flex-direction: column; gap: 10px; }
 .zoneRowHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
 .zoneRowHead strong { font-size: 15px; color: var(--ink); }
@@ -1228,24 +1175,32 @@
 .zoneBarSlim { height: 20px; }
 .zoneBar span { flex-basis: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; font-family: var(--mono); font-size: 13px; }
 .zoneBarSlim span { font-size: 11px; }
-.zoneTextbook { opacity: 0.6; }
-.zoneTiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.zoneTiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .zoneTiles > div { display: flex; flex-direction: column; }
 .zoneTiles strong { font-family: var(--display); font-weight: var(--display-weight); font-size: 26px; }
 .zoneTiles small { color: var(--muted); font-size: 12px; }
-.zoneBar + .zoneRowHead { margin: 12px 0 6px; }
+.zoneSplits { display: flex; flex-direction: column; gap: 12px; }
 .zoneMonths { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; margin-top: 10px; }
 .zoneMonths > div { text-align: center; }
 .zoneMonths > div > div { height: 96px; display: flex; flex-direction: column; gap: 1px; border-radius: 4px; overflow: hidden; transform-origin: bottom; animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
 .zoneMonths span { flex-basis: 0; }
 .zoneMonths small { font-size: 11px; color: var(--muted); }
-.zoneNote { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
-@container (max-width: 560px) { .zoneTabs { width: 100%; } .zoneTabs button { flex: 1; padding: 9px 4px; font-size: 13px; } }
+.zoneMonths { position: relative; }
+/* Easy running is at the bottom of each bar, so it reaches this line at 80%. */
+.zoneMonths::after { content: ""; position: absolute; left: 0; right: 0; top: calc(96px * 0.2 - 1px); border-top: 2px dotted #fff; }
+.zoneMonthsHead { display: flex; justify-content: space-between; align-items: baseline; }
+.zoneTarget { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.zoneTarget i { width: 20px; border-top: 2px dotted #fff; }
+.zoneFacts { margin: 2px 0 0; padding: 0 4px; }
+.zoneFacts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 6px 0; font-size: 13px; border-top: 1px solid var(--line); }
+.zoneFacts > div:first-child { border-top: 0; }
+.zoneFacts dt { color: var(--muted); }
+.zoneFacts dd { margin: 0; font-family: var(--mono); font-weight: 700; text-align: right; }
 
 /* ---------- Weather ---------- */
 
 .story[data-theme="weather"] { --a1: #2f6bff; --a2: #ff8a3d; --a3: #3ee0d0; }
-.wxConditions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.wxConditions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .wxCondition {
   display: flex;
   flex-direction: column;
@@ -1259,7 +1214,9 @@
 }
 .wxCondition svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wxCondition strong { font-family: var(--display); font-weight: var(--display-weight); font-size: 26px; line-height: 1.15; }
+.wxCondition > div { display: flex; align-items: center; gap: 10px; }
 .wxCondition > span { font-size: 12px; color: var(--muted); }
+.wx_ground { color: #a9d8ff; }
 .wx_sun { color: #ff8a3d; }
 .wx_cloud { color: #a7a3c7; }
 .wx_rain { color: #5b9bff; }
@@ -1290,13 +1247,13 @@
 }
 .wxCard strong { font-family: var(--display); font-weight: var(--display-weight); font-size: 24px; }
 .wxDetail { font-size: 12px; color: var(--muted); }
-.wxCold { margin: 12px 0 0; font-size: 14px; font-weight: 700; }
 .wxCredit { display: block; margin-top: 8px; font-size: 10px; color: var(--muted); opacity: 0.75; }
 @container (max-width: 560px) {
   .wxConditions, .wxCards { gap: 6px; }
-  .wxCondition { padding: 10px 2px; }
+  .wxCondition { padding: 8px 2px; gap: 0; }
+  .wxCondition svg { width: 24px; height: 24px; }
   .wxCondition strong { font-size: 20px; }
-  .wxCondition > span { font-size: 10px; }
+  .wxCondition > span { font-size: 11px; white-space: nowrap; letter-spacing: -0.02em; }
   .wxCard { padding: 10px; }
   .wxCard strong { font-size: 18px; }
   .wxDetail { font-size: 11px; }
@@ -1394,6 +1351,10 @@
 .loader :global(.mark) { z-index: 1; }
 .loaderText { color: var(--muted); text-align: center; z-index: 1; font-size: 16px; }
 .loaderText a { color: var(--ink); }
+.routesBar { position: fixed; inset: auto 0 0; z-index: 30; height: 3px; background: rgb(255 255 255 / 0.1); pointer-events: none; transition: opacity 0.8s ease 0.5s; }
+.routesBar span { display: block; height: 100%; background: linear-gradient(90deg, #6440e0, #ff9ad6); transform-origin: left; transition: transform 4s cubic-bezier(0.1, 0.6, 0.3, 1); }
+.routesBarDone { opacity: 0; }
+.routesBarDone span { transition-duration: 0.4s; }
 .notice {
   position: fixed;
   bottom: 14px;
@@ -1417,7 +1378,6 @@
   .tickerRace .tickerName { font-size: 18px; }
   .raceTime { font-size: 36px; }
   .statGrid { grid-template-columns: repeat(2, 1fr); }
-  .slots li { grid-template-columns: 76px 1fr 40px; }
   .posterKm { font-size: 68px; }
   .buildCount { display: block; margin: 4px 0 0; }
 }
@@ -1532,7 +1492,6 @@
   .stat { padding: 12px 14px; }
   .equivs { margin-top: 10px; gap: 4px; font-size: 13px; }
   .equivs span { padding: 6px 12px; }
-  .versus { margin-top: 10px; }
 
   .hlGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .hl { padding: 12px; border-radius: var(--r-md); }
@@ -1540,19 +1499,16 @@
   .hlDetail { font-size: 11px; }
 
   .rhythmGrid { gap: 8px; }
+  .zoneTitle { margin-bottom: 6px; font-size: 7.2cqw; }
+  .zoneTiles .statLabel { letter-spacing: 0.04em; white-space: nowrap; }
+  .rhythmGrid .panel { padding: 10px 14px; }
   .panel { padding: 12px 14px; }
-  .dayBars { height: 110px; margin-top: 8px; }
-  .slots { gap: 6px; margin-top: 8px; }
-  .milestones { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
-  .milestone { padding: 8px 10px; }
-  .milestone .num { font-size: 22px; }
-  .milestone > span:last-child { font-size: 11px; }
+  .dayBars { height: 84px; margin-top: 6px; }
 
   .beyondRow { padding: 12px 14px; }
 
-  .clockGrid { gap: 8px; }
-  .hourBars { height: 120px; margin-top: 10px; gap: 2px; }
-  .bands { gap: 5px; margin-top: 8px; }
+  .hourBars { height: 84px; margin-top: 10px; gap: 2px; }
+  .bands { gap: 2px; margin-top: 6px; }
   .bands li { grid-template-columns: 84px 1fr 30px; font-size: 12px; }
   .clockNote { font-size: 12px; margin-top: 6px; }
 
@@ -1584,7 +1540,7 @@
 
 /* ---------- Sharing ---------- */
 
-.introTools { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.introTools { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; }
 .introTools .resync { margin-top: 0; }
 .share {
   width: min(420px, calc(100vw - 32px));

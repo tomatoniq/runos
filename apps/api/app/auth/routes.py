@@ -16,6 +16,7 @@ from app.auth.schemas import (
     VerifyEmailRequest,
 )
 from app.auth.service import (
+    InviteError,
     authenticate_user,
     create_session,
     register_user,
@@ -40,7 +41,7 @@ def register(
     request: RegisterRequest,
     db: Session = Depends(get_db),
 ):
-    if os.getenv("SIGNUPS_ENABLED", "").lower() != "true":
+    if os.getenv("SIGNUPS_ENABLED", "true").lower() != "true":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="New accounts are closed at the moment.",
@@ -50,6 +51,12 @@ def register(
             db,
             request.email,
             request.password,
+            request.invite_code,
+        )
+    except InviteError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
         )
     except ValueError as exc:
         raise HTTPException(
@@ -58,7 +65,7 @@ def register(
         )
 
     return MessageResponse(
-        message="Account created. Check your email to verify your address."
+        message="Account created. You can sign in now."
     )
 
 

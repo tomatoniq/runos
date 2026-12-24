@@ -89,7 +89,7 @@ class ShareTests(unittest.TestCase):
     def test_maps_only_when_chosen(self):
         token = self.share(maps=False)
         self.assertEqual(self.client.get(f"/wrapped/shared/{token}").json()["top_cities"], [])
-        self.assertEqual(self.client.get(f"/wrapped/shared/{token}/routes").json(), {"cities": [], "ground": None})
+        self.assertEqual(self.client.get(f"/wrapped/shared/{token}/routes").json(), {"cities": [], "new_ground": None})
         self.assertEqual(self.share(maps=True), token)  # changing the setting keeps the link
         self.assertEqual(self.client.get(f"/wrapped/shared/{token}").json()["top_cities"], [0])
         self.assertEqual(len(self.client.get(f"/wrapped/shared/{token}/routes").json()["cities"][0]["routes"]), 12)

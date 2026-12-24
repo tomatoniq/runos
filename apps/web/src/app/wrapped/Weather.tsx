@@ -6,9 +6,16 @@ import { rampColor } from "./themes";
 import type { WeatherMoment, WeatherYear } from "./types";
 import styles from "./wrapped.module.css";
 
-const LABELS = { sun: "Sunny", cloud: "Cloudy", rain: "Rain", snow: "Snowing", dark: "After dark" };
+const LABELS = {
+  sun: "Sunny",
+  cloud: "Cloudy",
+  rain: "In rain",
+  snow: "Snowing",
+  ground: "Snow/ice on ground",
+  dark: "After dark",
+};
 const COLD_TO_HOT: [string, string] = ["#3f7bff", "#ff8a3d"];
-const deg = (c: number) => `${c < 0 ? "−" : ""}${Math.abs(c)}°`;
+export const deg = (c: number) => `${c < 0 ? "−" : ""}${Math.abs(c)}°`;
 
 const CLOUD = "M7 17h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 10.1 3.5 3.5 0 0 0 7 17Z";
 
@@ -23,6 +30,12 @@ function Icon({ kind }: { kind: keyof typeof LABELS }) {
       )}
       {kind === "dark" && <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" fill="currentColor" stroke="none" />}
       {kind === "cloud" && <path d={CLOUD} fill="currentColor" stroke="none" />}
+      {kind === "ground" && (
+        <>
+          <path d="M12 2.5v11M7.2 5.2l9.6 5.6M16.8 5.2l-9.6 5.6" />
+          <path d="M2.5 20.5c2-3 4.5-3 6.5-1.5s4 1.5 6 0 4.5-1.5 6.5 1.5" />
+        </>
+      )}
       {(kind === "rain" || kind === "snow") && (
         <>
           <path d={CLOUD} fill="currentColor" stroke="none" transform="translate(0 -4)" />
@@ -52,10 +65,9 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
   const { coldest, hottest, wettest, bands } = weather;
   const most = Math.max(1, ...bands.map((b) => b.count));
   const runs = (n: number) => `${n} run${n === 1 ? "" : "s"}`;
-  const cold = [
-    weather.below_zero > 0 && `${runs(weather.below_zero)} below zero`,
-    weather.snow_ground > 0 && `${runs(weather.snow_ground)} with snow on the ground`,
-  ].filter(Boolean);
+  const tiles: { key: keyof typeof LABELS; count: number }[] = weather.conditions.flatMap((c) =>
+    c.key === "snow" ? [c, { key: "ground" as const, count: weather.snow_ground }] : [c],
+  );
   return (
     <div className={styles.rhythm}>
       <p className={`${styles.kicker} ${styles.rise}`}>Rain or shine</p>
@@ -64,12 +76,14 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
       </h2>
 
       <div className={styles.wxConditions}>
-        {weather.conditions.map((c, i) => (
+        {tiles.map((c, i) => (
           <div key={c.key} className={`${styles.wxCondition} ${styles.pop}`} style={{ "--d": `${250 + i * 120}ms` } as React.CSSProperties}>
-            <Icon kind={c.key} />
-            <strong>
-              <CountUp value={c.count} delay={250 + i * 120} duration={1100} />
-            </strong>
+            <div>
+              <Icon kind={c.key} />
+              <strong>
+                <CountUp value={c.count} delay={250 + i * 120} duration={1100} />
+              </strong>
+            </div>
             <span>{LABELS[c.key]}</span>
           </div>
         ))}
@@ -110,11 +124,6 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
         <Moment label="Hottest" value={`${deg(hottest.temp_c)}C`} moment={hottest} note={`felt like ${deg(hottest.feels_c)}`} delay={2050} />
         {wettest && <Moment label="Wettest" value={`${wettest.rain_mm} mm`} moment={wettest} note="fell during the run" delay={2200} />}
       </div>
-      {cold.length > 0 && (
-        <p className={`${styles.wxCold} ${styles.rise}`} style={{ "--d": "2450ms" } as React.CSSProperties}>
-          {cold.join(" · ")}
-        </p>
-      )}
       <small className={styles.wxCredit}>{runs(weather.measured)} outdoors. Weather data by Open-Meteo.com</small>
     </div>
   );

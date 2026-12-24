@@ -6,10 +6,10 @@ import { usePrefersReducedMotion } from "./fx";
 import { fmtNumber } from "./format";
 import { countryAt } from "./geo";
 import { rampColor, useTheme } from "./themes";
-import type { CityRoutes, GroundYear, Place } from "./types";
+import type { CityRoutes, Place } from "./types";
 import styles from "./wrapped.module.css";
 
-export type Pt = [number, number]; // x, y in metres from the city centre (y down)
+type Pt = [number, number]; // x, y in metres from the city centre (y down)
 
 const DRAW_MS = 4200; // painting on all the everyday runs
 const TRACE_MS = 800; // each one, start to finish (many overlap)
@@ -24,7 +24,7 @@ const NEW_RAMP: [string, string] = ["#0f7a4d", "#7dffb3"]; // new ground: dark t
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
-export function decodeLine(line: string): Pt[] {
+function decodeLine(line: string): Pt[] {
   const out: Pt[] = [];
   const at = [0, 0];
   let i = 0;
@@ -45,10 +45,10 @@ export function decodeLine(line: string): Pt[] {
   return out;
 }
 
-export const lengthOf = (l: Pt[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+const lengthOf = (l: Pt[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
 
 /** The span holding the middle `keep` of the running, so one far-flung run doesn't shrink the map. */
-export function span(samples: number[], keep: number): [number, number] {
+function span(samples: number[], keep: number): [number, number] {
   const s = [...samples].sort((a, b) => a - b);
   const cut = (1 - keep) / 2;
   return [s[Math.floor(cut * (s.length - 1))], s[Math.ceil((1 - cut) * (s.length - 1))]];
@@ -57,7 +57,7 @@ export function span(samples: number[], keep: number): [number, number] {
 type Water = { areas: Pt[][][]; rivers: Pt[][] } | null;
 
 /** Lakes, sea and rivers, in the canvas's own text colour. */
-export function paintWater(canvas: HTMLCanvasElement, W: number, H: number, dpr: number, water: Water, px: (p: Pt) => Pt) {
+function paintWater(canvas: HTMLCanvasElement, W: number, H: number, dpr: number, water: Water, px: (p: Pt) => Pt) {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
@@ -76,15 +76,13 @@ export function paintWater(canvas: HTMLCanvasElement, W: number, H: number, dpr:
   ctx.stroke(rivers);
 }
 
-type Explored = GroundYear["explored"][number];
-
 type Prepared = {
   fresh: Pt[][]; // stretches never run before this year
   water: Water;
   centre: Pt | null; // the city centre
   runs: Pt[][][]; races: { name: string; lines: Pt[][] }[]; box: [number, number, number, number] };
 
-function prepare(city: CityRoutes, place: Place, explored: Explored | undefined): Prepared {
+function prepare(city: CityRoutes, place: Place): Prepared {
   const k = Math.cos((place.lat * Math.PI) / 180) * 111_195;
   const project = ([lat, lng]: Pt): Pt => [(lng - place.lng) * k, (place.lat - lat) * 111_195];
   const toXY = (line: string): Pt[] => decodeLine(line).map(project);
@@ -121,7 +119,7 @@ function prepare(city: CityRoutes, place: Place, explored: Explored | undefined)
   const [y0, y1] = span(ys.length ? ys : raceYs, 0.95);
   return {
     water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
-    fresh: explored?.fresh.map(toXY) ?? [],
+    fresh: city.new_ground?.fresh.map(toXY) ?? [],
     centre,
     runs,
     races,
@@ -134,9 +132,9 @@ function prepare(city: CityRoutes, place: Place, explored: Explored | undefined)
   };
 }
 
-type Props = { city: CityRoutes | undefined; place: Place; explored: Explored | undefined; year: number; failed: boolean };
+type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean };
 
-export default function CityHeat({ city, place, explored, year, failed }: Props) {
+export default function CityHeat({ city, place, year, failed }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -145,7 +143,7 @@ export default function CityHeat({ city, place, explored, year, failed }: Props)
   const [size, setSize] = useState<[number, number] | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
-  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place, explored) : null), [city, place, explored]);
+  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place) : null), [city, place]);
   const country = countryAt(place.lat, place.lng);
 
   useEffect(() => {
@@ -358,12 +356,12 @@ export default function CityHeat({ city, place, explored, year, failed }: Props)
             <i /> {r.name}
           </span>
         ))}
-        {explored && prepared && prepared.fresh.length > 0 && (
+        {city?.new_ground && prepared && prepared.fresh.length > 0 && (
           <span
             className={`${styles.cityNew} ${styles.reveal}`}
             style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + prepared.races.length * RACE_MS + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
           >
-            <i /> {fmtNumber(explored.new_km)} km of new ground in {year}
+            <i /> {fmtNumber(city.new_ground.new_km)} km of new ground in {year}
           </span>
         )}
         {scaleBar && prepared && (

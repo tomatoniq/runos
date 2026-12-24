@@ -350,7 +350,9 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
       <div className={styles.mapHead}>
         <p className={styles.kicker}>Where I ran</p>
         <h2 className={styles.h2}>
-          {places.length} place{places.length === 1 ? "" : "s"}, {visitedCountries.size} countr
+          {places.length} place{places.length === 1 ? "" : "s"},
+          <br />
+          {visitedCountries.size} countr
           {visitedCountries.size === 1 ? "y" : "ies"}
         </h2>
         <FlagRow countries={yearCountries} size="lg" />
@@ -519,13 +521,18 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
         </aside>
       </div>
 
-      <footer className={`${styles.mapFoot} ${styles.noVideo}`}>
+      <footer className={styles.mapFoot}>
+        {finished && ranked.some(({ p }) => p.races) && (
+          <span className={styles.raceKey}>
+            <b>R</b> race
+          </span>
+        )}
         {!finished ? (
-          <button className={styles.ghostBtn} onClick={(e) => { e.stopPropagation(); skip(); }}>
+          <button className={`${styles.ghostBtn} ${styles.noVideo}`} onClick={(e) => { e.stopPropagation(); skip(); }}>
             Skip to the end »
           </button>
         ) : (
-          <span className={styles.muted}>Drag the globe to spin it</span>
+          <span className={`${styles.muted} ${styles.noVideo}`}>Drag the globe to spin it</span>
         )}
       </footer>
     </div>

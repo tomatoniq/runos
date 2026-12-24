@@ -1,5 +1,8 @@
+import hashlib
 from calendar import monthrange
+from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
+from threading import Lock
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
@@ -15,7 +18,7 @@ from app.wrapped.water import start_water_fetch, water_near
 from app.wrapped.share import get_share, public_payload, save_share
 from app.wrapped.resync import is_running, resync_status, start_resync
 from app.wrapped.service import (
-    build_places,
+    Run,
     build_wrapped,
     city_routes,
     infer_missing_locations,
@@ -24,7 +27,7 @@ from app.wrapped.service import (
     place_labeller,
     run_years,
 )
-from app.wrapped.ground import MAX_CITIES as MAX_GROUND_CITIES, MIN_RUNS as MIN_GROUND_RUNS, ground_summary
+from app.wrapped.ground import new_ground
 from app.wrapped.intensity import fetch_missing_powers, fetch_missing_speeds, load_intensity
 from app.wrapped.weather import fetch_missing_weather, load_weather, weather_summary
 
@@ -73,10 +76,6 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     payload["display_name"] = athlete.display_name
     payload["intensity"] = load_intensity(db, year, runs)
     located = infer_missing_locations(runs)
-    # The slides themselves load with the routes; this says whether to expect them.
-    payload["ground"] = (
-        sum(r.local.year == year and r.lat is not None and not r.location_inferred for r in located) >= MIN_GROUND_RUNS
-    )
     payload["weather"] = weather_summary(
         [r for r in located if r.local.year == year],
         load_weather(db, athlete.id),
@@ -85,11 +84,29 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     return payload
 
 
+# The slow part of the maps (seconds), kept until the runs or their routes change.
+_kept: OrderedDict[tuple[int, str], tuple[list[dict], dict]] = OrderedDict()
+_kept_lock = Lock()
+MAX_KEPT = 24
+
+
+def _routes_and_new_ground(year: int, runs: list[Run], tracks: dict[str, str]) -> tuple[list[dict], dict]:
+    key = (year, hashlib.sha256(repr((runs, sorted(tracks.items()))).encode()).hexdigest())
+    with _kept_lock:  # one at a time: the second visitor waits for the first's answer
+        if key not in _kept:
+            _kept[key] = city_routes(year, runs, tracks), new_ground(year, runs, tracks)
+            while len(_kept) > MAX_KEPT:
+                _kept.popitem(last=False)
+        _kept.move_to_end(key)
+        return _kept[key]
+
+
 def _year_routes(db: Session, athlete: Athlete, year: int) -> tuple[dict, list[tuple[float, float]]]:
     """The maps' data, and the points whose water or city centre isn't stored yet."""
     runs, _, _ = load_year_activities(db, athlete.id, year)
     tracks = load_tracks(db, athlete.id)
-    cities = city_routes(year, runs, tracks)
+    found, fresh = _routes_and_new_ground(year, runs, tracks)
+    cities = [dict(city) for city in found]  # what's kept must stay as it is
     stored = db.query(CityWater).all()
     missing = []
 
@@ -100,16 +117,9 @@ def _year_routes(db: Session, athlete: Athlete, year: int) -> tuple[dict, list[t
         return water.data if water else None
 
     for city in cities:
+        city["new_ground"] = fresh["places"].get(city["place"])
         city["water"] = water_at(city.pop("centre"))
-    ground = ground_summary(year, runs, tracks)
-    if ground:
-        # Places on the ground maps that have no heatmap of their own.
-        places = build_places([r for r in infer_missing_locations(runs) if r.local.year == year])
-        shown = {c["place"] for c in ground["explored"][:MAX_GROUND_CITIES]} - {c["place"] for c in cities}
-        ground["water"] = [
-            {"place": i, "water": water_at((places[i]["lat"], places[i]["lng"]))} for i in sorted(shown)
-        ]
-    return {"cities": cities, "ground": ground}, missing
+    return {"cities": cities, "new_ground": {"km": fresh["km"], "previous_km": fresh["previous_km"]}}, missing
 
 
 # ---------- Shared links (public: no login, read only) ----------
@@ -132,7 +142,7 @@ def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends
 @router.get("/shared/{token}/routes")
 def shared_routes(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
     if not share.include_maps:
-        return {"cities": [], "ground": None}
+        return {"cities": [], "new_ground": None}
     return _year_routes(db, db.get(Athlete, share.athlete_id), share.year)[0]
 
 

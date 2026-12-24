@@ -1,19 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
 
 type Mode = "login" | "register";
 
-// Sign-ups are closed. To reopen: set this to true and SIGNUPS_ENABLED=true for the API.
-const SIGNUPS_OPEN: boolean = false;
-
 export default function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [invite, setInvite] = useState("");
+
+  // /login?invite=CODE opens the sign-up form with the code filled in.
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("invite");
+    if (code) {
+      setInvite(code);
+      setMode("register");
+    }
+  }, []);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -36,19 +43,21 @@ export default function LoginPage() {
         body: JSON.stringify({
           email,
           password,
+          ...(mode === "register" && { invite_code: invite }),
         }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Something went wrong.");
+        // A failed form check comes back as a list, not a sentence.
+        setMessage(typeof data.detail === "string" ? data.detail : "Please check what you entered.");
         return;
       }
 
       if (mode === "register") {
         setMessage(
-          "Account created. Check your email for the verification link."
+          "Account created. You can sign in now."
         );
         setMode("login");
         setPassword("");
@@ -75,7 +84,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {SIGNUPS_OPEN && <div className="auth-tabs">
+        <div className="auth-tabs">
           <button
             type="button"
             className={mode === "login" ? "active" : ""}
@@ -97,10 +106,29 @@ export default function LoginPage() {
           >
             Create account
           </button>
-        </div>}
+        </div>
 
         <form className="login-form" onSubmit={handleSubmit}>
           <h2>{mode === "login" ? "Welcome back" : "Create your account"}</h2>
+
+          {mode === "register" && (
+            <>
+              <label htmlFor="invite">Invite code</label>
+
+              <input
+                id="invite"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="XXXX-XXXX-XXXX"
+                value={invite}
+                onChange={(event) => setInvite(event.target.value)}
+                maxLength={40}
+                required
+              />
+            </>
+          )}
 
           <label htmlFor="email">Email</label>
 

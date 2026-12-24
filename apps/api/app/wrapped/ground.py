@@ -12,7 +12,7 @@ import math
 from collections import defaultdict
 from typing import Any
 
-from app.wrapped.service import CITY_REACH_KM, PLACE_RADIUS_KM, Run, cluster_runs, haversine_km, infer_missing_locations
+from app.wrapped.service import CITY_REACH_KM, Run, cluster_runs, haversine_km, infer_missing_locations
 from app.wrapped.tracks import Point, decode, encode, metres, simplify
 
 SQUARE_M = 12.5
@@ -32,13 +32,12 @@ SAME_ROAD = _within(2)  # 25 m
 SHIFTS = [2 * o for o in _within(6)[1:]]  # up to 150 m, in 25 m steps
 SAME_LENGTH = _within(3)  # 37.5 m: looser, so a wandering GPS doesn't count one road twice
 
-MIN_RUNS = 5
+MIN_NEW_M = 1000.0  # less than this in a city isn't worth pointing out
 MIN_FRESH_M = 150.0  # shorter new stretches of a known road are GPS wobble or crossing the road
 MAX_KNOWN_GAP_M = 150.0  # shorter known bits between new stretches are just crossing an old route
 MIN_SHIFTED_M = 3000.0
 MAX_FITS = 6  # neighbouring shifts that all line up a winding run
 LAP_M = 250.0  # back on the same ground after this far is a lap or the way home
-MAX_CITIES = 4
 
 Walk = list[tuple[int, Point, float]]  # square, position, metres covered
 
@@ -127,82 +126,50 @@ def first_time_m(stretches: list[Walk], done: set[int]) -> float:
     return total
 
 
-def ground_summary(year: int, runs_all: list[Run], tracks: dict[str, str]) -> dict[str, Any] | None:
-    located = [r for r in infer_missing_locations(runs_all) if r.local.year <= year]
+def new_ground(year: int, runs_all: list[Run], tracks: dict[str, str]) -> dict[str, Any]:
+    """New ground in the year and the one before, and for each of the year's places that had some.
+
+    ``places`` is {place index: {"new_km", "fresh": encoded lines}}.
+    """
+    located = [r for r in infer_missing_locations(runs_all) if r.local.year <= year and r.lat is not None]
     # Same order and index as the year's places.
     clusters = cluster_runs([r for r in located if r.local.year == year])
     place_of = {r.id: i for i, c in enumerate(clusters) for r in c["runs"]}
 
-    known: set[int] = set()  # fine squares of every earlier year
+    known: set[int] = set()  # squares of every earlier year
     done: set[int] = set()  # the same for this year so far
     current = None
-    totals: dict[int, list[float]] = defaultdict(lambda: [0.0, 0.0])  # year: all, new metres
-    cities: dict[int, dict[str, list]] = defaultdict(lambda: defaultdict(list))
-    best = None
-    since = None
+    totals: dict[int, float] = {}  # year: new metres
+    metres_new: dict[int, float] = defaultdict(float)
+    lines_new: dict[int, list[str]] = defaultdict(list)
     for run in sorted(located, key=lambda r: r.local):
-        here = (run.lat, run.lng)
         lines = [
             line
             for line in (tracks.get(run.id) or "").split()
-            if run.lat is not None and haversine_km(here, decode(line)[0]) <= CITY_REACH_KM
+            if haversine_km((run.lat, run.lng), decode(line)[0]) <= CITY_REACH_KM
         ]
         walks = [w for w in map(walk, lines) if w]
-        length = sum(m for w in walks for *_, m in w)
         # A track much longer than the run is a GPS that jumped around: not real roads.
-        if not walks or length > run.km * 1250 + 500:
+        if not walks or sum(m for w in walks for *_, m in w) > run.km * 1250 + 500:
             continue
-        since = since or run.local.date().isoformat()
         if run.local.year != current:
             known |= done
             done, current = set(), run.local.year
         if is_shifted([s for w in walks for s in w], known):
             continue
-        # Only this year and the one before are compared: older runs just need to be known.
-        fresh = [part for w in walks for part in fresh_stretches(w, known)] if current >= year - 1 else []
-        fresh_m = first_time_m(fresh, done)
-        done |= {s for w in walks for s, *_ in w}
-        totals[run.local.year][0] += length
-        totals[run.local.year][1] += fresh_m
-        if run.local.year != year:
-            continue
-        if best is None or fresh_m > best["new_km"] * 1000:
-            best = {
-                "date": run.local.date().isoformat(), "name": run.name, "place": place_of[run.id],
-                "km": round(run.km, 1), "new_km": round(fresh_m / 1000, 1), "is_race": run.is_race,
-            }
-        city = cities[place_of[run.id]]
-        city["lines"].append(lines)
-        city["fresh_m"].append(fresh_m)
-        city["fresh"] += [encode(simplify([p for _, p, _ in part])) for part in fresh]
-
-    tracked = sum(len(c["lines"]) for c in cities.values())
-    if tracked < MIN_RUNS:
-        return None
-
-    explored = [
-        {
-            "place": i,
-            "new_km": round(sum(c["fresh_m"]) / 1000, 1),
-            "base": [line for lines in c["lines"] for line in lines],
-            "fresh": c["fresh"],
-        }
-        for i, c in cities.items()
-        if sum(c["fresh_m"]) >= 1000
-    ]
-    earlier = [r for r in located if r.local.year < year and r.lat is not None]
-    all_m, new_m = totals[year]
+        squares = {s for w in walks for s, *_ in w}
+        if current >= year - 1:  # older runs just need to be known
+            fresh = [part for w in walks for part in fresh_stretches(w, known)]
+            fresh_m = first_time_m(fresh, done)
+            totals[current] = totals.get(current, 0.0) + fresh_m
+            if current == year:
+                metres_new[place_of[run.id]] += fresh_m
+                lines_new[place_of[run.id]] += [encode(simplify([p for _, p, _ in part])) for part in fresh]
+        done |= squares
     return {
-        "since": since,
-        "km": round(all_m / 1000, 1),
-        "new_km": round(new_m / 1000, 1),
-        "previous_new_km": round(totals[year - 1][1] / 1000, 1) if year - 1 in totals else None,
-        "tracked_runs": tracked,
-        "best": best if best and best["new_km"] >= 1 else None,
-        "new_places": [
-            i
-            for i, c in enumerate(clusters)
-            if not any(haversine_km((c["lat"], c["lng"]), (r.lat, r.lng)) <= PLACE_RADIUS_KM for r in earlier)
-        ],
-        "explored": sorted(explored, key=lambda c: -c["new_km"]),  # all: the heatmaps use it too
+        "km": round(totals.get(year, 0.0) / 1000, 1),
+        "previous_km": round(totals[year - 1] / 1000, 1) if year - 1 in totals else None,
+        "places": {
+            i: {"new_km": round(m / 1000, 1), "fresh": lines_new[i]} for i, m in metres_new.items() if m >= MIN_NEW_M
+        },
     }

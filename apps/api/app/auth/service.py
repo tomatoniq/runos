@@ -11,6 +11,7 @@ from app.db.models import (
     Session as DbSession,
     User,
 )
+from app.auth.invites import invite_is_open, use_invite
 from app.auth.security import (
     generate_token,
     hash_password,
@@ -19,12 +20,10 @@ from app.auth.security import (
 )
 from app.email.service import (
     send_password_reset_email,
-    send_verification_email,
 )
 
 
 SESSION_DAYS = 30
-VERIFICATION_HOURS = 24
 RESET_HOURS = 1
 
 
@@ -36,11 +35,21 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
+class InviteError(ValueError):
+    """The invite code is wrong or already used."""
+
+
 def register_user(
     db: Session,
     email: str,
     password: str,
+    invite_code: str,
 ) -> User:
+    """Create an account with an invite code. The code vouches for the person, so no email check."""
+    # Checked first, so only someone with a code can find out whether an email has an account.
+    if not invite_is_open(db, invite_code):
+        raise InviteError("That invite code isn't valid, or it has already been used.")
+
     email = normalize_email(email)
 
     existing = db.scalar(
@@ -53,7 +62,7 @@ def register_user(
     user = User(
         email=email,
         password_hash=hash_password(password),
-        email_verified=False,
+        email_verified=True,
         is_active=True,
         created_at=utc_now(),
         updated_at=utc_now(),
@@ -84,19 +93,12 @@ def register_user(
 
     db.add(membership)
 
-    raw_token = generate_token()
+    if not use_invite(db, invite_code, user.id):
+        db.rollback()
+        raise InviteError("That invite code isn't valid, or it has already been used.")
 
-    verification = EmailVerificationToken(
-        user_id=user.id,
-        token_hash=hash_token(raw_token),
-        expires_at=utc_now() + timedelta(hours=VERIFICATION_HOURS),
-    )
-
-    db.add(verification)
     db.commit()
     db.refresh(user)
-
-    send_verification_email(user.email, raw_token)
 
     return user
 

@@ -31,8 +31,14 @@ class BrokenRedis:
 
 
 class LimitTests(unittest.TestCase):
+    def setUp(self):
+        # Closed sign-ups answer 403 without needing a database.
+        closed = patch.dict(os.environ, {"SIGNUPS_ENABLED": "false"})
+        closed.start()
+        self.addCleanup(closed.stop)
+
     def ask(self, client, ip="203.0.113.5"):
-        return client.post("/auth/register", json={"email": "a@example.com", "password": "x" * 12}, headers={"X-Real-IP": ip})
+        return client.post("/auth/register", json={"email": "a@example.com", "password": "x" * 12, "invite_code": "X"}, headers={"X-Real-IP": ip})
 
     def test_visitor_is_limited_without_affecting_others(self):
         fake = FakeRedis()
@@ -52,12 +58,3 @@ class LimitTests(unittest.TestCase):
         self.assertEqual(limits.rule_for("POST", "/auth/login")[0], "login")
         self.assertEqual(limits.rule_for("GET", "/wrapped/shared/abc/routes")[0], "shared")
         self.assertEqual(limits.rule_for("GET", "/wrapped/2026")[0], "other")
-
-    def test_signups_closed_unless_switched_on(self):
-        client = TestClient(app)
-        with patch.dict(os.environ, {"SIGNUPS_ENABLED": ""}), patch("app.auth.routes.register_user") as register:
-            self.assertEqual(self.ask(client).status_code, 403)
-            register.assert_not_called()
-        with patch.dict(os.environ, {"SIGNUPS_ENABLED": "true"}), patch("app.auth.routes.register_user") as register:
-            self.assertEqual(self.ask(client).status_code, 201)
-            register.assert_called_once()

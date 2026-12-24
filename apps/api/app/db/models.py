@@ -429,6 +429,17 @@ class WrappedShare(UUIDMixin, TimestampMixin, Base):
     include_maps: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
+class InviteCode(Base):
+    """A single-use code that lets one person create an account. Only its hash is kept."""
+
+    __tablename__ = "invite_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"))
+
+
 class RunWeather(Base):
     """Weather during an outdoor run, from Open-Meteo (see app/wrapped/weather.py)."""
 
