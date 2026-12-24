@@ -4,8 +4,8 @@ Every tracked run becomes a set of ~60 m grid squares, so two runs match when th
 roads, wherever they started.
 
 New ground is what was never run before the year began, so every run over it that year counts as
-being on new ground, but its length counts once. It uses a finer ~30 m grid (the next street over is
-a different street), where a square is known if it, or one touching it, was run before: GPS wanders.
+being on new ground, but its length counts once. It uses a finer 12.5 m grid, where a spot is known if
+an earlier run came within about 25 m: GPS wanders, but the far side of a big road is somewhere new.
 """
 
 from __future__ import annotations
@@ -18,15 +18,31 @@ from app.wrapped.service import CITY_REACH_KM, PLACE_RADIUS_KM, Run, cluster_run
 from app.wrapped.tracks import Point, decode, encode, metres, simplify
 
 SQUARE_M = 60.0
-NEW_SQUARE_M = 30.0
+NEW_SQUARE_M = 12.5
 STEP_M = 20.0
+NEW_STEP_M = 10.0
 M_PER_DEG = 111_195
 ROW = 10_000_000  # square id = row * ROW + column
 AROUND = [r * ROW + c for r in (-1, 0, 1) for c in (-1, 0, 1)]
 
+
+def _within(squares: int) -> list[int]:
+    """Offsets to every square in a circle, nearest first."""
+    span = range(-squares, squares + 1)
+    circle = [(r * r + c * c, r * ROW + c) for r in span for c in span if r * r + c * c <= squares**2]
+    return [offset for _, offset in sorted(circle)]
+
+
+SAME_ROAD = _within(2)  # 25 m
+SHIFTS = [2 * o for o in _within(6)[1:]]  # up to 150 m, in 25 m steps
+SAME_LENGTH = _within(3)  # 37.5 m: looser, so a wandering GPS doesn't count one road twice
+
 MIN_RUNS = 5
 SAME_ROUTE = 0.75  # share of each run's squares that the other must cover
 MIN_FRESH_M = 150.0  # shorter new stretches of a known road are GPS wobble or crossing the road
+MAX_KNOWN_GAP_M = 150.0  # shorter known bits between new stretches are just crossing an old route
+MIN_SHIFTED_M = 3000.0
+MAX_FITS = 6  # neighbouring shifts that all line up a winding run
 LAP_M = 250.0  # back on the same ground after this far is a lap or the way home
 MAX_CITIES = 4
 MIN_SPOT_RUNS = 3
@@ -50,11 +66,11 @@ def square_centre(key: int) -> Point:
     return lat, (key - row * ROW) / _column_scale(lat)
 
 
-def walk(line: str, size: float = SQUARE_M) -> Walk:
+def walk(line: str, size: float = SQUARE_M, step: float = STEP_M) -> Walk:
     points, steps = decode(line), []
     for a, b in zip(points, points[1:]):
         d = metres(a, b)
-        n = max(1, math.ceil(d / STEP_M))
+        n = max(1, math.ceil(d / step))
         for i in range(n):
             p = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
             steps.append((square(p, size), p, d / n))
@@ -66,27 +82,64 @@ def widen(squares: set[int]) -> set[int]:
 
 
 def fresh_stretches(steps: Walk, known: set[int]) -> list[Walk]:
-    """The parts of a line on squares not in ``known`` (already widened)."""
-    if not any(s in known for s, *_ in steps):
-        return [steps] if steps else []
-    parts: list[Walk] = [[]]
+    """The parts of a line that no run in ``known`` came near."""
+    near: dict[int, bool] = {}
+    parts: list[tuple[bool, Walk]] = []
     for step in steps:
-        if step[0] in known:
-            if parts[-1]:
-                parts.append([])
+        square_id = step[0]
+        if square_id not in near:
+            near[square_id] = any(square_id + o in known for o in SAME_ROAD)
+        if not parts or parts[-1][0] != near[square_id]:
+            parts.append((near[square_id], []))
+        parts[-1][1].append(step)
+    if len(parts) == 1:
+        return [] if parts[0][0] else [steps]
+    fresh: list[Walk] = []
+    gap: Walk = []
+    for is_known, part in parts:
+        if is_known or sum(m for *_, m in part) < MIN_FRESH_M:
+            gap += part
+        elif fresh and sum(m for *_, m in gap) < MAX_KNOWN_GAP_M:
+            fresh[-1] += gap + part
+            gap = []
         else:
-            parts[-1].append(step)
-    return [p for p in parts if sum(m for *_, m in p) >= MIN_FRESH_M]
+            fresh.append(part)
+            gap = []
+    return fresh
+
+
+def is_shifted(steps: Walk, known: set[int]) -> bool:
+    """Whether a whole run sits beside roads already run, off by one constant distance.
+
+    A watch can be ~100 m out from start to finish. Real parallel paths don't keep the same
+    offset through every bend, so a single shift that lines up the entire run gives it away.
+    """
+    if sum(m for *_, m in steps) < MIN_SHIFTED_M:
+        return False
+    sample = [s for s, *_ in steps[:: max(1, len(steps) // 60)]]
+    if sum(any(s + o in known for o in SAME_ROAD) for s in sample) > 0.3 * len(sample):
+        return False
+
+    def lines_up(shift: int) -> bool:
+        misses = 0
+        for s in sample:
+            if not any(s + shift + o in known for o in SAME_ROAD):
+                misses += 1
+                if misses > 0.1 * len(sample):
+                    return False
+        return True
+
+    # A straight road fits any parallel one, however far it slides along it: that proves nothing.
+    return 0 < sum(map(lines_up, SHIFTS)) <= MAX_FITS
 
 
 def first_time_m(stretches: list[Walk], done: set[int]) -> float:
-    """Metres of one run's new stretches not in ``done`` (widened), each counted once however many laps."""
+    """Metres of one run's new stretches not near ``done``, each counted once however many laps."""
     visited: dict[int, float] = {}
     at = total = 0.0
     for step, _, m in (s for part in stretches for s in part):
         at += m
-        lap = any(visited.get(step + a, math.inf) < at - LAP_M for a in AROUND)
-        if step not in done and not lap:
+        if not any(step + o in done or visited.get(step + o, math.inf) < at - LAP_M for o in SAME_LENGTH):
             total += m
         visited.setdefault(step, at)
     return total
@@ -135,7 +188,7 @@ def ground_summary(year: int, runs_all: list[Run], tracks: dict[str, str]) -> di
     clusters = cluster_runs([r for r in located if r.local.year == year])
     place_of = {r.id: i for i, c in enumerate(clusters) for r in c["runs"]}
 
-    known: set[int] = set()  # widened squares of every earlier year
+    known: set[int] = set()  # fine squares of every earlier year
     done: set[int] = set()  # the same for this year so far
     current = None
     totals: dict[int, list[float]] = defaultdict(lambda: [0.0, 0.0])  # year: all, new metres
@@ -149,20 +202,21 @@ def ground_summary(year: int, runs_all: list[Run], tracks: dict[str, str]) -> di
             for line in (tracks.get(run.id) or "").split()
             if run.lat is not None and haversine_km(here, decode(line)[0]) <= CITY_REACH_KM
         ]
-        walks = [w for w in map(walk, lines) if w]
-        length = sum(m for w in walks for *_, m in w)
+        fine = [w for w in (walk(line, NEW_SQUARE_M, NEW_STEP_M) for line in lines) if w]
+        length = sum(m for w in fine for *_, m in w)
         # A track much longer than the run is a GPS that jumped around: not real roads.
-        if not walks or length > run.km * 1250 + 500:
+        if not fine or length > run.km * 1250 + 500:
             continue
         since = since or run.local.date().isoformat()
         if run.local.year != current:
             known |= done
             done, current = set(), run.local.year
-        fine = [walk(line, NEW_SQUARE_M) for line in lines]
-        fresh = [part for w in fine for part in fresh_stretches(w, known)]
+        if is_shifted([s for w in fine for s in w], known):
+            continue
+        # Only this year and the one before are compared: older runs just need to be known.
+        fresh = [part for w in fine for part in fresh_stretches(w, known)] if current >= year - 1 else []
         fresh_m = first_time_m(fresh, done)
-        done |= widen({s for w in fine for s, *_ in w})
-        squares = {s for w in walks for s, *_ in w}
+        done |= {s for w in fine for s, *_ in w}
         totals[run.local.year][0] += length
         totals[run.local.year][1] += fresh_m
         if run.local.year != year:
@@ -172,6 +226,8 @@ def ground_summary(year: int, runs_all: list[Run], tracks: dict[str, str]) -> di
                 "date": run.local.date().isoformat(), "name": run.name, "place": place_of[run.id],
                 "km": round(run.km, 1), "new_km": round(fresh_m / 1000, 1), "is_race": run.is_race,
             }
+        walks = [w for w in map(walk, lines) if w]
+        squares = {s for w in walks for s, *_ in w}
         city = cities[place_of[run.id]]
         city["runs"].append(run)
         city["squares"].append(squares)

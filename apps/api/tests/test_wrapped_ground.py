@@ -62,10 +62,29 @@ class GroundTests(unittest.TestCase):
 
     def test_next_street_is_new(self):
         runs = [run(0, 5, 2025)] + [run(i, 5) for i in range(5)]
-        tracks = {r.id: road(5, east_km=0.1) for r in runs} | {"2025-0": road(5)}
+        tracks = {r.id: road(5, east_km=0.05) for r in runs} | {"2025-0": road(5)}
         self.assertAlmostEqual(ground_summary(2026, runs, tracks)["new_km"], 5, delta=0.1)
         wander = {r.id: road(5, east_km=0.02) for r in runs} | {"2025-0": road(5)}
         self.assertEqual(ground_summary(2026, runs, wander)["new_km"], 0)
+
+    def test_crossing_an_old_route_leaves_no_gap(self):
+        runs = [run(0, 5, 2025)] + [run(i, 5) for i in range(5)]
+        across = encode([(LAT + KM, LNG - 1 * KM / 0.79), (LAT + KM, LNG + 1 * KM / 0.79)])
+        (city,) = ground_summary(2026, runs, {r.id: across for r in runs} | {"2025-0": road(5)})["explored"]
+        self.assertEqual(len(city["fresh"]), 5)
+        self.assertAlmostEqual(city["new_km"], 2, delta=0.05)
+
+    def test_a_run_shifted_by_the_gps_is_not_new(self):
+        def bends(east_m=0.0, side=1):
+            # A trail that winds; a real path on the other side of a creek wouldn't mirror it exactly.
+            turn = [(i * 0.25, side * 0.15 * (i % 3)) for i in range(25)]
+            return encode([(LAT + n * KM, LNG + (e + east_m / 1000) * KM / 0.79) for n, e in turn])
+
+        runs = [run(0, 7, 2025)] + [run(i, 7) for i in range(6)]
+        tracks = {r.id: bends() for r in runs} | {"2026-5": bends(100)}
+        self.assertEqual(ground_summary(2026, runs, tracks)["new_km"], 0)
+        other_side = ground_summary(2026, runs, tracks | {"2026-5": bends(100, side=-1)})
+        self.assertGreater(other_side["new_km"], 3)
 
     def test_too_few_runs(self):
         self.assertIsNone(ground_summary(2026, [run(0, 5)], {"2026-0": road(5)}))

@@ -1,4 +1,5 @@
 import os
+import re
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -82,7 +83,7 @@ class ShareTests(unittest.TestCase):
     def test_private_values_are_removed(self):
         token = self.share()
         body = self.client.get(f"/wrapped/shared/{token}")
-        self.assertNotIn("151", body.text)
+        self.assertNotIn("151", re.sub(r"[0-9a-f-]{36}", "", body.text))  # random ids can contain it
         self.assertEqual(len({(r["lat"], r["lng"]) for r in body.json()["runs"]}), 1)
 
     def test_maps_only_when_chosen(self):
