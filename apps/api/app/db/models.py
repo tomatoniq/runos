@@ -448,7 +448,8 @@ class RunWeather(Base):
     activity_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
     )
-    temp_c: Mapped[float] = mapped_column(Float, nullable=False)
+    start_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)  # none: saved before this was added
+    temp_c: Mapped[float] = mapped_column(Float, nullable=False)  # average over the run
     feels_c: Mapped[float] = mapped_column(Float, nullable=False)
     rain_mm: Mapped[float] = mapped_column(Float, nullable=False)
     snow_cm: Mapped[float] = mapped_column(Float, nullable=False)

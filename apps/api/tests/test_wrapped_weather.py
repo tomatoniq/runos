@@ -42,6 +42,7 @@ class SummariseTests(unittest.TestCase):
     def test_uses_the_hours_of_the_run_not_the_day(self):
         w = summarise(hourly(), T0 + timedelta(hours=9, minutes=30), 3600)
         self.assertAlmostEqual(w["temp_c"], 10.0)
+        self.assertAlmostEqual(w["start_temp_c"], 9.5)
         self.assertTrue(w["daylight"])
         self.assertFalse(summarise(hourly(), T0 + timedelta(hours=20), 3600)["daylight"])
 

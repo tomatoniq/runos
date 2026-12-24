@@ -1,9 +1,9 @@
 """New ground: which roads were run for the first time this year.
 
 New ground is what was never run before the year began, so every run over it that year counts as
-being on new ground, but its length counts once. Runs are compared on a 12.5 m grid, where a spot is
-known if an earlier run came within about 25 m: GPS wanders, but the far side of a big road is
-somewhere new.
+being on new ground, but its length counts once. Runs are compared on a 12.5 m grid. GPS wanders and
+the maps draw a line about 200 m wide, so a stretch is only new if it gets well away from everything
+run before: over 100 m away for 500 m, or for 300 m if it gets 200 m away.
 """
 
 from __future__ import annotations
@@ -29,11 +29,14 @@ def _within(squares: int) -> list[int]:
 
 
 SAME_ROAD = _within(2)  # 25 m
+AT_ROAD_M, AWAY_M, FAR_AWAY_M = 25.0, 100.0, 200.0
 SHIFTS = [2 * o for o in _within(6)[1:]]  # up to 150 m, in 25 m steps
 SAME_LENGTH = _within(3)  # 37.5 m: looser, so a wandering GPS doesn't count one road twice
 
 MIN_NEW_M = 1000.0  # less than this in a city isn't worth pointing out
-MIN_FRESH_M = 150.0  # shorter new stretches of a known road are GPS wobble or crossing the road
+MIN_AWAY_M = 500.0  # how long a stretch must stay AWAY_M from old ground
+MIN_FAR_AWAY_M = 300.0  # the same if it gets FAR_AWAY_M: too far for GPS drift, but not a speck on the map
+MAX_BRANCH_M = 200.0  # how much of the way back to the old road is new with it
 MAX_KNOWN_GAP_M = 150.0  # shorter known bits between new stretches are just crossing an old route
 MIN_SHIFTED_M = 3000.0
 MAX_FITS = 6  # neighbouring shifts that all line up a winding run
@@ -62,31 +65,77 @@ def walk(line: str) -> Walk:
     return steps
 
 
-def fresh_stretches(steps: Walk, known: set[int]) -> list[Walk]:
-    """The parts of a line that no run in ``known`` came near."""
-    near: dict[int, bool] = {}
-    parts: list[tuple[bool, Walk]] = []
-    for step in steps:
-        square_id = step[0]
-        if square_id not in near:
-            near[square_id] = any(square_id + o in known for o in SAME_ROAD)
-        if not parts or parts[-1][0] != near[square_id]:
-            parts.append((near[square_id], []))
-        parts[-1][1].append(step)
-    if len(parts) == 1:
-        return [] if parts[0][0] else [steps]
-    fresh: list[Walk] = []
-    gap: Walk = []
-    for is_known, part in parts:
-        if is_known or sum(m for *_, m in part) < MIN_FRESH_M:
-            gap += part
-        elif fresh and sum(m for *_, m in gap) < MAX_KNOWN_GAP_M:
-            fresh[-1] += gap + part
-            gap = []
-        else:
-            fresh.append(part)
-            gap = []
-    return fresh
+BLOCK = int(FAR_AWAY_M / SQUARE_M)  # squares
+CIRCLE = sorted(
+    (math.hypot(r, c) * SQUARE_M, r * ROW + c)
+    for r in range(-BLOCK, BLOCK + 1)
+    for c in range(-BLOCK, BLOCK + 1)
+    if math.hypot(r, c) <= BLOCK
+)
+
+
+class Known:
+    """Squares run in earlier years, and how far any other square is from them."""
+
+    def __init__(self, squares: set[int]):
+        self.squares = squares
+        self._blocks = {self._block(s) for s in squares}
+        self._distance: dict[int, float] = {}
+
+    def _block(self, square_id: int) -> tuple[int, int]:
+        row = (square_id + ROW // 2) // ROW
+        return row // BLOCK, (square_id - row * ROW) // BLOCK
+
+    def distance(self, square_id: int) -> float:
+        """Metres to the nearest known square, or infinity beyond FAR_AWAY_M."""
+        if square_id in self.squares:
+            return 0.0
+        if square_id not in self._distance:
+            r, c = self._block(square_id)
+            nearby = any((r + i, c + j) in self._blocks for i in (-1, 0, 1) for j in (-1, 0, 1))
+            self._distance[square_id] = (
+                next((d for d, o in CIRCLE if square_id + o in self.squares), math.inf) if nearby else math.inf
+            )
+        return self._distance[square_id]
+
+
+def fresh_stretches(steps: Walk, known: Known) -> list[Walk]:
+    """The parts of a line that get well away from every run in ``known``."""
+    away = [known.distance(s) for s, *_ in steps]
+    at = [0.0]  # metres covered before each step
+    for *_, m in steps:
+        at.append(at[-1] + m)
+
+    def joined(spans: list[list[int]]) -> list[list[int]]:
+        out: list[list[int]] = []
+        for start, end in spans:
+            if out and at[start] - at[out[-1][1]] < MAX_KNOWN_GAP_M:
+                out[-1][1] = end
+            else:
+                out.append([start, end])
+        return out
+
+    spans: list[list[int]] = []
+    for i, d in enumerate(away):
+        if d > AWAY_M:
+            if spans and spans[-1][1] == i:
+                spans[-1][1] = i + 1
+            else:
+                spans.append([i, i + 1])
+    fresh: list[list[int]] = []
+    for start, end in joined(spans):
+        needed = MIN_FAR_AWAY_M if max(away[start:end]) > FAR_AWAY_M else MIN_AWAY_M
+        whole = (start, end) == (0, len(steps))  # a short run in a new city
+        if at[end] - at[start] < needed and not whole:
+            continue
+        # Start where it leaves the old road, so a new branch isn't drawn with a gap.
+        first, last = start, end
+        while first > 0 and away[first - 1] > AT_ROAD_M and at[start] - at[first - 1] <= MAX_BRANCH_M:
+            first -= 1
+        while last < len(steps) and away[last] > AT_ROAD_M and at[last + 1] - at[end] <= MAX_BRANCH_M:
+            last += 1
+        fresh.append([max(first, fresh[-1][1]) if fresh else first, last])
+    return [steps[a:b] for a, b in joined(fresh)]
 
 
 def is_shifted(steps: Walk, known: set[int]) -> bool:
@@ -136,7 +185,7 @@ def new_ground(year: int, runs_all: list[Run], tracks: dict[str, str]) -> dict[s
     clusters = cluster_runs([r for r in located if r.local.year == year])
     place_of = {r.id: i for i, c in enumerate(clusters) for r in c["runs"]}
 
-    known: set[int] = set()  # squares of every earlier year
+    known = Known(set())  # every earlier year
     done: set[int] = set()  # the same for this year so far
     current = None
     totals: dict[int, float] = {}  # year: new metres
@@ -153,9 +202,9 @@ def new_ground(year: int, runs_all: list[Run], tracks: dict[str, str]) -> dict[s
         if not walks or sum(m for w in walks for *_, m in w) > run.km * 1250 + 500:
             continue
         if run.local.year != current:
-            known |= done
+            known = Known(known.squares | done)
             done, current = set(), run.local.year
-        if is_shifted([s for w in walks for s in w], known):
+        if is_shifted([s for w in walks for s in w], known.squares):
             continue
         squares = {s for w in walks for s, *_ in w}
         if current >= year - 1:  # older runs just need to be known

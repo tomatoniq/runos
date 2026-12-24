@@ -62,7 +62,10 @@ def summarise(hourly: dict[str, list], start: datetime, seconds: int) -> dict[st
             total += amount * max(0.0, min(end, i + 1) - max(begin, i))
         return total
 
+    i = min(int(begin), len(times) - 2)
+    a, b = hourly["temperature_2m"][i : i + 2]
     result = {
+        "start_temp_c": None if a is None or b is None else a + (b - a) * (begin - i),
         "temp_c": mean("temperature_2m"),
         "feels_c": mean("apparent_temperature"),
         "cloud_pct": mean("cloud_cover"),
@@ -136,7 +139,7 @@ def load_weather(db: Session, athlete_id: Any) -> dict[str, dict[str, Any]]:
         .join(Activity, Activity.id == RunWeather.activity_id)
         .filter(Activity.athlete_id == athlete_id)
     )
-    keys = ("temp_c", "feels_c", "rain_mm", "snow_cm", "snow_depth_cm", "cloud_pct", "wind_kmh", "daylight")
+    keys = ("start_temp_c", "temp_c", "feels_c", "rain_mm", "snow_cm", "snow_depth_cm", "cloud_pct", "wind_kmh", "daylight")
     return {str(row.activity_id): {k: getattr(row, k) for k in keys} for row in rows}
 
 
@@ -153,9 +156,10 @@ def date_ranges(days: list[date]) -> list[tuple[date, date]]:
 def fetch_missing_weather(
     db: Session, athlete_id: Any, max_requests: int = 6, time_budget_s: float = 12.0
 ) -> dict[str, int]:
-    """Look up weather for outdoor runs that have none. Stops at the first failure."""
+    """Look up weather for outdoor runs that have none, or no starting temperature. Stops at the
+    first failure."""
     runs, _, _ = load_year_activities(db, athlete_id, 0)
-    have = {str(i) for (i,) in db.query(RunWeather.activity_id)}
+    have = {str(i) for (i,) in db.query(RunWeather.activity_id).filter(RunWeather.start_temp_c.isnot(None))}
     clusters = cluster_runs([r for r in infer_missing_locations(runs) if r.type != "VirtualRun"])
     wanted = [(c, [r for r in c["runs"] if r.id not in have]) for c in clusters]
     ids = {r.id for _, missing in wanted for r in missing}
@@ -193,7 +197,7 @@ def fetch_missing_weather(
                 if first <= starts[run.id].date() <= last:
                     summary = summarise(hourly, starts[run.id], run.elapsed_s)
                     if summary:
-                        db.add(
+                        db.merge(
                             RunWeather(
                                 activity_id=activities[run.id].id, fetched_at=datetime.now(timezone.utc), **summary
                             )

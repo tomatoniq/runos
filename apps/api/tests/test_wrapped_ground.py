@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta
 
-from app.wrapped.ground import new_ground
+from app.wrapped.ground import Known, fresh_stretches, new_ground, walk
 from app.wrapped.service import Run
 from app.wrapped.tracks import encode
 
@@ -54,12 +54,24 @@ class GroundTests(unittest.TestCase):
         self.assertEqual(len(city["fresh"]), 6)  # all of every run, even the 100 m one
         self.assertAlmostEqual(city["new_km"], 5.1, delta=0.15)
 
-    def test_next_street_is_new(self):
+    def test_only_ground_well_away_from_old_runs_is_new(self):
         runs = [run(0, 5, 2025)] + [run(i, 5) for i in range(5)]
-        tracks = {r.id: road(5, east_km=0.05) for r in runs} | {"2025-0": road(5)}
-        self.assertAlmostEqual(new_km(runs, tracks), 5, delta=0.1)
-        wander = {r.id: road(5, east_km=0.02) for r in runs} | {"2025-0": road(5)}
-        self.assertEqual(new_km(runs, wander), 0)
+        for east_km, km in (0.02, 0), (0.08, 0), (0.15, 5):  # GPS wander, a path alongside, another street
+            tracks = {r.id: road(5, east_km=east_km) for r in runs} | {"2025-0": road(5)}
+            self.assertAlmostEqual(new_km(runs, tracks), km, delta=0.1)
+
+    def test_short_detours(self):
+        def detour(east_m, north_m):
+            e = east_m * KM / 790
+            points = [(0, 0), (2, 0), (2, e), (2 + north_m / 1000, e), (2 + north_m / 1000, 0), (5, 0)]
+            return encode([(LAT + n * KM, LNG + x) for n, x in points])
+
+        old = Known({s for s, *_ in walk(road(5))})
+        for east_m, north_m, found in (150, 300, 0), (150, 700, 1), (210, 50, 0), (260, 100, 1):
+            fresh = fresh_stretches(walk(detour(east_m, north_m)), old)
+            self.assertEqual(len(fresh), found, (east_m, north_m))
+            if fresh:  # drawn from the old road and back to it
+                self.assertAlmostEqual(sum(m for *_, m in fresh[0]), 2 * east_m + north_m, delta=80)
 
     def test_crossing_an_old_route_leaves_no_gap(self):
         runs = [run(0, 5, 2025)] + [run(i, 5) for i in range(5)]

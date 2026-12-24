@@ -76,9 +76,13 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     payload["display_name"] = athlete.display_name
     payload["intensity"] = load_intensity(db, year, runs)
     located = infer_missing_locations(runs)
+    weather = load_weather(db, athlete.id)
+    for race in payload["races"]:
+        start = weather.get(race["id"], {}).get("start_temp_c")
+        race["start_temp_c"] = None if start is None else round(start)
     payload["weather"] = weather_summary(
         [r for r in located if r.local.year == year],
-        load_weather(db, athlete.id),
+        weather,
         place_labeller(located, place_names),
     )
     return payload
