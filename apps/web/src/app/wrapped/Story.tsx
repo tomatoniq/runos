@@ -488,7 +488,7 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
         <span className={styles.raceEffort}>
           {fmtPace(race.time_s / race.km)}/km
           {race.hr_avg ? ` · ${race.hr_avg} bpm` : ""}
-          {race.start_temp_c != null ? ` · ${deg(race.start_temp_c)} at start` : ""}
+          {race.start_temp_c != null ? ` · ${deg(race.start_temp_c)}` : ""}
         </span>
       </span>
       <span className={styles.raceClock}>{fmtDuration(race.time_s)}</span>
