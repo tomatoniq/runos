@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { YearRoutes } from "./types";
+import { useTheme } from "./themes";
 import styles from "./wrapped.module.css";
 
 /**
@@ -40,6 +41,7 @@ export function useRoutes(years: number[], current: number | undefined, url: (ye
 
 /** A thin bar along the bottom while the maps load, which fades once they all have. */
 export function RoutesBar({ done, total }: { done: number; total: number }) {
+  const { flat } = useTheme();
   const finished = done >= total;
   // Creep towards the next step, so it keeps moving while a year loads.
   const [target, setTarget] = useState(0);
@@ -50,6 +52,7 @@ export function RoutesBar({ done, total }: { done: number; total: number }) {
   return (
     <div
       className={`${styles.routesBar} ${finished ? styles.routesBarDone : ""}`}
+      data-flat={flat ? "" : undefined}
       role="progressbar"
       aria-label="Loading maps"
       aria-valuenow={Math.round((done / total) * 100)}

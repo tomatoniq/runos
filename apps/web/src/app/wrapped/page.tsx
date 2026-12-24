@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Mark from "@/app/Mark";
 import Story from "./Story";
-import { DEFAULT_THEME, ThemeContext, themeStyle } from "./themes";
+import { ThemeContext, themeStyle, useThemeChoice } from "./themes";
 import type { Wrapped } from "./types";
 import { RoutesBar, useRoutes } from "./useRoutes";
 import styles from "./wrapped.module.css";
@@ -25,7 +25,7 @@ export default function WrappedPage() {
   const [data, setData] = useState<Wrapped | null>(null);
   const [notice, setNotice] = useState("");
   const [video, setVideo] = useState(false);
-  const theme = DEFAULT_THEME;
+  const theme = useThemeChoice();
   const routes = useRoutes(data ? years : NO_YEARS, data?.year, routesUrl);
 
   const loadYear = useCallback(async (year: number) => {
@@ -121,8 +121,8 @@ export default function WrappedPage() {
           onResynced={onResynced}
           onYear={(y) => loadYear(y).catch(() => setPhase("error"))}
         />
-        </ThemeContext.Provider>
         {!video && <RoutesBar done={routes.done} total={years.length} />}
+        </ThemeContext.Provider>
         {notice && !video && <div className={styles.notice}>{notice}</div>}
       </>
     );

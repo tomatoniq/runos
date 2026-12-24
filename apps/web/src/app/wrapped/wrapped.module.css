@@ -292,6 +292,7 @@
 }
 .years button:hover { color: var(--ink); }
 .years .yearOn { color: var(--bg); background: var(--ink); border-color: var(--ink); }
+.themes { margin-top: 10px; }
 
 /* A label that waits for the bar it describes. Give it the same --d as the bar. */
 .reveal {
@@ -1589,3 +1590,24 @@
 .shareBody .shareMessage { min-height: 1.4em; font-size: 13px; color: var(--ink); }
 
 .brand > span { font-size: 1.15em; color: var(--ink); }
+
+/* ---------- Flat theme: solid colours, except in the scales ---------- */
+
+.story[data-flat],
+.loader[data-flat] { background: color-mix(in srgb, var(--a1) 17%, var(--bg)); transition: background 0.6s ease; }
+[data-flat] .bg,
+[data-flat] .impact,
+[data-flat] .raceCard::before { display: none; }
+[data-flat] .tickerRace { background: rgb(var(--race-rgb) / 0.2); }
+[data-flat] .raceCard { background: rgb(var(--race-rgb) / 0.12); }
+[data-flat] .pb:not(.pbGood) { background: var(--gold); }
+[data-flat] .statBig { background: color-mix(in srgb, var(--a1) 30%, transparent); }
+[data-flat] .placeBar span,
+[data-flat] .dayFill,
+[data-flat] .slotFill { background: var(--a1); }
+[data-flat] .dayFav { background: color-mix(in srgb, var(--a1) 45%, #fff) !important; }
+.story[data-flat][data-theme="finale"] { background: color-mix(in srgb, var(--a3) 14%, var(--bg)); }
+[data-flat] .poster { background: color-mix(in srgb, var(--a3) 30%, var(--surface)); box-shadow: none; }
+[data-flat] .posterBars i { background: var(--pink); }
+[data-flat] .resyncTrack span { background: var(--violet); }
+.routesBar[data-flat] span { background: #ff9ad6; }

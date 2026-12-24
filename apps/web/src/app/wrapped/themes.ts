@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 
 export type Theme = {
   key: string;
   name: string;
   tagline: string;
-  /** No drifting colour blobs behind the slides. */
+  /** Solid colours instead of gradients and glows (see "Flat theme" in wrapped.module.css). */
   flat: boolean;
   /** CSS variables applied to the story (see wrapped.module.css for what each controls). */
   vars: Record<string, string>;
@@ -78,12 +78,70 @@ export const THEMES: Theme[] = [
     pace: ["#3a1fa8", "#ff9ad6"],
     hours: "spectrum",
   },
+  {
+    key: "flat",
+    name: "Flat",
+    tagline: "The same colours, solid: only the scales are blended",
+    flat: true,
+    vars: {
+      "--glow": "0",
+      "--grain-opacity": "0",
+      "--heading-bg": "none",
+      "--heading-color": "var(--ink)",
+      "--year-bg": "none",
+      "--year-color": "#ff9ad6",
+      "--cta-bg": "#ff9ad6",
+      "--ocean-1": "#12163d",
+      "--ocean-2": "#12163d",
+      "--ocean-3": "#12163d",
+      "--land": "#34336b",
+    },
+    pace: ["#3a1fa8", "#ff9ad6"],
+    hours: "spectrum",
+  },
 ];
 
 export const DEFAULT_THEME = THEMES[0];
 
 export function themeByKey(key: string | null | undefined): Theme {
   return THEMES.find((t) => t.key === key) ?? DEFAULT_THEME;
+}
+
+const THEME_KEY = "treximos-theme";
+const listeners = new Set<() => void>();
+let chosen: Theme | null = null; // read from storage once
+
+function chosenTheme(): Theme {
+  if (!chosen) {
+    try {
+      chosen = themeByKey(localStorage.getItem(THEME_KEY));
+    } catch {
+      chosen = DEFAULT_THEME;
+    }
+  }
+  return chosen;
+}
+
+/** The theme picked on this device. */
+export function useThemeChoice(): Theme {
+  return useSyncExternalStore(
+    (onChange) => {
+      listeners.add(onChange);
+      return () => listeners.delete(onChange);
+    },
+    chosenTheme,
+    () => DEFAULT_THEME,
+  );
+}
+
+export function chooseTheme(theme: Theme) {
+  chosen = theme;
+  try {
+    localStorage.setItem(THEME_KEY, theme.key);
+  } catch {
+    // Private browsing: it still holds until the page is closed.
+  }
+  listeners.forEach((tell) => tell());
 }
 
 type Vec3 = [number, number, number];

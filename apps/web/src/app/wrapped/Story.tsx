@@ -26,7 +26,7 @@ import {
 import ShareButton from "./ShareButton";
 import Intensity, { intensityBy } from "./Intensity";
 import Weather, { deg, Icon as WeatherIcon } from "./Weather";
-import { rampColor, themeStyle, useTheme, type Theme } from "./themes";
+import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
 import type { NewGround, Race, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -296,6 +296,7 @@ function Intro({
       {onYear && onResynced && (
         <div className={`${styles.introExtras} ${styles.noVideo}`}>
           {years.length > 1 && <YearChips years={years} current={data.year} onYear={onYear} />}
+          <ThemeChips />
           <a className={styles.videoBtn} href={`/wrapped?year=${data.year}&video=1`}>
             Video mode: plays by itself, for screen recording
           </a>
@@ -416,6 +417,19 @@ function yearCountries(data: Wrapped): CountryInfo[] {
     if (!seen || p.first_date < seen.date) first.set(c.name, { country: c, date: p.first_date });
   }
   return [...first.values()].sort((a, b) => a.date.localeCompare(b.date)).map((e) => e.country);
+}
+
+function ThemeChips() {
+  const current = useTheme();
+  return (
+    <div className={`${styles.years} ${styles.themes}`} role="group" aria-label="Theme">
+      {THEMES.map((t) => (
+        <button key={t.key} className={t.key === current.key ? styles.yearOn : ""} aria-pressed={t.key === current.key} title={t.tagline} onClick={() => chooseTheme(t)}>
+          {t.name}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function YearChips({ years, current, onYear }: { years: number[]; current: number; onYear: (y: number) => void }) {
