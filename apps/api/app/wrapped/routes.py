@@ -24,7 +24,7 @@ from app.wrapped.service import (
     place_labeller,
     run_years,
 )
-from app.wrapped.ground import MIN_RUNS as MIN_GROUND_RUNS, ground_summary
+from app.wrapped.ground import MAX_CITIES as MAX_GROUND_CITIES, MIN_RUNS as MIN_GROUND_RUNS, ground_summary
 from app.wrapped.intensity import fetch_missing_powers, fetch_missing_speeds, load_intensity
 from app.wrapped.weather import fetch_missing_weather, load_weather, weather_summary
 
@@ -105,7 +105,7 @@ def _year_routes(db: Session, athlete: Athlete, year: int) -> tuple[dict, list[t
     if ground:
         # Places on the ground maps that have no heatmap of their own.
         places = build_places([r for r in infer_missing_locations(runs) if r.local.year == year])
-        shown = {c["place"] for c in ground["explored"] + ground["favourites"]} - {c["place"] for c in cities}
+        shown = {c["place"] for c in ground["explored"][:MAX_GROUND_CITIES] + ground["favourites"]} - {c["place"] for c in cities}
         ground["water"] = [
             {"place": i, "water": water_at((places[i]["lat"], places[i]["lng"]))} for i in sorted(shown)
         ]

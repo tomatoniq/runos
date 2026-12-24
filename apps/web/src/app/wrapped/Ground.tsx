@@ -12,6 +12,7 @@ import styles from "./wrapped.module.css";
 
 /** How long each city's map stays up before the next one, until someone picks one. */
 export const GROUND_VIEW_MS = 5600;
+export const MAX_EXPLORED = 4; // cities shown on the New ground slide
 const DRAW_MS = 2800;
 const TRACE_MS = 600;
 const ROUTE_MS = 1000;
@@ -232,7 +233,7 @@ function Waiting({ title, ground, failed }: { title: string; ground: GroundYear 
 }
 
 export function NewGround({ ground, cities, places, year, failed }: Props) {
-  const list = ground?.explored ?? [];
+  const list = ground?.explored.slice(0, MAX_EXPLORED) ?? [];
   const [at, pick] = useCityTour(list.length);
   const city = list[at];
   const water = useMemo(() => waterOf(city?.place, ground, cities), [city, ground, cities]);

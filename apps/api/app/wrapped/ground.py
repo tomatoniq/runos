@@ -215,6 +215,6 @@ def ground_summary(year: int, runs_all: list[Run], tracks: dict[str, str]) -> di
         ],
         "routes": routes,
         "repeated_routes": repeated,
-        "explored": sorted(explored, key=lambda c: -c["new_km"])[:MAX_CITIES],
+        "explored": sorted(explored, key=lambda c: -c["new_km"]),  # all: the heatmaps use it too
         "favourites": sorted(favourites, key=lambda c: -c["spot"]["runs"])[:MAX_CITIES],
     }

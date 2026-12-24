@@ -24,7 +24,7 @@ import {
   pct,
 } from "./format";
 import ShareButton from "./ShareButton";
-import { BackAgain, GROUND_VIEW_MS, NewGround } from "./Ground";
+import { BackAgain, GROUND_VIEW_MS, MAX_EXPLORED, NewGround } from "./Ground";
 import Intensity from "./Intensity";
 import Weather from "./Weather";
 import { rampColor, themeStyle, useTheme, type Theme } from "./themes";
@@ -127,9 +127,10 @@ export default function Story({
     else if (slide === "races") ms = 4500 + Math.min(data.races.length, 8) * 500;
     else if (cityPlace !== null) {
       const races = cities?.find((c) => c.place === cityPlace)?.routes.filter((r) => r.race).length ?? 0;
-      ms = 7200 + races * 1300;
+      const fresh = ground?.explored.some((c) => c.place === cityPlace);
+      ms = 7200 + races * 1300 + (fresh ? 2400 : 0);
     } else if (slide === "newground" || slide === "backagain") {
-      const views = (slide === "newground" ? ground?.explored : ground?.favourites)?.length ?? 1;
+      const views = (slide === "newground" ? ground?.explored.slice(0, MAX_EXPLORED) : ground?.favourites)?.length ?? 1;
       ms = Math.max(1, views) * GROUND_VIEW_MS + 800;
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
@@ -220,7 +221,7 @@ export default function Story({
         )}
         {slide === "map" && <Globe data={data} onDone={onMapDone} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} failed={citiesFailed} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} explored={ground?.explored.find((c) => c.place === cityPlace)} year={data.year} failed={citiesFailed} />
         )}
         {slide === "newground" && (
           <NewGround ground={ground} cities={cities} places={data.places} year={data.year} failed={citiesFailed} />

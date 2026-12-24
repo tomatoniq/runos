@@ -992,6 +992,8 @@
   font-size: 11px;
 }
 .cityRace { color: var(--gold); font-weight: 700; }
+.cityNew { color: var(--good); font-weight: 700; }
+.cityNew i { width: 18px; height: 3px; border-radius: 3px; background: var(--good); }
 .cityRace i { width: 18px; height: 3px; border-radius: 3px; background: var(--gold); }
 
 /* ---------- New ground / Back again ---------- */

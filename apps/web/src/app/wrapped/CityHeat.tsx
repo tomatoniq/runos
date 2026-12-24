@@ -6,7 +6,7 @@ import { usePrefersReducedMotion } from "./fx";
 import { fmtNumber } from "./format";
 import { countryAt } from "./geo";
 import { rampColor, useTheme } from "./themes";
-import type { CityRoutes, Place } from "./types";
+import type { CityRoutes, GroundYear, Place } from "./types";
 import styles from "./wrapped.module.css";
 
 export type Pt = [number, number]; // x, y in metres from the city centre (y down)
@@ -14,10 +14,14 @@ export type Pt = [number, number]; // x, y in metres from the city centre (y dow
 const DRAW_MS = 4200; // painting on all the everyday runs
 const TRACE_MS = 800; // each one, start to finish (many overlap)
 const RACE_MS = 1300; // tracing each race on top
+const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns green
+const NEW_MS = 1400;
+const NEW_REACH_M = 45; // GPS puts repeat runs of the same road a little to the side
 const HOT_AT = 14; // passes along the same street before it's at its brightest
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
 const RACE_OPACITY = 0.8; // so well-run streets show through
+const NEW_RAMP: [string, string] = ["#0f7a4d", "#7dffb3"]; // new ground: dark to light green, like the heat
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
@@ -73,12 +77,15 @@ export function paintWater(canvas: HTMLCanvasElement, W: number, H: number, dpr:
   ctx.stroke(rivers);
 }
 
+type Explored = GroundYear["explored"][number];
+
 type Prepared = {
+  fresh: Pt[][]; // stretches never run before this year
   water: Water;
   centre: Pt | null; // the city centre
   runs: Pt[][][]; races: { name: string; lines: Pt[][] }[]; box: [number, number, number, number] };
 
-function prepare(city: CityRoutes, place: Place): Prepared {
+function prepare(city: CityRoutes, place: Place, explored: Explored | undefined): Prepared {
   const k = Math.cos((place.lat * Math.PI) / 180) * 111_195;
   const project = ([lat, lng]: Pt): Pt => [(lng - place.lng) * k, (place.lat - lat) * 111_195];
   const toXY = (line: string): Pt[] => decodeLine(line).map(project);
@@ -115,6 +122,7 @@ function prepare(city: CityRoutes, place: Place): Prepared {
   const [y0, y1] = span(ys.length ? ys : raceYs, 0.95);
   return {
     water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
+    fresh: explored?.fresh.map(toXY) ?? [],
     centre,
     runs,
     races,
@@ -127,7 +135,9 @@ function prepare(city: CityRoutes, place: Place): Prepared {
   };
 }
 
-export default function CityHeat({ city, place, failed }: { city: CityRoutes | undefined; place: Place; failed: boolean }) {
+type Props = { city: CityRoutes | undefined; place: Place; explored: Explored | undefined; year: number; failed: boolean };
+
+export default function CityHeat({ city, place, explored, year, failed }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -136,7 +146,7 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
   const [size, setSize] = useState<[number, number] | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
-  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place) : null), [city, place]);
+  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place, explored) : null), [city, place, explored]);
   const country = countryAt(place.lat, place.lng);
 
   useEffect(() => {
@@ -200,18 +210,21 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
     };
     const total = (lines: Pt[][]) => lines.reduce((sum, l) => sum + lengthOf(l), 0);
 
-    // Heat value -> colour: the pace ramp's dark-to-light, ending near white.
-    const lut = new Uint8ClampedArray(256 * 4);
-    for (let v = 1; v < 256; v++) {
-      const passes = v / PASS;
-      const t = Math.min(1, Math.log(Math.max(1, passes)) / Math.log(HOT_AT));
-      const [r, g, b] = (rampColor(theme.pace, 0.18 + 0.82 * t).match(/\d+/g) ?? []).map(Number);
-      const white = Math.max(0, t - 0.75) * 2.4;
-      lut[v * 4] = r + (255 - r) * white;
-      lut[v * 4 + 1] = g + (255 - g) * white;
-      lut[v * 4 + 2] = b + (255 - b) * white;
-      lut[v * 4 + 3] = 255 * Math.min(1, passes);
-    }
+    // Heat value -> colour: the ramp's dark-to-light, ending near white.
+    const colours = (ramp: [string, string]) => {
+      const lut = new Uint8ClampedArray(256 * 4);
+      for (let v = 1; v < 256; v++) {
+        const passes = v / PASS;
+        const t = Math.min(1, Math.log(Math.max(1, passes)) / Math.log(HOT_AT));
+        const [r, g, b] = (rampColor(ramp, 0.18 + 0.82 * t).match(/\d+/g) ?? []).map(Number);
+        const white = Math.max(0, t - 0.75) * 2.4;
+        lut[v * 4] = r + (255 - r) * white;
+        lut[v * 4 + 1] = g + (255 - g) * white;
+        lut[v * 4 + 2] = b + (255 - b) * white;
+        lut[v * 4 + 3] = 255 * Math.min(1, passes);
+      }
+      return new Uint32Array(lut.buffer);
+    };
 
     // Opaque black first: on a transparent canvas, reading back soft edges gives wrong values.
     hctx.fillStyle = "#000";
@@ -224,11 +237,31 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
     hctx.globalCompositeOperation = "lighter";
     const heated = ctx.createImageData(W, H);
     // Whole pixels at a time: this runs every frame while the routes paint on.
-    const lut32 = new Uint32Array(lut.buffer);
+    const lut32 = colours(theme.pace);
     const heated32 = new Uint32Array(heated.data.buffer);
     const colourise = () => {
       const src = fctx.getImageData(0, 0, W, H).data;
       for (let i = 0; i < heated32.length; i++) heated32[i] = lut32[src[i * 4]];
+    };
+    /** The finished heat again, in green, only along the new ground. */
+    const paintNew = () => {
+      const layer = document.createElement("canvas");
+      layer.width = W;
+      layer.height = H;
+      const nctx = layer.getContext("2d");
+      if (!nctx) return null;
+      const image = nctx.createImageData(W, H);
+      const pixels = new Uint32Array(image.data.buffer);
+      const green = colours(NEW_RAMP);
+      const src = hctx.getImageData(0, 0, W, H).data;
+      for (let i = 0; i < pixels.length; i++) pixels[i] = green[src[i * 4]];
+      nctx.putImageData(image, 0, 0);
+      // Keep it only near the new stretches, wide enough for later runs along the same road.
+      nctx.globalCompositeOperation = "destination-in";
+      nctx.lineWidth = (HEAT_WIDTH + 2) * dpr + NEW_REACH_M * 2 * scale;
+      nctx.lineJoin = nctx.lineCap = "round";
+      nctx.stroke(partial(prepared.fresh, 0, 1));
+      return layer;
     };
     const runLengths = prepared.runs.map(total);
     const raceLengths = prepared.races.map((r) => total(r.lines));
@@ -247,6 +280,9 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
     const gap = count > 1 ? (DRAW_MS - TRACE_MS) / (count - 1) : 0; // between one run starting and the next
     let finished = 0; // runs fully drawn onto the heat layer
     let painted = false;
+    let newLayer: HTMLCanvasElement | null = null;
+    const newAt = drawMs + prepared.races.length * RACE_MS + NEW_PAUSE_MS;
+    const endAt = prepared.fresh.length ? newAt + NEW_MS : newAt - NEW_PAUSE_MS;
     let frame = 0;
     const start = performance.now() + 500;
     const tick = (now: number) => {
@@ -267,12 +303,18 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
         painted = finished === count;
       }
       ctx.putImageData(heated, 0, 0);
+      if (prepared.fresh.length && elapsed > newAt) {
+        newLayer ??= paintNew();
+        ctx.globalAlpha = Math.min(1, (elapsed - newAt) / NEW_MS);
+        if (newLayer) ctx.drawImage(newLayer, 0, 0);
+        ctx.globalAlpha = 1;
+      }
       const raceTime = elapsed - drawMs;
       prepared.races.forEach((_, i) => {
         const t = Math.min(1, (raceTime - i * RACE_MS) / RACE_MS);
         if (t > 0) drawRace(i, t);
       });
-      if (!painted || elapsed < drawMs + prepared.races.length * RACE_MS) frame = requestAnimationFrame(tick);
+      if (!painted || elapsed < endAt) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -317,6 +359,14 @@ export default function CityHeat({ city, place, failed }: { city: CityRoutes | u
             <i /> {r.name}
           </span>
         ))}
+        {explored && prepared && prepared.fresh.length > 0 && (
+          <span
+            className={`${styles.cityNew} ${styles.reveal}`}
+            style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + prepared.races.length * RACE_MS + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
+          >
+            <i /> {fmtNumber(explored.new_km)} km of new ground in {year}
+          </span>
+        )}
         {scaleBar && prepared && (
           <span className={styles.scaleBar} style={{ width: scaleBar.px }}>
             {scaleBar.km} km
