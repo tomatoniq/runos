@@ -431,7 +431,7 @@ function ResyncButton({ onResynced }: { onResynced: (summary: string) => void })
         </div>
       )}
       {state?.status === "error" && <small className={styles.resyncError}>{state.error}</small>}
-      {!state && <small className={styles.resyncHint}>Re-pulls every run from Intervals.icu, including edits to old ones</small>}
+      {!state && <small className={styles.resyncHint}>Re-pulls every run from Intervals.icu,<br />including edits to old ones</small>}
     </div>
   );
 }
