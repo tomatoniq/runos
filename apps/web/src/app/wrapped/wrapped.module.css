@@ -729,7 +729,8 @@
   font-size: var(--t-value);
   font-variant-numeric: tabular-nums;
 }
-.raceResult { display: flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+.raceResult { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 3px 8px; white-space: nowrap; }
+.racePrevious { width: 0; min-width: 100%; text-align: right; /* a line of its own, without widening the column */ font-size: var(--t-small); color: var(--muted); }
 .raceResult .pb { padding: 3px 7px; }
 .raceListTwoCol .raceRow { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; padding-right: 12px; }
 .pb {

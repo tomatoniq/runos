@@ -527,6 +527,11 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
         ) : best ? (
           <span className={`${styles.raceDelta} ${styles.slower}`}>+{fmtDuration(race.time_s - best)}</span>
         ) : null}
+        {race.previous_best && (
+          <span className={styles.racePrevious} title="Previous best">
+            {race.previous_best.date.slice(0, 4)}: {fmtDuration(race.previous_best.time_s)}
+          </span>
+        )}
       </span>
     </li>
   );
