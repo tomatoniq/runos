@@ -311,8 +311,13 @@ function RaceTicker({ race, where, number, total, paused, leaving }: { race: Rac
       className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${leaving ? styles.tickerLeaving : ""}`}
       style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}
     >
-      <span className={styles.tickerTag}>
+      <span className={`${styles.tickerTag} ${styles.raceTickerTop}`}>
         Race {number} of {total} · {race.category}
+        {race.first_time ? (
+          <span className={styles.pb}>Debut</span>
+        ) : race.is_pb ? (
+          <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>
+        ) : null}
       </span>
       <strong className={styles.tickerName}>
         {race.name}
@@ -321,11 +326,6 @@ function RaceTicker({ race, where, number, total, paused, leaving }: { race: Rac
         <span className={styles.raceTime}>{fmtDuration(race.time_s)}</span>
         <Spot at={race} name={where} />
       </span>
-      {(race.is_pb || race.first_time) && (
-        <span className={styles.raceTickerLine}>
-          {race.first_time ? <span className={styles.pb}>Debut</span> : <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>}
-        </span>
-      )}
       {paused && (
         <span className={styles.holdBarMini}>
           <span />
