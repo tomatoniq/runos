@@ -12,7 +12,7 @@ import {
   paceColor,
 } from "./format";
 import { useTheme } from "./themes";
-import { YearCard, YearLines, useYearRace } from "./YearRace";
+import { YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace";
 import type { Race, RunItem, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -21,7 +21,10 @@ const FIRST_DELAY = 900;
 const TARGET_DROP_MS = 18000;
 const MIN_STEP = 70;
 const MAX_STEP = 450;
-const ADMIRE_MS = 4000; // the finished chart and result, before the race against last year
+// The ending: the wave and big total, then both years on the start line, then the race.
+// The celebration's own steps are timed in the stylesheet (.chartCheer, .cheer) to fit CHEER_MS.
+const CHEER_MS = 4100;
+const READY_MS = 1400;
 const LAND_MS = 100; // a beat between a race landing and its pause starting
 const HOLD_MS = 2800; // pause on each race (tap to carry on sooner)
 
@@ -147,16 +150,26 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
   const shownRace = latest?.is_race ? (racesById.get(latest.id) ?? null) : null;
   const raceLeaving = !!shownRace && !holding && held.current.has(shownRace.id);
 
-  // The ending: result, then this year against last year, day by day.
-  const [ending, setEnding] = useState<"wait" | "run" | "end">("wait");
+  // The ending: a celebration, then this year against last year, day by day.
+  const [ending, setEnding] = useState<YearRacePhase>("wait");
   const hasRace = data.previous_days.length > 0;
   const endRace = useCallback(() => setEnding("end"), []);
   const yearRace = useYearRace(data, ending, endRace);
   useEffect(() => {
-    if (!finished || ending !== "wait") return;
-    const timer = window.setTimeout(() => setEnding(hasRace && !reduced ? "run" : "end"), hasRace && !reduced ? ADMIRE_MS : 0);
+    if (!finished) return;
+    if (ending === "wait") {
+      setEnding(reduced ? "end" : "cheer");
+      return;
+    }
+    if (ending !== "cheer" && ending !== "ready") return;
+    const cheering = ending === "cheer";
+    const timer = window.setTimeout(
+      () => setEnding(!hasRace ? "end" : cheering ? "ready" : "run"),
+      cheering ? CHEER_MS : READY_MS,
+    );
     return () => window.clearTimeout(timer);
   }, [finished, ending, hasRace, reduced]);
+  const racing = hasRace && (ending === "ready" || ending === "run" || ending === "end");
   useEffect(() => {
     if (ending === "end") onDone();
   }, [ending, onDone]);
@@ -175,13 +188,13 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
     if (ending === "end" || (skipped && done)) return; // let the story advance
     e.stopPropagation();
     if (holding) setHolding(null);
-    else if (finished) setEnding("end");
+    else if (finished) setEnding(hasRace && ending !== "run" ? "run" : "end");
   }
 
   return (
     <div className={styles.build} onClick={onClick}>
       <header className={styles.buildHead}>
-        <div className={styles.buildTotal}>
+        <div className={`${styles.buildTotal} ${ending === "cheer" ? styles.totalAway : ""}`}>
           <span className={styles.num}>{fmtNumber(totalKm)}</span>
           <small>km</small>
           <span className={styles.buildCount}>
@@ -221,7 +234,14 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
           </div>
         ) : finished ? (
           // Nothing about last year until the race against it starts.
-          hasRace && ending !== "wait" && <YearCard key={ending === "run" ? "live" : "result"} race={yearRace} data={data} live={ending === "run"} />
+          ending === "cheer" ? (
+            <div className={styles.cheer} aria-hidden>
+              <span><b className={styles.num}>{fmtNumber(totalKm)}</b> km</span>
+              <span>in {runs.length} runs</span>
+            </div>
+          ) : (
+            racing && <YearCard key={ending === "end" ? "result" : "live"} race={yearRace} data={data} phase={ending} />
+          )
         ) : skipped || latest ? null : (
           <div className={styles.ticker}>
             <span className={styles.tickerTag}>Get ready</span>
@@ -231,18 +251,19 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
       </div>
 
       <div
-        className={`${styles.chart} ${hasRace && ending !== "wait" ? styles.chartRacing : ""}`}
+        className={`${styles.chart} ${ending === "cheer" ? styles.chartCheer : ""} ${racing ? styles.chartRacing : ""}`}
         onAnimationEnd={onLanded}
         ref={chartRef}
         style={{ "--chart-h": `${chartH}px` } as React.CSSProperties}
       >
         {columns.map((col, i) => {
           const isBusiest = finished && busiest?.month === i + 1;
-          const hit = newest && newest.month === i + 1 && !done;
+          const hit = newest && newest.month === i + 1 && !skipped;
           return (
             <div
               key={i}
               className={`${styles.col} ${isBusiest ? styles.colBest : ""}`}
+              style={{ "--month": i } as React.CSSProperties}
             >
               <span
                 className={`${styles.colTotal} ${monthKm[i] ? styles.colTotalOn : ""}`}
@@ -251,13 +272,13 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
                 {monthKm[i] ? Math.round(monthKm[i]) : ""}
               </span>
               <div className={styles.stack}>
-                {hit && <span key={count} className={`${styles.impact} ${newest?.is_race ? styles.impactRace : ""}`} />}
+                {hit && <span key={count} className={`${styles.impact} ${newest?.is_race ? styles.impactRace : ""} ${done ? styles.impactLast : ""}`} />}
                 {col.map((run, j) => (
                   <div
                     key={run.id}
                     data-run={run.id}
                     className={`${styles.block} ${run.is_race ? styles.blockRace : ""} ${run.indoor ? styles.blockIndoor : ""} ${
-                      skipped ? styles.blockQuick : ""
+                      skipped ? styles.blockQuick : run.id === lastRun.id ? styles.blockLast : ""
                     } ${holding?.id === run.id ? styles.blockFocus : ""}`}
                     style={
                       {
@@ -279,7 +300,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
             </div>
           );
         })}
-        {hasRace && ending !== "wait" && <YearLines race={yearRace} year={data.year} width={chartW} height={chartH} />}
+        {racing && <YearLines phase={ending} race={yearRace} year={data.year} width={chartW} height={chartH} />}
       </div>
 
       <footer className={styles.buildFoot}>

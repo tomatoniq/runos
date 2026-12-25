@@ -8,6 +8,9 @@ import styles from "./wrapped.module.css";
 const RACE_MS = 7000; // January to December
 const DAYS_IN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+/** Runs still falling, the celebration, both years on the start line, the race, the result. */
+export type YearRacePhase = "wait" | "cheer" | "ready" | "run" | "end";
+
 type Point = [number, number]; // months into the year (0-12), km so far
 
 /** Where a date sits on the chart's month axis. By month and day, so leap years line up. */
@@ -44,7 +47,7 @@ function upTo(points: Point[], t: number): { line: Point[]; km: number } {
 export type YearRaceState = { months: number; now: number; before: number; over: boolean };
 
 /** This year and last year, and how far through January-December the race has got. */
-export function useYearRace(data: Wrapped, phase: "wait" | "run" | "end", onEnd: () => void) {
+export function useYearRace(data: Wrapped, phase: YearRacePhase, onEnd: () => void) {
   const lines = useMemo(() => {
     // A year still in progress stops at its latest day; last year carries on to December.
     const until = data.as_of?.startsWith(String(data.year)) ? monthsIn(data.as_of) : 12;
@@ -79,7 +82,7 @@ export function useYearRace(data: Wrapped, phase: "wait" | "run" | "end", onEnd:
 
 type Race = ReturnType<typeof useYearRace>;
 
-export function YearLines({ race, year, width, height }: { race: Race; year: number; width: number; height: number }) {
+export function YearLines({ race, phase, year, width, height }: { race: Race; phase: YearRacePhase; year: number; width: number; height: number }) {
   const room = 34; // above the finish, for its label
   const px = ([m, km]: Point): Point => [(m / 12) * width, height - (km / race.top) * (height - room)];
   const path = (line: Point[]) => line.map((p, i) => `${i ? "L" : "M"}${px(p).map((v) => v.toFixed(1)).join(",")}`).join("");
@@ -88,17 +91,23 @@ export function YearLines({ race, year, width, height }: { race: Race; year: num
     { key: "now", year, at: px(race.now.line[race.now.line.length - 1]), className: styles.lineNow },
   ];
   const higher = race.now.km >= race.before.km ? "now" : "before";
+  const pulse = (key: string) => (phase === "ready" ? styles.dotReady : phase === "end" && key === "now" ? styles.dotFinish : "");
   return (
     <svg className={styles.yearLines} width={width} height={height} role="img" aria-label={`Distance through the year, ${year} against ${year - 1}`}>
       <path d={path(race.before.line)} className={styles.lineBefore} />
       <path d={path(race.now.line)} className={styles.lineNow} />
       {heads.map((h) => (
-        <g key={h.key} className={h.className} transform={`translate(${h.at[0].toFixed(1)},${h.at[1].toFixed(1)})`}>
+        <g key={h.key} className={`${h.className} ${pulse(h.key)}`} transform={`translate(${h.at[0].toFixed(1)},${h.at[1].toFixed(1)})`}>
           <circle r={5} />
           {/* The leader's label goes above its line, the other well below its rising line. */}
-          <text y={h.key === higher ? -12 : h.at[0] > width - 24 ? 46 : 30} textAnchor={h.at[0] > width - 24 ? "end" : h.at[0] < 24 ? "start" : "middle"}>
-            {h.year}
-          </text>
+          {h.key !== higher && h.at[1] > height - 34 ? (
+            // Too low to go below without covering the month letters.
+            <text x={12} y={4}>{h.year}</text>
+          ) : (
+            <text y={h.key === higher ? -12 : h.at[0] > width - 24 ? 46 : 30} textAnchor={h.at[0] > width - 24 ? "end" : h.at[0] < 24 ? "start" : "middle"}>
+              {h.year}
+            </text>
+          )}
         </g>
       ))}
     </svg>
@@ -108,7 +117,8 @@ export function YearLines({ race, year, width, height }: { race: Race; year: num
 const amount = (km: number) => `${fmtNumber(Math.abs(km))} km`;
 
 /** The card above the chart: the result, or the live gap while the race is on. */
-export function YearCard({ race, data, live }: { race: Race; data: Wrapped; live: boolean }) {
+export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; phase: YearRacePhase }) {
+  const live = phase !== "end";
   const last = data.year - 1;
   const total = data.totals.km - (data.previous_year?.km ?? 0);
   const gap = race.now.km - race.before.km;
@@ -125,8 +135,8 @@ export function YearCard({ race, data, live }: { race: Race; data: Wrapped; live
       {/* The hidden result, the longest text it will show, keeps the card one size throughout. */}
       <span className={styles.tickerTag}>Compared with {last}</span>
       <span className={styles.sized}>
-        <strong className={`${styles.tickerName} ${styles.num}`}>
-          {!live ? result : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
+        <strong className={`${styles.tickerName} ${styles.num} ${live ? "" : styles.resultPop}`}>
+          {!live ? result : phase === "ready" ? "Ready to race?" : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
         </strong>
         {live && (
           <strong className={`${styles.tickerName} ${styles.num}`} aria-hidden>
