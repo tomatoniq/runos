@@ -461,6 +461,10 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
         </div>
 
         <aside className={`${styles.mapPanel} ${finished ? styles.mapPanelOn : ""}`}>
+          <div className={`${styles.statLabel} ${styles.placeListHead}`}>
+            <span>{ranked.length > 1 ? `Top ${ranked.length} places` : "Top place"}</span>
+            <span>Runs</span>
+          </div>
           <ol className={styles.placeList}>
             {ranked.map(({ p, i }) => (
               <li key={i}>

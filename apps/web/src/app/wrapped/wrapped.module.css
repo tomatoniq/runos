@@ -886,6 +886,7 @@
 /* Until it appears it must not swallow taps meant for the buttons under it. */
 .mapPanel:not(.mapPanelOn) { pointer-events: none; }
 .mapPanelOn { opacity: 1; transform: none; }
+.placeListHead { display: flex; justify-content: space-between; }
 .placeList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .placeList li { font-size: var(--t-body); display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr 34px; gap: 10px; align-items: center; }
 .placeList b { text-align: right; }
@@ -1060,7 +1061,9 @@
   animation-delay: var(--d);
 }
 /* The biggest bar: a lighter version of its neighbours, but not white, which glares. Yellow is only for races. */
-.dayFav { background: color-mix(in srgb, var(--a1) 62%, #fff) !important; }
+/* The highest bar in full colour, the rest dimmed. */
+.dayFav { background: var(--a1) !important; }
+:is(.dayFill, .hourFill, .slotFill):not(.dayFav) { opacity: 0.5; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
 .dayLabel { font-size: var(--t-small); color: var(--muted); }
 .slotTrack { height: 12px; border-radius: var(--r-md); background: rgb(var(--tint) / 0.06); overflow: hidden; }

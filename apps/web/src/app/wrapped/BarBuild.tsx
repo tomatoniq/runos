@@ -221,7 +221,8 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
             </span>
           </div>
         ) : finished ? (
-          hasRace && <YearCard key={ending === "run" ? "live" : "result"} race={yearRace} data={data} live={ending === "run"} />
+          // Nothing about last year until the race against it starts.
+          hasRace && ending !== "wait" && <YearCard key={ending === "run" ? "live" : "result"} race={yearRace} data={data} live={ending === "run"} />
         ) : skipped || latest ? null : (
           <div className={styles.ticker}>
             <span className={styles.tickerTag}>Get ready</span>
