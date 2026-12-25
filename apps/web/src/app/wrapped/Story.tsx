@@ -528,8 +528,8 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
           <span className={`${styles.raceDelta} ${styles.slower}`}>+{fmtDuration(race.time_s - best)}</span>
         ) : null}
         {race.previous_best && (
-          <span className={styles.racePrevious} title="Previous best">
-            {race.previous_best.date.slice(0, 4)}: {fmtDuration(race.previous_best.time_s)}
+          <span className={styles.racePrevious}>
+            Prev best: {fmtDuration(race.previous_best.time_s)} ({race.previous_best.date.slice(0, 4)})
           </span>
         )}
       </span>
@@ -774,6 +774,23 @@ function hourColor(hour: number, theme: Theme) {
   return "hsl(230 90% 62%)";
 }
 
+/** The shortest stretch of the day holding at least half the runs (the busiest one, if several tie). */
+function usualHours(hours: { hour: number; runs: number }[]) {
+  const total = hours.reduce((sum, h) => sum + h.runs, 0);
+  if (!total) return null;
+  for (let size = 1; size <= hours.length; size++) {
+    let best = { from: 0, runs: 0 };
+    for (let i = 0; i + size <= hours.length; i++) {
+      const runs = hours.slice(i, i + size).reduce((sum, h) => sum + h.runs, 0);
+      if (runs > best.runs) best = { from: i, runs };
+    }
+    if (best.runs * 2 >= total) {
+      return { from: hours[best.from].hour, to: (hours[best.from].hour + size) % 24, percent: Math.round((best.runs / total) * 100) };
+    }
+  }
+  return null;
+}
+
 function Rhythm({ data }: { data: Wrapped }) {
   const theme = useTheme();
   const h = data.highlights;
@@ -783,6 +800,7 @@ function Rhythm({ data }: { data: Wrapped }) {
   const hours = h.hours;
   const bands = h.distance_bands;
   const peak = hours.reduce((best, h) => (h.runs > best.runs ? h : best), hours[0]);
+  const usual = usualHours(hours);
   const maxHour = Math.max(1, ...hours.map((h) => h.runs));
   // Most runs wins; a tie goes to the band with more kilometres.
   const sweet = bands.reduce(
@@ -844,6 +862,11 @@ function Rhythm({ data }: { data: Wrapped }) {
             <span>6pm</span>
             <span>12am</span>
           </div>
+          {usual && (
+            <p className={styles.hourNote}>
+              {usual.percent}% of my runs were between {fmtHour(usual.from)} and {fmtHour(usual.to)}
+            </p>
+          )}
         </div>
 
         <div className={styles.panel}>

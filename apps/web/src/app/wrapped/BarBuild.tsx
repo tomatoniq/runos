@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Spot, spotName } from "./Spot";
 import { usePrefersReducedMotion } from "./fx";
-import { countryAt } from "./geo";
 import {
   MONTHS,
   fmtDate,
@@ -305,14 +304,6 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
   );
 }
 
-/** " · Sydney 2026" for the previous best (country if the place has no name). */
-function bestWhere(race: Race) {
-  const best = race.previous_best;
-  if (!best) return "";
-  const where = best.place ?? countryAt(best.lat, best.lng)?.name;
-  return ` · ${[where, best.date.slice(0, 4)].filter(Boolean).join(" ")}`;
-}
-
 /** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
 function RaceTicker({ race, where, number, total, paused, leaving }: { race: Race; where: string | null; number: number; total: number; paused: boolean; leaving: boolean }) {
   return (
@@ -330,27 +321,11 @@ function RaceTicker({ race, where, number, total, paused, leaving }: { race: Rac
         <span className={styles.raceTime}>{fmtDuration(race.time_s)}</span>
         <Spot at={race} name={where} />
       </span>
-      {race.first_time ? (
+      {(race.is_pb || race.first_time) && (
         <span className={styles.raceTickerLine}>
-          <span className={styles.pb}>Debut</span>
-          <span className={styles.raceNote}>First {race.category.toLowerCase()} on record</span>
+          {race.first_time ? <span className={styles.pb}>Debut</span> : <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>}
         </span>
-      ) : race.is_pb && race.previous_best_s ? (
-        <>
-          <span className={styles.raceTickerLine}>
-            <span className={`${styles.pb} ${styles.pbGood}`}>Personal best</span>
-          </span>
-          <span className={styles.raceTickerLine}>
-            <b className={styles.raceSaved}>−{fmtDuration(race.previous_best_s - race.time_s)}</b>
-            <span className={styles.raceNote}>prev best {fmtDuration(race.previous_best_s)}{bestWhere(race)}</span>
-          </span>
-        </>
-      ) : race.previous_best_s ? (
-        <span className={styles.raceTickerLine}>
-          <span className={`${styles.raceDelta} ${styles.slower}`}>▲ {fmtDuration(race.time_s - race.previous_best_s)} off best</span>
-          <span className={styles.raceNote}>best {fmtDuration(race.previous_best_s)}{bestWhere(race)}</span>
-        </span>
-      ) : null}
+      )}
       {paused && (
         <span className={styles.holdBarMini}>
           <span />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { fmtDate, fmtNumber } from "./format";
+import { fmtNumber } from "./format";
 import type { Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -112,8 +112,6 @@ export function YearCard({ race, data, live }: { race: Race; data: Wrapped; live
   const last = data.year - 1;
   const total = data.totals.km - (data.previous_year?.km ?? 0);
   const gap = race.now.km - race.before.km;
-  const m = Math.min(11, Math.floor(race.months));
-  const day = Math.max(1, Math.ceil((race.months - m) * DAYS_IN[m]));
   const result = `${amount(total)} ${total >= 0 ? "more" : "less"}`;
   // Green and grey, like their lines, which carry the years.
   const score = (now: number, before: number) => (
@@ -125,10 +123,7 @@ export function YearCard({ race, data, live }: { race: Race; data: Wrapped; live
   return (
     <div className={`${styles.ticker} ${styles.tickerDone}`}>
       {/* The hidden result, the longest text it will show, keeps the card one size throughout. */}
-      <span className={`${styles.tickerTag} ${styles.sized}`}>
-        <span>{live ? fmtDate(`${data.year}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`, false) : `Compared with ${last}`}</span>
-        {live && <span aria-hidden>Compared with {last}</span>}
-      </span>
+      <span className={styles.tickerTag}>Compared with {last}</span>
       <span className={styles.sized}>
         <strong className={`${styles.tickerName} ${styles.num}`}>
           {!live ? result : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
