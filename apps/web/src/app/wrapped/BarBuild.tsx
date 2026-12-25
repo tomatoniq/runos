@@ -26,7 +26,7 @@ const MAX_STEP = 450;
 const CHEER_MS = 4100;
 const READY_MS = 1400;
 const LAND_MS = 100; // a beat between a race landing and its pause starting
-const HOLD_MS = 2800; // pause on each race (tap to carry on sooner)
+const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
 
 function percentile(values: number[], p: number) {
   if (!values.length) return 0;
