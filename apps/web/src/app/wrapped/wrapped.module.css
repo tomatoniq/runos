@@ -90,6 +90,7 @@
 .story[data-theme="totals"] { --a1: #00c2a8; --a2: #7c5cff; --a3: #2f6bff; }
 .story[data-theme="highlights"] { --a1: #ff3d81; --a2: #ff8a3d; --a3: #7c5cff; }
 .story[data-theme="rhythm"] { --a1: #ff5fa2; --a2: #7c5cff; --a3: #2f6bff; }
+.story[data-theme="weeks"] { --a1: #9a80ff; --a2: #2f6bff; --a3: #3ee0d0; }
 .story[data-theme="beyond"] { --a1: #b4ff39; --a2: #00c2a8; --a3: #7c5cff; }
 .story[data-theme="finale"] { --a1: #ff9ad6; --a2: #ff3d81; --a3: #7c5cff; }
 
@@ -1126,7 +1127,7 @@
 /* The biggest bar: a lighter version of its neighbours, but not white, which glares. Yellow is only for races. */
 /* The highest bar in full colour, the rest dimmed. */
 .dayFav { background: var(--a1) !important; }
-:is(.dayFill, .hourFill, .slotFill):not(.dayFav) { opacity: 0.8; }
+:is(.dayFill, .hourFill, .slotFill, .weekFill):not(.dayFav) { opacity: 0.8; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
 .dayLabel { font-size: var(--t-small); color: var(--muted); }
 .slotTrack { height: 12px; border-radius: var(--r-md); background: rgb(var(--tint) / 0.06); overflow: hidden; }
@@ -1218,6 +1219,33 @@
 .zoneFacts > div:first-child { border-top: 0; }
 .zoneFacts dt { color: var(--muted); }
 .zoneFacts dd { font-weight: 700; margin: 0; text-align: right; }
+
+/* ---------- Week by week ---------- */
+
+.weekChart { position: relative; height: clamp(190px, 44cqh, 420px); margin: 26px 0 0 28px; border-bottom: 1px solid var(--line); }
+.weekBars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: clamp(1px, 0.35cqw, 5px); }
+.weekFill {
+  flex: 1;
+  min-width: 0;
+  height: max(calc(100% * var(--share)), 2px);
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, var(--a1), color-mix(in srgb, var(--a2) 60%, transparent));
+  transform-origin: bottom;
+  animation: grow 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation-delay: var(--d);
+}
+.weekGrid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.weekGrid i { position: absolute; right: calc(100% + 6px); top: 0; transform: translateY(-50%); font-style: normal; font-size: var(--t-small); line-height: 1.2; color: var(--muted); }
+.weekBest { position: absolute; transform: translateX(-50%); font-size: var(--t-small); line-height: 1.5; }
+.weekLine { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; animation: drawAcross 1.8s ease-in-out var(--d) both; }
+.weekLine path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 0.1 6; vector-effect: non-scaling-stroke; }
+@keyframes drawAcross { from { clip-path: inset(-10px 100% -10px -10px); } to { clip-path: inset(-10px -10px -10px -10px); } }
+.weekMonths { position: relative; height: 1.4em; margin: 6px 0 0 28px; font-size: var(--t-small); color: var(--muted); }
+.weekMonths span { position: absolute; transform: translateX(-50%); }
+.weekKey { display: flex; gap: 20px; margin-top: 12px; font-size: var(--t-small); color: var(--muted); }
+.weekKey > span { display: inline-flex; align-items: center; gap: 7px; }
+.weekKeyBar { width: 6px; height: 12px; border-radius: 2px 2px 0 0; background: var(--a1); }
+.weekKeyLine { width: 20px; border-top: 3px dotted #fff; }
 
 /* ---------- Weather ---------- */
 
@@ -1611,6 +1639,7 @@
 [data-flat] .statBig { background: color-mix(in srgb, var(--a1) 30%, transparent); }
 [data-flat] .placeBar span,
 [data-flat] .dayFill,
+[data-flat] .weekFill,
 [data-flat] .slotFill { background: var(--a1); }
 .story[data-flat][data-theme="finale"] { background: color-mix(in srgb, var(--a3) 14%, var(--bg)); }
 [data-flat] .poster { background: color-mix(in srgb, var(--a3) 30%, var(--surface)); box-shadow: none; }

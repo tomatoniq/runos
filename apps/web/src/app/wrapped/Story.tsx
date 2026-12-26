@@ -25,18 +25,20 @@ import {
 } from "./format";
 import ShareButton from "./ShareButton";
 import Intensity, { intensityBy } from "./Intensity";
+import Weeks from "./Weeks";
 import Weather, { deg, Icon as WeatherIcon } from "./Weather";
 import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "totals" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weeks" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
 const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   intro: 3500,
   totals: 7500,
+  weeks: 8500,
   highlights: 9500,
   rhythm: 9500,
   weather: 9000,
@@ -71,7 +73,9 @@ export default function Story({
     if (data.races.length) list.push("races");
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
-    list.push("totals", "rhythm");
+    list.push("totals");
+    if (data.runs.length) list.push("weeks");
+    list.push("rhythm");
     if (intensityBy(data.intensity)) list.push("intensity");
     if (data.weather) list.push("weather");
     if (data.other_activities.length) list.push("beyond");
@@ -213,6 +217,11 @@ export default function Story({
             <Totals data={data} newGround={newGround} />
           </Fit>
         )}
+        {slide === "weeks" && (
+          <Fit>
+            <Weeks data={data} />
+          </Fit>
+        )}
         {slide === "highlights" && (
           <Fit>
             <Highlights data={data} />
@@ -258,6 +267,7 @@ const TITLES: Partial<Record<SlideId, string>> = {
   races: "Race day",
   map: "Where I ran",
   totals: "The year in numbers",
+  weeks: "Week by week",
   rhythm: "My rhythm",
   intensity: "Numbers for nerds",
   weather: "Rain or shine",
