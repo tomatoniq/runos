@@ -31,7 +31,7 @@ import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weeks" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weeks" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -39,6 +39,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   intro: 3500,
   totals: 7500,
   weeks: 8500,
+  weekruns: 9500,
   highlights: 9500,
   rhythm: 9500,
   weather: 9000,
@@ -74,7 +75,7 @@ export default function Story({
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
     list.push("totals");
-    if (data.runs.length) list.push("weeks");
+    if (data.runs.length) list.push("weeks", "weekruns");
     list.push("rhythm");
     if (intensityBy(data.intensity)) list.push("intensity");
     if (data.weather) list.push("weather");
@@ -222,6 +223,11 @@ export default function Story({
             <Weeks data={data} />
           </Fit>
         )}
+        {slide === "weekruns" && (
+          <Fit>
+            <Weeks data={data} split />
+          </Fit>
+        )}
         {slide === "highlights" && (
           <Fit>
             <Highlights data={data} />
@@ -268,6 +274,7 @@ const TITLES: Partial<Record<SlideId, string>> = {
   map: "Where I ran",
   totals: "The year in numbers",
   weeks: "Week by week",
+  weekruns: "Every run, week by week",
   rhythm: "My rhythm",
   intensity: "Numbers for nerds",
   weather: "Rain or shine",

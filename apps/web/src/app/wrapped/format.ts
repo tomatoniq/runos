@@ -78,3 +78,10 @@ export function paceColor(pace: number | null, fastest: number, slowest: number,
   const t = !pace || slowest <= fastest ? 0.5 : Math.min(1, Math.max(0, (slowest - pace) / (slowest - fastest)));
   return rampColor(scale, t);
 }
+
+/** The paces at the fast and slow ends of the colour scale, leaving out the odd extreme. */
+export function paceRange(runs: { pace_s: number | null; type: string }[]): [number, number] {
+  const paces = runs.filter((r) => r.pace_s && r.type !== "VirtualRun").map((r) => r.pace_s as number).sort((a, b) => a - b);
+  const at = (p: number) => paces[Math.min(paces.length - 1, Math.floor(p * (paces.length - 1)))] ?? 0;
+  return [at(0.05), at(0.95)];
+}

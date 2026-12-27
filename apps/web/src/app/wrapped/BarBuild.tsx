@@ -10,8 +10,10 @@ import {
   fmtNumber,
   fmtPace,
   paceColor,
+  paceRange,
 } from "./format";
 import { useTheme } from "./themes";
+import PaceLegend from "./PaceLegend";
 import { YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace";
 import type { Race, RunItem, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
@@ -27,12 +29,6 @@ const CHEER_MS = 4100;
 const READY_MS = 1400;
 const LAND_MS = 100; // a beat between a race landing and its pause starting
 const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
-
-function percentile(values: number[], p: number) {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1)))];
-}
 
 export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () => void }) {
   const runs = data.runs;
@@ -56,10 +52,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
   // Leave room for the chart's top padding and the month total label above each bar.
   const pxPerKm = Math.max(0.1, (chartH - 56) / maxKm);
 
-  const [fast, slow] = useMemo(() => {
-    const paces = runs.filter((r) => r.pace_s && r.type !== "VirtualRun").map((r) => r.pace_s as number);
-    return [percentile(paces, 0.05), percentile(paces, 0.95)];
-  }, [runs]);
+  const [fast, slow] = useMemo(() => paceRange(runs), [runs]);
 
   useLayoutEffect(() => {
     const el = chartRef.current;
@@ -304,15 +297,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
       </div>
 
       <footer className={styles.buildFoot}>
-        <div className={styles.legend}>
-          <span>Slower</span>
-          <span className={styles.legendBar} />
-          <span>Faster</span>
-          <span className={styles.legendRace}><b>R</b> Race</span>
-          <span className={styles.legendIndoor}>
-            <i /> Indoor
-          </span>
-        </div>
+        <PaceLegend />
         {/* Hidden rather than removed when done: losing its row would resize the whole chart. */}
         <button
           style={ending === "end" || (skipped && done) ? { visibility: "hidden" } : undefined}
