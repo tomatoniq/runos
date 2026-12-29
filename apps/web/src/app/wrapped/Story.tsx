@@ -29,7 +29,7 @@ import Intensity, { intensityBy } from "./Intensity";
 import Weeks, { weekByWeek } from "./Weeks";
 import Weather, { deg, Icon as WeatherIcon } from "./Weather";
 import Scale from "./Scale";
-import { barColor, chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
+import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -149,7 +149,7 @@ export default function Story({
     else if (cityPlace !== null) {
       const city = cities?.find((c) => c.place === cityPlace);
       const races = city?.routes.filter((r) => r.race).length ?? 0;
-      ms = 7200 + races * 1300 + (city?.new_ground ? 2400 : 0);
+      ms = 7200 + (city?.before.length ? 1300 : 0) + races * 1300 + (city?.new_ground ? 2400 : 0);
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
     barLeft(ms);
@@ -282,7 +282,7 @@ export default function Story({
         )}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={2 + mostRaces} onLeft={onLeft} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={2 + mostRaces + (cities?.some((c) => c.before.length) ? 1 : 0)} onLeft={onLeft} />
         )}
         {slide === "totals" && (
           <Fit>
@@ -984,7 +984,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                 <span className={`${styles.dayKm} ${styles.reveal}`} style={{ "--d": `${300 + i * 90}ms` } as React.CSSProperties}>{Math.round(d.km)}</span>
                 <span
                   className={`${styles.dayFill} ${d.day === favDay?.day ? styles.dayFav : ""}`}
-                  style={{ "--share": d.km / maxDayKm, background: barColor(theme, d.km / maxDayKm), "--d": `${300 + i * 90}ms` } as React.CSSProperties}
+                  style={{ "--share": d.km / maxDayKm, "--d": `${300 + i * 90}ms` } as React.CSSProperties}
                 />
                 <span className={styles.dayLabel}>{WEEKDAYS[d.day].slice(0, 3)}</span>
               </div>
@@ -1009,7 +1009,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                     {
                       "--h": `${(h.runs / maxHour) * 100}%`,
                       "--d": `${250 + i * 45}ms`,
-                      background: theme.bars ? barColor(theme, h.runs / maxHour) : h.hour === peak.hour ? undefined : theme.pro ? "var(--a1)" : hourColor(h.hour, theme),
+                      background: h.hour === peak.hour ? undefined : theme.pro || theme.plain ? "var(--a1)" : hourColor(h.hour, theme),
                     } as React.CSSProperties
                   }
                 />
@@ -1039,7 +1039,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                 <span className={styles.slotTrack}>
                   <span
                     className={`${styles.slotFill} ${b.key === sweet.key ? styles.dayFav : ""}`}
-                    style={{ "--w": `${(b.runs / maxBand) * 100}%`, background: barColor(theme, b.runs / maxBand), "--d": `${900 + i * 90}ms` } as React.CSSProperties}
+                    style={{ "--w": `${(b.runs / maxBand) * 100}%`, "--d": `${900 + i * 90}ms` } as React.CSSProperties}
                   />
                 </span>
                 <b className={styles.reveal} style={{ "--d": `${900 + i * 90}ms` } as React.CSSProperties}>

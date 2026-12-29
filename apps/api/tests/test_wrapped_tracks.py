@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from app.wrapped.service import Run, city_routes
@@ -52,3 +53,13 @@ class CityRouteTests(unittest.TestCase):
         self.assertEqual(city["place"], 0)
         self.assertEqual(len(city["routes"]), 10)  # the wrong-continent track is dropped
         self.assertEqual([r["race"] for r in city["routes"] if r["race"]], ["Run 3"])
+
+    def test_earlier_years_routes_there_come_along(self):
+        runs = [run(i, 50.44, 30.55) for i in range(11)]
+        older = [replace(r, id=f"old{i}", local=r.local.replace(year=2025)) for i, r in enumerate(runs[:2])]
+        later = [replace(runs[0], id="later", local=runs[0].local.replace(year=2027))]
+        here, lima = encode([(50.44, 30.55), (50.45, 30.55)]), encode([(-12.0, -77.0), (-12.1, -77.0)])
+        tracks = {r.id: here for r in runs + later} | {"old0": here, "old1": lima}
+        (city,) = city_routes(2026, runs + older + later, tracks)
+        self.assertEqual(city["before"], [here])
+        self.assertEqual(len(city["routes"]), 11)

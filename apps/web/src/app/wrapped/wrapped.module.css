@@ -600,6 +600,8 @@
   background: var(--pace-legend);
 }
 .cityLegend .legendBar { background: var(--heat-legend-fallback); background: var(--heat-legend); }
+.legendRun { display: inline-flex; align-items: center; gap: 6px; }
+.legendRun i { width: 18px; height: 10px; background: var(--pace-mid); }
 .legendRace { font-weight: 700; margin-left: 10px; color: var(--gold); }
 
 /* ---------- The celebration when the last run lands ---------- */
@@ -997,6 +999,8 @@
 }
 .cityMap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cityMap .cityWater { color: #0e1a33; }
+.cityMap .cityBefore { color: #5b6068; }
+.cityBeforeKey i { width: 18px; height: 3px; border-radius: 3px; background: #7a8089; }
 .cityCredit { text-shadow: 0 0 4px rgb(var(--bg-rgb)), 0 0 4px rgb(var(--bg-rgb)); font-size: var(--t-credit); position: absolute; left: 12px; bottom: 8px; color: var(--muted); opacity: 0.6; }
 /* White ring and dot: yellow is for races. */
 .centreMark { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(#fff 0 2px, rgb(0 0 0 / 0.55) 2.8px); }
@@ -1116,8 +1120,7 @@
   animation: grow 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) both;
   animation-delay: var(--d);
 }
-/* The highest bar. Road colours bars by size instead. */
-.story:not([data-skin="road"]) .dayFav { background: var(--a1) !important; }
+.dayFav { background: var(--a1) !important; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
 .dayLabel { font-size: var(--t-small); color: var(--muted); }
 .slotTrack { height: 12px; border-radius: var(--r-md); background: rgb(var(--tint) / 0.06); overflow: hidden; }
@@ -1651,6 +1654,8 @@
 [data-skin="pro"] .routesBar { background: rgb(var(--tint) / 0.1); }
 [data-skin="pro"] .cityMap { background: #fafbfc; }
 [data-skin="pro"] .cityMap .cityWater { color: #d3e3f1; }
+[data-skin="pro"] .cityMap .cityBefore { color: #b9bfc7; }
+[data-skin="pro"] .cityBeforeKey i { background: #a5acb5; }
 [data-skin="pro"] .centreMark { border-color: var(--ink); background: radial-gradient(var(--ink) 0 2px, #fff 2.8px); }
 [data-skin="pro"] .cityMap .centreMark { box-shadow: 0 0 0 2px #fff; }
 [data-skin="pro"] .cityCredit { opacity: 1; }
@@ -1703,7 +1708,7 @@
 /* ---------- Road: no boxes, plain sentence case, and still except for the stacking, globe and routes ---------- */
 
 .story[data-skin="road"][data-theme] {
-  --a1: #868e93; --a2: #868e93; --a3: #868e93;
+  --a1: #4a93e6; --a2: #4a93e6; --a3: #4a93e6;
   --t-title: clamp(28px, 4.6cqw, 50px);
   --t-value: clamp(25px, 21px + 1cqw, 34px);
   --t-name: 17px; --t-body: 15px; --t-small: 13px; --t-label: 14px; --t-credit: 11px;
@@ -1731,9 +1736,9 @@
 
 [data-skin="road"] :is(.dayFill, .hourFill, .slotFill, .slotTrack, .wxBars i, .block, .zoneBar, .zoneMonths > div > div, .placeBar, .placeBar span) { border-radius: 0; }
 [data-skin="road"] .block { box-shadow: none; }
-[data-skin="road"] .zone0 { background: #3f7bff; color: #0f1a24; }
-[data-skin="road"] .zone1 { background: #b18bab; color: #0f1a24; }
-[data-skin="road"] .zone2 { background: #ff8a3d; color: #0f1a24; }
+[data-skin="road"] .zone0 { background: #2a5f9e; color: var(--ink); }
+[data-skin="road"] .zone1 { background: #62a5ec; color: #0f1a24; }
+[data-skin="road"] .zone2 { background: #d6e8fd; color: #0f1a24; }
 [data-skin="road"] .wxCondition svg { color: var(--muted); }
 
 /* Opening: the year, as big as it goes, from the left. */

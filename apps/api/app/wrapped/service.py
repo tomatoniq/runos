@@ -248,8 +248,12 @@ def city_routes(year: int, runs_all: list[Run], tracks: dict[str, str]) -> list[
     """The routes run in each top city that year, oldest first.
 
     ``tracks`` maps run id to its stored lines. ``place`` indexes into the year's places.
+    ``before`` holds the lines of earlier years' runs there.
     """
     runs = [r for r in infer_missing_locations(runs_all) if r.local.year == year]
+    earlier = [
+        (line, decode(line)[0]) for r in runs_all if r.local.year < year for line in (tracks.get(r.id) or "").split()
+    ]
     clusters = cluster_runs(runs)
     cities = []
     for i in top_cities(build_places(runs)):
@@ -269,7 +273,8 @@ def city_routes(year: int, runs_all: list[Run], tracks: dict[str, str]) -> list[
                         "lines": lines,
                     }
                 )
-        cities.append({"place": i, "centre": centre, "routes": routes})
+        before = [line for line, start in earlier if haversine_km(centre, start) <= CITY_REACH_KM]
+        cities.append({"place": i, "centre": centre, "routes": routes, "before": before})
     return cities
 
 

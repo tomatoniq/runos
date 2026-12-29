@@ -16,15 +16,15 @@ export type Theme = {
   vars: Record<string, string>;
   /** Pace colours: [slowest (dark), fastest (light)], blended evenly in OKLab. */
   pace: [string, string];
-  /** Visited countries on the globe are painted in their flag's colours. */
-  flagLand?: boolean;
-  /** Colours each bar by its size: [smallest, biggest]. Without it, the biggest stands out from the rest. */
-  bars?: [string, string];
+  /** Each visited country on the globe gets the next of these. */
+  lands?: string[];
   /** Hour-of-day bars: the original spectrum, or the pace ramp following the sun. */
   hours: "spectrum" | "ramp";
 };
 
-/** Blue to orange: temperatures in every theme, and every chart in Road. */
+const ROAD_BLUE = "#4a93e6";
+
+/** Blue to orange, for temperatures. */
 export const COLD_TO_HOT: [string, string] = ["#3f7bff", "#ff8a3d"];
 
 const SANS = "var(--font-geist-sans), system-ui, sans-serif";
@@ -166,9 +166,9 @@ export const THEMES: Theme[] = [
       "--land": "#75877a",
       "--visited": "#9aa2a7",
     },
-    pace: COLD_TO_HOT,
-    bars: COLD_TO_HOT,
-    flagLand: true,
+    pace: [ROAD_BLUE, ROAD_BLUE], // one colour: these charts don't show pace
+    // No yellow (races) or blue (the sea).
+    lands: ["#e5795c", "#3fb39d", "#a98be0", "#d9638f", "#9cc25b", "#d3ae86", "#c65b4b", "#6fcad1"],
     hours: "spectrum",
   },
   {
@@ -314,9 +314,6 @@ export function rampColor([dark, light]: [string, string], t: number) {
   const b = hexToOklab(light);
   return oklabToRgb([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
 }
-
-/** A bar's colour in themes that colour bars by size. `share` is its size against the biggest. */
-export const barColor = (theme: Theme, share: number) => (theme.bars ? rampColor(theme.bars, share) : undefined);
 
 /** The route maps' colours, from streets run once to often, and the same for this year's new ones. On white, darker means more. */
 export const routeColours = (theme: Theme): { heat: [string, string]; fresh: [string, string] } =>

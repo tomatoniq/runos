@@ -6,12 +6,11 @@ import type { GeometryCollection, Topology } from "topojson-specification";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { info } from "./Details";
 import { Flag, FlagRow } from "./Flag";
-import { flagBands, type FlagBands } from "./flagBands";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { COUNTRIES, countryAt, countryFeatureAt, type Country, type CountryInfo } from "./geo";
 import { fmtDate, fmtNumber } from "./format";
 import type { JourneyLeg, Place, Wrapped } from "./types";
-import { barColor, useTheme } from "./themes";
+import { useTheme } from "./themes";
 import styles from "./wrapped.module.css";
 
 type Rotation = [number, number];
@@ -171,16 +170,17 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
     [placeFeatures],
   );
 
-  // Themes that paint visited countries in their flag's colours, by the same key.
+  // Themes that give each visited country a colour of its own, in order of the first run there.
   const painted = useMemo(() => {
-    const byKey = new Map<string, FlagBands>();
-    if (!theme.flagLand) return byKey;
-    placeFeatures.forEach((f, i) => {
-      const bands = f && flagBands(f, placeInfos[i]?.code ?? null);
-      if (bands) byKey.set(String(f.id ?? f.properties.name), bands);
-    });
+    const byKey = new Map<string, string>();
+    const order = places.map((_, i) => i).sort((a, b) => places[a].first_date.localeCompare(places[b].first_date));
+    for (const i of order) {
+      const f = placeFeatures[i];
+      const key = f && String(f.id ?? f.properties.name);
+      if (key && theme.lands && !byKey.has(key)) byKey.set(key, theme.lands[byKey.size % theme.lands.length]);
+    }
     return byKey;
-  }, [theme.flagLand, placeFeatures, placeInfos]);
+  }, [theme.lands, places, placeFeatures]);
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -429,18 +429,6 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
                 <stop offset="0%" style={{ stopColor: "rgb(var(--tint) / calc(0.14 * var(--glow)))" }} />
                 <stop offset="100%" style={{ stopColor: "rgb(var(--tint) / 0)" }} />
               </radialGradient>
-              {[...painted].map(([key, { from, to, bands }]) => {
-                const [x1, y1] = projection(from) ?? [0, 0];
-                const [x2, y2] = projection(to) ?? [0, 0];
-                return (
-                  <linearGradient key={key} id={`${clipId}-${key}`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
-                    {bands.flatMap((b) => [
-                      <stop key={`${b.start}a`} offset={b.start} stopColor={b.colour} />,
-                      <stop key={`${b.start}b`} offset={b.end} stopColor={b.colour} />,
-                    ])}
-                  </linearGradient>
-                );
-              })}
             </defs>
             <clipPath id={clipId}>
               <circle cx={r} cy={r} r={r - 6} />
@@ -457,7 +445,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
             ).map((c, i) => (
               <path
                 key={`${zoom > DETAIL_ZOOM && detailed ? "d" : "c"}-${c.id ?? c.properties.name}-${i}`}
-                style={painted.has(String(c.id ?? c.properties.name)) ? { fill: `url("#${clipId}-${c.id ?? c.properties.name}")` } : undefined}
+                style={{ fill: painted.get(String(c.id ?? c.properties.name)) }}
                 d={(zoom > DETAIL_ZOOM && detailed ? finePath : path)(c) ?? ""}
                 className={visitedKeys.has(String(c.id ?? c.properties.name)) ? styles.landVisited : styles.land}
               />
@@ -554,7 +542,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
                   {placeName(p, placeCountries[i])}
                 </span>
                 <span className={styles.placeBar}>
-                  <span style={{ "--w": `${(p.runs / maxRuns) * 100}%`, background: barColor(theme, p.runs / maxRuns) } as React.CSSProperties} />
+                  <span style={{ "--w": `${(p.runs / maxRuns) * 100}%` } as React.CSSProperties} />
                 </span>
                 <b>{p.runs}</b>
               </li>
