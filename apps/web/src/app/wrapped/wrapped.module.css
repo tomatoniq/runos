@@ -829,7 +829,7 @@
 .choosing .raceLit { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); z-index: 1; }
 .choosing .h2 { opacity: 1; animation: none; transition: opacity 0.5s ease; }
 .raceScore { color: var(--gold); animation: reveal 0.2s ease; }
-.chosen .raceRow:not(.raceLit), .chosen .h2 { opacity: 0; }
+.chosen .raceRow:not(.raceLit), .chosen .h2 { opacity: 0 !important; } /* also in Road, whose slides hold still */
 [data-skin="pro"] .raceScore { color: #855d00; }
 
 /* ---------- The best race, run again ---------- */
