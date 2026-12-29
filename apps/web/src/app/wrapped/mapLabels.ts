@@ -1,10 +1,10 @@
 type Pt = [number, number];
-export type MapLabel = { name: string; at: Pt; edge: Pt; left: number; top: number; width: number };
+export type MapLabel = { name: string; at: Pt; edge: Pt; left: number; top: number; width: number; cost: number };
 
 export const LABEL_FONT = "600 11px"; // as .mapNames
 const HEIGHT = 16;
 const CELL = 6; // the map is checked for routes in squares this big
-const AWAY = [20, 40, 66];
+const AWAY = [20, 40, 66, 95];
 const DIRECTIONS: Pt[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.75, 0.75], [-0.75, 0.75], [0.75, -0.75], [-0.75, -0.75]];
 
 /** Points a few pixels apart all along a route, so that half-way through them is half-way along it. */
@@ -54,7 +54,7 @@ export function placeLabels(names: { name: string; width: number; route: Pt[][] 
           if (keepClear && keepClear[0] > left - 16 && keepClear[0] < left + width + 16 && keepClear[1] > top - 16 && keepClear[1] < top + HEIGHT + 16) cost += 30;
           if (best && cost >= best.cost) continue;
           const edge: Pt = [Math.min(left + width, Math.max(left, at[0])), Math.min(top + HEIGHT, Math.max(top, at[1]))];
-          best = { cost, label: { name: race.name, at, edge, left, top, width } };
+          best = { cost, label: { name: race.name, at, edge, left, top, width, cost } };
         }
     }
     if (best) placed.push(best.label);

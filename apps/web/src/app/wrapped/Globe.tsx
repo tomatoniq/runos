@@ -347,7 +347,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
   }
 
   function onPointerDown(e: React.PointerEvent) {
-    if (!finished || e.pointerType === "touch") return; // a finger swipes to the next slide instead
+    if (!finished || e.pointerType === "touch") return; // a finger taps through the slides instead
     drag.current = { x: e.clientX, y: e.clientY, rot: rotationRef.current, moved: false };
     (e.target as Element).setPointerCapture?.(e.pointerId);
   }

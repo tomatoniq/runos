@@ -1,40 +1,58 @@
+"use client";
+
+import { useRef, useState } from "react";
 import { MONTHS, fmtDate, fmtNumber, fmtPace, paceColor, paceRange } from "./format";
 import PaceLegend from "./PaceLegend";
 import { niceStep } from "./Scale";
 import { useTheme } from "./themes";
-import type { RunItem, Wrapped } from "./types";
+import type { Wrapped } from "./types";
+import { dayOf, WEEK, weekByWeek } from "./weekly";
+import { FlagRow } from "./Flag";
+import type { CountryInfo } from "./geo";
+import Logo from "@/app/Logo";
+import Mark from "@/app/Mark";
+import { summaryImage, type SummaryText } from "./summaryImage";
 import { cellAt, Plot } from "./fx";
 import styles from "./wrapped.module.css";
 
-const DAY = 86_400_000;
-const WEEK = 7 * DAY;
 const DROP_MS = 1500; // from the first run of the year landing to the last
 
-const dayOf = (date: string) => Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
-const iso = (day: number) => new Date(day).toISOString().slice(0, 10);
-const mondayOf = (day: number) => day - ((new Date(day).getUTCDay() + 6) % 7) * DAY;
-
-/** Every Monday-to-Sunday week of the year so far. */
-export function weekByWeek(data: Wrapped) {
-  const first = Date.UTC(data.year, 0, 1);
-  const known = [...data.runs.map((r) => dayOf(r.date)), ...(data.as_of ? [dayOf(data.as_of)] : [])];
-  const last = Math.min(Date.UTC(data.year, 11, 31), Math.max(first, ...known));
-
-  const byWeek = new Map<number, RunItem[]>();
-  for (const run of data.runs) {
-    const week = mondayOf(dayOf(run.date));
-    byWeek.set(week, [...(byWeek.get(week) ?? []), run]);
+/** Saves the card as a picture, or on a phone hands it to whichever app it's going to. */
+function ShareImage({ make, name }: { make: () => Promise<Blob>; name: string }) {
+  const [state, setState] = useState<"" | "busy" | "saved" | "failed">("");
+  async function share() {
+    setState("busy");
+    try {
+      const file = new File([await make()], name, { type: "image/png" });
+      if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          setState("");
+          return;
+        } catch (e) {
+          if ((e as Error).name === "AbortError") return setState(""); // changed their mind
+        }
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = name;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      setState("saved");
+    } catch {
+      setState("failed");
+    }
   }
-  const weeks: { start: string; km: number; runs: RunItem[] }[] = [];
-  for (let week = mondayOf(first); week <= last; week += WEEK) {
-    const inWeek = byWeek.get(week) ?? [];
-    weeks.push({ start: iso(week), km: inWeek.reduce((sum, r) => sum + r.km, 0), runs: inWeek });
-  }
-  return weeks;
+  return (
+    <button className={`${styles.cta} ${styles.summaryShare} ${styles.noVideo}`} onClick={share} disabled={state === "busy"} aria-live="polite">
+      {state === "busy" ? "Making the image…" : state === "saved" ? "Image saved" : state === "failed" ? "That didn't work. Try again" : "Share as an image"}
+    </button>
+  );
 }
 
-/** Kilometres each week, every run its own block, with the average week as a line behind them. */
-export default function Weeks({ data }: { data: Wrapped }) {
+/** The year on one card: every run, week by week, as its own block, with the average week as a line behind them. */
+export default function Weeks({ data, countries }: { data: Wrapped; countries: CountryInfo[] }) {
+  const card = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const [fast, slow] = paceRange(data.runs);
   const order = new Map(data.runs.map((r, i) => [r.id, i]));
@@ -51,10 +69,34 @@ export default function Weeks({ data }: { data: Wrapped }) {
   const lastOfBest = weeks[best].runs.at(-1);
   const bestAt = lastOfBest ? wait(order.get(lastOfBest.id)!) + 100 : 0;
 
+  const { totals, races, highlights } = data;
+  const pbs = races.filter((r) => r.is_pb).length;
+  const count = (many: number, one: string) => `${fmtNumber(many)} ${one}${many === 1 ? "" : "s"}`;
+  const text: SummaryText = {
+    title: `${data.display_name ? `${data.display_name}'s` : "My"} year in running`,
+    facts: [`${fmtNumber(totals.km)} km`, count(totals.runs, "run"), ...(races.length ? [count(races.length, "race")] : []), ...(pbs ? [count(pbs, "PB")] : [])],
+    stats: [
+      ...(usual ? ([["Average week", `${fmtNumber(usual.average_km, 1)} km`], ["Runs a week", fmtNumber(usual.average_runs, 1)]] as [string, string][]) : []),
+      ...(highlights.longest_run ? ([["Longest run", `${highlights.longest_run.km.toFixed(1)} km`]] as [string, string][]) : []),
+      ["Average pace", `${fmtPace(totals.avg_pace_s)} /km`],
+    ],
+    flags: countries.flatMap((c) => c.code ?? []),
+  };
+
   return (
-    <div className={styles.rhythm}>
-      <div className={styles.panel}>
-        <span className={styles.statLabel}>Kilometres each week</span>
+    <div className={styles.summaryWrap}>
+      <div className={styles.summary} ref={card}>
+        <header>
+          <span>{text.title}</span>
+          <FlagRow countries={countries} />
+        </header>
+        <h2>{data.year}</h2>
+        <p className={styles.summaryFacts}>
+          {text.facts.map((f) => (
+            <b key={f}>{f}</b>
+          ))}
+        </p>
+        <span className={styles.summaryLabel}>Every run, week by week</span>
         <div className={styles.weekChart}>
           {lines.map((km) => (
             <span key={km} className={styles.weekGrid} style={{ bottom: `${(km / most) * 100}%` }}>
@@ -108,19 +150,21 @@ export default function Weeks({ data }: { data: Wrapped }) {
             </span>
           )}
         </div>
+        <dl className={styles.summaryStats}>
+          {text.stats.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <footer>
+          <Mark size={20} />
+          <Logo />
+          <span>treximos.com</span>
+        </footer>
       </div>
-      {usual && (
-        <div className={styles.weekStats}>
-          <div className={styles.wxCard}>
-            <span className={styles.statLabel}>Average week</span>
-            <strong>{fmtNumber(usual.average_km, 1)} km</strong>
-          </div>
-          <div className={styles.wxCard}>
-            <span className={styles.statLabel}>Runs a week</span>
-            <strong>{fmtNumber(usual.average_runs, 1)}</strong>
-          </div>
-        </div>
-      )}
+      <ShareImage name={`treximos-${data.year}.png`} make={() => summaryImage(data, theme, card.current!, text)} />
     </div>
   );
 }

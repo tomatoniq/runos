@@ -254,12 +254,13 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
       const routes = [...prepared.runs.flat(), ...prepared.races.flatMap((r) => r.lines)].map((l) => l.map(css));
       const area: [number, number, number, number] = [10, theme.fullMaps ? 164 : 10, w - 10, h - foot / dpr];
       const place = (labels: ReturnType<typeof label>[]) => placeLabels(labels, routes, prepared.centre && css(prepared.centre), area);
-      // Points at the longest new stretch that has room for it.
-      let fresh: MapLabel[] = [];
-      for (const stretch of [...prepared.fresh].sort((a, b) => lengthOf(b) - lengthOf(a))) {
-        fresh = place([label(`${fmtNumber(prepared.newKm)} km of new trails in ${year}`, [stretch])]);
-        if (fresh.length) break;
-      }
+      // Points at whichever of the longest new stretches has the clearest space beside it.
+      const fresh = [...prepared.fresh]
+        .sort((a, b) => lengthOf(b) - lengthOf(a))
+        .slice(0, 6)
+        .flatMap((stretch, i) => place([label(`${fmtNumber(prepared.newKm)} km of new trails in ${year}`, [stretch])]).map((l) => ({ ...l, cost: l.cost + i * 3 })))
+        .sort((a, b) => a.cost - b.cost)
+        .slice(0, 1);
       setNames((last) => ({
         races: place(prepared.races.map((r) => label(r.name, r.lines))),
         fresh,

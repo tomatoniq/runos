@@ -84,6 +84,19 @@ class BuildWrappedTests(unittest.TestCase):
         self.assertFalse(race["first_time"])
         self.assertEqual(race["previous"]["delta_s"], 2478 - 2704)
 
+    def test_long_runs_and_latest_finish(self):
+        runs = [
+            make_run("2025-05-01", 25.0, 7200),
+            make_run("2026-05-01", 20.0, 7200),  # not over 20
+            make_run("2026-05-02", 21.0, 7200, hour=8),
+            make_run("2026-05-03", 30.0, 9000, hour=22),  # until half past midnight
+            make_run("2026-05-04", 5.0, 1800, hour=0),  # the small hours belong to the day before
+        ]
+        this_year = build_wrapped(2026, runs, [], None)
+        self.assertEqual(this_year["highlights"]["long_runs"], 2)
+        self.assertEqual(this_year["previous_highlights"]["long_runs"], 1)
+        self.assertEqual(this_year["highlights"]["latest_finish"], "00:30")
+
     def test_standouts_of_the_year_before(self):
         before = self.wrapped["previous_highlights"]
         own = build_wrapped(2025, self.runs, [], datetime(2025, 12, 31))["highlights"]

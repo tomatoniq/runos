@@ -44,6 +44,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   beyond: 6000,
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
+const HOLD_FOR_DETAILS_MS = 400;
 
 export default function Story({
   data,
@@ -82,12 +83,12 @@ export default function Story({
       if (!sharedToken && data.places[place].label === "Melbourne") list.push(`cityall-${place}`);
     }
     list.push("totals");
-    if (data.runs.length) list.push("weekruns");
     list.push("rhythm");
     if (intensityBy(data.intensity)) list.push("intensity");
     if (data.weather) list.push("weather");
     if (data.other_activities.length) list.push("beyond");
     list.push("buildflow");
+    if (data.runs.length) list.push("weekruns");
     return list;
   }, [data, sharedToken]);
 
@@ -150,7 +151,7 @@ export default function Story({
     if (!video) return;
     let ms: number | undefined;
     if (slide === "build") ms = buildDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
-    else if (slide === "buildflow") return; // the last one: it stays
+    else if (slide === "buildflow") ms = flowDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
     else if (slide === "map") ms = mapDone ? VIDEO_AFTER_ANIMATION_MS + 500 : undefined;
     else if (slide === "races") ms = 4500 + Math.min(data.races.length, 8) * 500;
     else if (cityPlace !== null) {
@@ -162,7 +163,7 @@ export default function Story({
     barLeft(ms);
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, cityPlace, cities, buildDone, mapDone, data.races.length, slides.length, barLeft]);
+  }, [video, slide, cityPlace, cities, buildDone, flowDone, mapDone, data.races.length, slides.length, barLeft]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -179,30 +180,40 @@ export default function Story({
     return () => window.removeEventListener("keydown", onKey);
   }, [next, prev]);
 
+  // A finger taps the right of the screen to go on and the left to go back, and presses for the details of something.
+  // A mouse clicks things for their details, as it has buttons for the rest.
+  const finger = useRef<{ x: number; y: number; timer: number; held: boolean } | null>(null);
+  function onPointerDown(e: React.PointerEvent) {
+    window.clearTimeout(finger.current?.timer);
+    finger.current = null;
+    if (e.pointerType !== "touch" || !e.isPrimary || video) return;
+    const { clientX: x, clientY: y } = e;
+    const target = e.target as Element;
+    const press = { x, y, held: false, timer: 0 };
+    press.timer = window.setTimeout(() => {
+      const found = target.closest("button, a") ? null : pickAt(target, x, y);
+      if (!found) return;
+      press.held = true;
+      setPicked(found);
+    }, HOLD_FOR_DETAILS_MS);
+    finger.current = press;
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    const press = finger.current;
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) window.clearTimeout(press.timer);
+  }
   function onTap(e: React.MouseEvent<HTMLDivElement>) {
     const target = e.target as Element;
     if (video || target.closest("button, a")) return;
-    const found = pickAt(target, e.clientX, e.clientY);
-    setPicked(found && found.el !== picked?.el ? found : null);
-  }
-
-  // Swiping sideways changes slide.
-  const touch = useRef<{ x: number; y: number; id: number } | null>(null);
-  const swiped = useRef(0);
-  function onPointerDown(e: React.PointerEvent) {
-    swiped.current = 0;
-    // A second finger means a pinch, not a swipe.
-    touch.current = e.pointerType === "touch" && e.isPrimary ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
-  }
-  function onPointerUp(e: React.PointerEvent) {
-    const from = touch.current;
-    touch.current = null;
-    if (!from || from.id !== e.pointerId) return;
-    const dx = e.clientX - from.x;
-    if (Math.abs(dx) < 45 || Math.abs(dx) < 1.5 * Math.abs(e.clientY - from.y)) return;
-    swiped.current = e.timeStamp;
-    if (dx < 0) next();
-    else prev();
+    const press = finger.current;
+    if (!press) {
+      const found = pickAt(target, e.clientX, e.clientY);
+      setPicked(found && found.el !== picked?.el ? found : null);
+    } else if (press.held) return; // letting go of what opened the details
+    else if (picked) setPicked(null);
+    else if (slide === "intro" || animating) return; // it has a button of its own; the animation has too
+    else if (e.clientX < window.innerWidth / 3) prev();
+    else next();
   }
 
   // Every city keeps room for the longest key, so the map never changes size.
@@ -231,13 +242,11 @@ export default function Story({
       style={themeStyle(theme)}
       data-details={picked ? "" : undefined}
       onClick={onTap}
-      onClickCapture={(e) => {
-        // The end of a swipe isn't a tap.
-        if (e.timeStamp - swiped.current < 400) e.stopPropagation();
-      }}
       onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => (touch.current = null)}
+      onPointerMove={onPointerMove}
+      onPointerUp={() => window.clearTimeout(finger.current?.timer)}
+      onPointerCancel={() => window.clearTimeout(finger.current?.timer)}
+      onContextMenu={(e) => finger.current && e.preventDefault()} // a long press is for details
     >
       <div className={styles.bg} aria-hidden>
         <span />
@@ -300,7 +309,7 @@ export default function Story({
         )}
         {slide === "weekruns" && (
           <Fit>
-            <Weeks data={data} />
+            <Weeks data={data} countries={yearCountries(data)} />
           </Fit>
         )}
         {slide === "rhythm" && (
@@ -330,7 +339,7 @@ export default function Story({
         <button className={`${styles.ghostBtn} ${styles.startAgain}`} onClick={replay}>Start again</button>
       )}
       {slide !== "intro" && !last && !animating && !picked && (
-        <div className={`${styles.hint} ${styles.noVideo}`}>{slide === "build" ? "Tap a run for details · swipe →" : "Swipe →"}</div>
+        <div className={`${styles.hint} ${styles.noVideo}`}>{building ? "Hold a run for details · tap →" : "Tap →"}</div>
       )}
       {/* With a mouse: buttons, which the arrow keys also work. */}
       <nav className={`${styles.arrows} ${styles.noVideo}`} aria-label="Slides">
@@ -348,7 +357,6 @@ const TITLES: Partial<Record<SlideId, string>> = {
   races: "Race day",
   map: "Where I ran",
   totals: "The year in numbers",
-  weekruns: "Every run, week by week",
   rhythm: "My rhythm",
   intensity: "Numbers for nerds",
   weather: "Rain or shine",
@@ -359,7 +367,6 @@ const PLAIN_TITLES: typeof TITLES = {
   races: "Races",
   map: "Where I ran",
   totals: "Totals",
-  weekruns: "Distance by week",
   rhythm: "When I run",
   intensity: "Training intensity",
   weather: "Weather",
@@ -801,23 +808,6 @@ function hourColor(hour: number, theme: Theme) {
   return "hsl(230 90% 62%)";
 }
 
-/** The shortest stretch of the day holding at least half the runs (the busiest one, if several tie). */
-function usualHours(hours: { hour: number; runs: number }[]) {
-  const total = hours.reduce((sum, h) => sum + h.runs, 0);
-  if (!total) return null;
-  for (let size = 1; size <= hours.length; size++) {
-    let best = { from: 0, runs: 0 };
-    for (let i = 0; i + size <= hours.length; i++) {
-      const runs = hours.slice(i, i + size).reduce((sum, h) => sum + h.runs, 0);
-      if (runs > best.runs) best = { from: i, runs };
-    }
-    if (best.runs * 2 >= total) {
-      return { from: hours[best.from].hour, to: (hours[best.from].hour + size) % 24, percent: Math.round((best.runs / total) * 100) };
-    }
-  }
-  return null;
-}
-
 function Rhythm({ data }: { data: Wrapped }) {
   const theme = useTheme();
   const h = data.highlights;
@@ -827,7 +817,12 @@ function Rhythm({ data }: { data: Wrapped }) {
   const hours = h.hours;
   const bands = h.distance_bands;
   const peak = hours.reduce((best, h) => (h.runs > best.runs ? h : best), hours[0]);
-  const usual = usualHours(hours);
+  const clock = (time: string) => {
+    const [hour, minute] = time.split(":").map(Number);
+    return `${hour % 12 || 12}:${String(minute).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
+  };
+  const before = data.previous_highlights?.long_runs;
+  const compared = before === undefined ? "" : h.long_runs === before ? `, the same as ${data.year - 1}` : `, ${h.long_runs > before ? "up" : "down"} from ${before} in ${data.year - 1}`;
   const maxHour = Math.max(1, ...hours.map((h) => h.runs));
   // Most runs wins; a tie goes to the band with more kilometres.
   const sweet = bands.reduce(
@@ -893,9 +888,10 @@ function Rhythm({ data }: { data: Wrapped }) {
             <span>6pm</span>
             <span>12am</span>
           </div>
-          {usual && (
+          {h.earliest_run && h.latest_finish && (
             <p className={styles.hourNote}>
-              {usual.percent}% of my runs were between {fmtHour(usual.from)} and {fmtHour(usual.to)}
+              <span>Earliest run started at {clock(h.earliest_run.date.slice(11, 16))}</span>
+              <span>Latest run finished at {clock(h.latest_finish)}</span>
             </p>
           )}
         </div>
@@ -925,6 +921,9 @@ function Rhythm({ data }: { data: Wrapped }) {
               </li>
             )}
           </ul>
+          <p className={styles.hourNote}>
+            {h.long_runs} long run{h.long_runs === 1 ? "" : "s"} (over 20 km){compared}
+          </p>
         </div>
       </div>
     </div>

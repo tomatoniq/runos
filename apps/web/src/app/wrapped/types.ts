@@ -79,6 +79,7 @@ export type Wrapped = {
     total_weeks: number;
     biggest_week_km: number;
     streak_days: number;
+    long_runs: number;
     busiest_month: number;
     busiest_month_km: number;
   } | null;
@@ -88,6 +89,8 @@ export type Wrapped = {
     hilliest_run: RunItem | null;
     earliest_run: RunItem | null;
     latest_run: RunItem | null;
+    latest_finish: string | null; // "HH:MM"
+    long_runs: number; // over 20 km
     busiest_month: Month | null;
     biggest_week: { start: string; km: number; runs: number } | null;
     longest_streak: { days: number; start: string; end: string } | null;

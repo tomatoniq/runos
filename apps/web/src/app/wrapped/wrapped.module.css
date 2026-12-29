@@ -1155,7 +1155,8 @@
   transform: translateX(-50%);
   color: var(--ink);
 }
-.hourNote { margin: 6px 0 0; font-size: var(--t-small); line-height: 1.3; }
+.hourNote { margin: 8px 0 0; font-size: var(--t-small); line-height: 1.4; text-wrap: balance; }
+.hourNote span { display: block; white-space: nowrap; } /* a line each */
 .hourBar:has(.hourPeak) { z-index: 1; }
 .hourAxis {
   font-size: var(--t-small);
@@ -1234,7 +1235,6 @@
 .weekGrid i { position: absolute; right: calc(100% + 6px); top: 0; transform: translateY(-50%); font-style: normal; font-size: var(--t-small); line-height: 1.2; color: var(--muted); }
 .weekBest { position: absolute; transform: translateX(-50%); font-size: var(--t-small); line-height: 1.5; }
 .weekAverage { position: absolute; left: 0; right: 0; border-top: 3px dotted var(--ink); transform: translateY(50%); }
-.weekStats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap); margin-top: var(--box-gap); }
 .weekMonths { position: relative; height: 1.4em; margin: 6px 0 0 28px; font-size: var(--t-small); color: var(--muted); }
 .weekMonths span { position: absolute; transform: translateX(-50%); }
 .weekKey { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; font-size: var(--t-small); color: var(--muted); }
@@ -1243,6 +1243,24 @@
 .weekKey .legendBar { width: 56px; }
 .weekKey :is(.legendRace, .legendIndoor) { margin-left: 4px; }
 .weekKeyLine { width: 20px; border-top: 3px dotted var(--ink); }
+
+/* ---------- The summary card at the end ---------- */
+
+.summaryWrap { max-width: 900px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.summary { width: 100%; padding: clamp(18px, 3cqw, 32px); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); font-family: var(--body); }
+.summary header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--t-name); font-weight: 600; color: var(--muted); }
+.summary h2 { margin: 4px 0 8px -0.03em; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(60px, 12cqw, 96px); line-height: 0.95; }
+.summaryFacts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 18px; font-size: var(--t-name); }
+.summaryLabel { font-size: var(--t-small); color: var(--muted); }
+.summary .weekStack::before { background: var(--surface); }
+.summary .weekChart { height: clamp(150px, 30cqh, 300px); }
+.summaryStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 10px; margin: 16px 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.summaryStats dt { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
+.summaryStats dd { margin: 2px 0 0; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(15px, 4.6cqw, 26px); white-space: nowrap; }
+.summary footer { display: flex; align-items: center; gap: 8px; font-size: var(--t-body); }
+.summary footer > span:last-child { margin-left: auto; font-size: var(--t-small); color: var(--muted); }
+.summaryShare:disabled { opacity: 0.7; cursor: progress; }
+.story[data-theme="weekruns"] .slide { padding-bottom: 60px; } /* clear of "Start again" */
 
 /* ---------- Weather ---------- */
 
@@ -1572,9 +1590,8 @@
 
 /* ---------- Moving between slides, and details of the data ---------- */
 
-/* Sideways swipes are ours; pinching still zooms. */
-.story { touch-action: pan-y pinch-zoom; }
-.story .globeWrap { touch-action: pan-y pinch-zoom; }
+/* No double-tap zoom, so quick taps go through at once; pinching still zooms. */
+.story, .story .globeWrap { touch-action: manipulation; -webkit-touch-callout: none; }
 .arrows { display: none; }
 @media (hover: hover) and (pointer: fine) {
   .hint { display: none; }
