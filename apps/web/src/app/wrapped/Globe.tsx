@@ -6,6 +6,7 @@ import type { GeometryCollection, Topology } from "topojson-specification";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { info } from "./Details";
 import { Flag, FlagRow } from "./Flag";
+import { flagBands, type FlagBands } from "./flagBands";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { COUNTRIES, countryAt, countryFeatureAt, type Country, type CountryInfo } from "./geo";
 import { fmtDate, fmtNumber } from "./format";
@@ -169,6 +170,17 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
     () => new Set(placeFeatures.filter(Boolean).map((f) => String(f!.id ?? f!.properties.name))),
     [placeFeatures],
   );
+
+  // Themes that paint visited countries in their flag's colours, by the same key.
+  const painted = useMemo(() => {
+    const byKey = new Map<string, FlagBands>();
+    if (!theme.flagLand) return byKey;
+    placeFeatures.forEach((f, i) => {
+      const bands = f && flagBands(f, placeInfos[i]?.code ?? null);
+      if (bands) byKey.set(String(f.id ?? f.properties.name), bands);
+    });
+    return byKey;
+  }, [theme.flagLand, placeFeatures, placeInfos]);
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -417,6 +429,18 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
                 <stop offset="0%" style={{ stopColor: "rgb(var(--tint) / calc(0.14 * var(--glow)))" }} />
                 <stop offset="100%" style={{ stopColor: "rgb(var(--tint) / 0)" }} />
               </radialGradient>
+              {[...painted].map(([key, { from, to, bands }]) => {
+                const [x1, y1] = projection(from) ?? [0, 0];
+                const [x2, y2] = projection(to) ?? [0, 0];
+                return (
+                  <linearGradient key={key} id={`${clipId}-${key}`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
+                    {bands.flatMap((b) => [
+                      <stop key={`${b.start}a`} offset={b.start} stopColor={b.colour} />,
+                      <stop key={`${b.start}b`} offset={b.end} stopColor={b.colour} />,
+                    ])}
+                  </linearGradient>
+                );
+              })}
             </defs>
             <clipPath id={clipId}>
               <circle cx={r} cy={r} r={r - 6} />
@@ -433,6 +457,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
             ).map((c, i) => (
               <path
                 key={`${zoom > DETAIL_ZOOM && detailed ? "d" : "c"}-${c.id ?? c.properties.name}-${i}`}
+                style={painted.has(String(c.id ?? c.properties.name)) ? { fill: `url("#${clipId}-${c.id ?? c.properties.name}")` } : undefined}
                 d={(zoom > DETAIL_ZOOM && detailed ? finePath : path)(c) ?? ""}
                 className={visitedKeys.has(String(c.id ?? c.properties.name)) ? styles.landVisited : styles.land}
               />

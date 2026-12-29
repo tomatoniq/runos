@@ -23,7 +23,6 @@ const RACE_WIDTH = 3;
 const RACE_OPACITY = 0.8; // so well-run streets show through
 const NEW_RAMP_PRO: [string, string] = ["#6cc79b", "#0b6b3c"]; // on white, darker means more
 const NEW_RAMP: [string, string] = ["#0f7a4d", "#7dffb3"]; // new ground: dark to light green, like the heat
-const NEW_RAMP_ROAD: [string, string] = ["#2f8a3c", "#74c97a"];
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
@@ -266,7 +265,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
       if (!nctx) return null;
       const image = nctx.createImageData(W, H);
       const pixels = new Uint32Array(image.data.buffer);
-      const green = colours(theme.pro ? NEW_RAMP_PRO : theme.plain ? NEW_RAMP_ROAD : NEW_RAMP);
+      const green = colours(theme.fresh ?? (theme.pro ? NEW_RAMP_PRO : NEW_RAMP));
       const src = hctx.getImageData(0, 0, W, H).data;
       for (let i = 0; i < pixels.length; i++) pixels[i] = green[src[i * 4]];
       nctx.putImageData(image, 0, 0);
@@ -284,7 +283,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
       on.lineJoin = on.lineCap = "round";
       on.strokeStyle = gold;
       on.lineWidth = RACE_WIDTH * dpr;
-      on.globalAlpha = theme.heat ? 1 : RACE_OPACITY; // solid where the heat is close to the race colour
+      on.globalAlpha = RACE_OPACITY;
       on.stroke(partial(prepared.races[index].lines, raceLengths[index], t));
       on.globalAlpha = 1;
     };

@@ -16,6 +16,10 @@ export type Theme = {
   vars: Record<string, string>;
   /** Pace colours: [slowest (dark), fastest (light)], blended evenly in OKLab. */
   pace: [string, string];
+  /** Visited countries on the globe are painted in their flag's colours. */
+  flagLand?: boolean;
+  /** Colours for the streets that are new this year, once to often. Without it, green. */
+  fresh?: [string, string];
   /** Colours for the route maps, from streets run once to often. Without it, the pace colours. */
   heat?: [string, string];
   /** Colours each bar by its size: [smallest, biggest]. Without it, the biggest stands out from the rest. */
@@ -139,7 +143,7 @@ export const THEMES: Theme[] = [
       "--pink": "#4aa3ff",
       "--hot-rgb": "74 163 255",
       "--violet": "#4aa3ff",
-      "--cool-rgb": "150 160 168",
+      "--cool-rgb": "74 140 200",
       "--cyan": "#4aa3ff",
       "--good": "#74c97a",
       "--bad": "#e59f7a",
@@ -159,16 +163,18 @@ export const THEMES: Theme[] = [
       "--year-color": "var(--ink)",
       "--cta-bg": "#4aa3ff",
       "--cta-ink": "#0f1a24",
-      "--pin": "#4aa3ff",
-      "--ocean-1": "#3c4246",
-      "--ocean-2": "#2c3033",
-      "--ocean-3": "#1b1d1f",
-      "--land": "#565d62",
+      "--pin": "#f1f0ec",
+      "--ocean-1": "#2f6390",
+      "--ocean-2": "#1d4163",
+      "--ocean-3": "#0f2438",
+      "--land": "#75877a",
       "--visited": "#9aa2a7",
     },
     pace: COLD_TO_HOT,
     bars: COLD_TO_HOT,
-    heat: ["#d9601a", "#ffe6c8"],
+    heat: ["#2c78d4", "#dceeff"],
+    fresh: ["#e0661c", "#ffb68a"],
+    flagLand: true,
     hours: "spectrum",
   },
   {
