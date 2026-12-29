@@ -67,6 +67,21 @@ export type Wrapped = {
   previous_year: Totals | null;
   previous_days: [string, number][]; // date and km of each of last year's runs
   races: Race[];
+  /** Last year's standouts, to compare with. */
+  previous_highlights: {
+    longest_km: number;
+    fastest_pace_s: number | null;
+    hilliest_m: number;
+    earliest: string; // "HH:MM"
+    latest: string;
+    average_week_km: number;
+    active_weeks: number;
+    total_weeks: number;
+    biggest_week_km: number;
+    streak_days: number;
+    busiest_month: number;
+    busiest_month_km: number;
+  } | null;
   highlights: {
     longest_run: RunItem | null;
     fastest_run: RunItem | null;
@@ -127,17 +142,20 @@ export type WeatherMoment = {
   temp_c: number;
   feels_c: number;
   rain_mm: number;
+  km: number;
 };
 
 export type WeatherYear = {
   measured: number; // outdoor runs with known weather
-  conditions: { key: "sun" | "cloud" | "rain" | "snow" | "dark"; count: number }[]; // one per run
-  bands: { min_c: number; max_c: number; count: number }[];
+  measured_km: number;
+  conditions: { key: "sun" | "cloud" | "rain" | "snow" | "dark"; count: number; km: number }[]; // one per run
+  bands: { min_c: number; max_c: number; count: number; km: number }[];
   coldest: WeatherMoment;
   hottest: WeatherMoment;
   wettest: WeatherMoment | null;
   below_zero: number;
   snow_ground: number;
+  snow_ground_km: number;
 };
 
 type IntensitySplit = {

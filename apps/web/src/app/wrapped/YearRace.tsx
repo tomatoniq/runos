@@ -5,7 +5,7 @@ import { fmtNumber } from "./format";
 import type { Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
-const RACE_MS = 7000; // January to December
+export const RACE_MS = 7000; // January to December
 const DAYS_IN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** Runs still falling, the celebration, both years on the start line, the race, the result. */

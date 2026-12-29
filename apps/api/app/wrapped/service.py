@@ -557,6 +557,53 @@ def _time_of_day(hour: int) -> str:
     return "evening"
 
 
+def standout_runs(runs: list[Run]) -> dict[str, Run | None]:
+    """The year's longest, fastest, hilliest, earliest and latest runs."""
+    outdoor_fast = [
+        r for r in runs if r.km >= MIN_FASTEST_KM and r.type != "VirtualRun" and r.pace_s
+    ]
+    longest = max(runs, key=lambda r: r.km) if runs else None
+    fastest = min(outdoor_fast, key=lambda r: r.pace_s or 0) if outdoor_fast else None
+    hilliest = max(runs, key=lambda r: r.elevation_m) if runs else None
+
+    def into_day(run: Run) -> int:
+        # The day starts at 4am here, so a run just after midnight is a late one.
+        return ((run.local.hour - 4) % 24) * 60 + run.local.minute
+
+    earliest = min(runs, key=into_day) if runs else None
+    latest = max(runs, key=into_day) if runs else None
+    return {"longest": longest, "fastest": fastest, "hilliest": hilliest, "earliest": earliest, "latest": latest}
+
+
+def previous_standouts(year: int, runs_all: list[Run]) -> dict[str, Any] | None:
+    """The whole of ``year``'s standouts as bare figures, for the following year to be compared with."""
+    runs = [r for r in runs_all if r.local.year == year]
+    if not runs:
+        return None
+    best = standout_runs(runs)
+    month_km: dict[int, float] = defaultdict(float)
+    for r in runs:
+        month_km[r.local.month] += r.km
+    month = max(month_km, key=lambda m: month_km[m])
+    weeks = weekly_summary(year, runs_all, date(year, 12, 31))
+    week = _biggest_week(runs)
+    streak = longest_streak(r.local.date() for r in runs)
+    return {
+        "longest_km": round(best["longest"].km, 2),
+        "fastest_pace_s": best["fastest"].pace_s if best["fastest"] else None,
+        "hilliest_m": round(best["hilliest"].elevation_m),
+        "earliest": best["earliest"].local.strftime("%H:%M"),
+        "latest": best["latest"].local.strftime("%H:%M"),
+        "average_week_km": weeks["average_km"],
+        "active_weeks": weeks["active"],
+        "total_weeks": weeks["total"],
+        "biggest_week_km": week["km"],
+        "streak_days": streak["days"],
+        "busiest_month": month,
+        "busiest_month_km": round(month_km[month], 1),
+    }
+
+
 def build_wrapped(
     year: int,
     runs_all: list[Run],
@@ -594,19 +641,7 @@ def build_wrapped(
         weekday_km[r.local.weekday()] += r.km
     tod_counts = Counter(_time_of_day(r.local.hour) for r in runs)
 
-    outdoor_fast = [
-        r for r in runs if r.km >= MIN_FASTEST_KM and r.type != "VirtualRun" and r.pace_s
-    ]
-    longest = max(runs, key=lambda r: r.km) if runs else None
-    fastest = min(outdoor_fast, key=lambda r: r.pace_s or 0) if outdoor_fast else None
-    hilliest = max(runs, key=lambda r: r.elevation_m) if runs else None
-
-    def into_day(run: Run) -> int:
-        # The day starts at 4am here, so a run just after midnight is a late one.
-        return ((run.local.hour - 4) % 24) * 60 + run.local.minute
-
-    earliest = min(runs, key=into_day) if runs else None
-    latest = max(runs, key=into_day) if runs else None
+    standout = standout_runs(runs)
     busiest_month = max(months, key=lambda m: m["km"]) if runs else None
 
     other: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "moving_s": 0})
@@ -629,12 +664,13 @@ def build_wrapped(
             [r.local.date().isoformat(), round(r.km, 2)] for r in sorted(previous_year, key=lambda r: r.local)
         ],
         "races": [_race_payload(r, runs_all, labeller) for r in runs if r.is_race],
+        "previous_highlights": previous_standouts(year - 1, runs_all),
         "highlights": {
-            "longest_run": run_payload(longest) if longest else None,
-            "fastest_run": run_payload(fastest) if fastest else None,
-            "hilliest_run": run_payload(hilliest) if hilliest and hilliest.elevation_m > 0 else None,
-            "earliest_run": run_payload(earliest) if earliest else None,
-            "latest_run": run_payload(latest) if latest else None,
+            "longest_run": run_payload(standout["longest"]) if standout["longest"] else None,
+            "fastest_run": run_payload(standout["fastest"]) if standout["fastest"] else None,
+            "hilliest_run": run_payload(hilliest) if (hilliest := standout["hilliest"]) and hilliest.elevation_m > 0 else None,
+            "earliest_run": run_payload(standout["earliest"]) if standout["earliest"] else None,
+            "latest_run": run_payload(standout["latest"]) if standout["latest"] else None,
             "busiest_month": busiest_month,
             "biggest_week": _biggest_week(runs),
             "longest_streak": longest_streak(r.local.date() for r in runs),

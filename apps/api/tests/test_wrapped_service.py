@@ -84,6 +84,16 @@ class BuildWrappedTests(unittest.TestCase):
         self.assertFalse(race["first_time"])
         self.assertEqual(race["previous"]["delta_s"], 2478 - 2704)
 
+    def test_standouts_of_the_year_before(self):
+        before = self.wrapped["previous_highlights"]
+        own = build_wrapped(2025, self.runs, [], datetime(2025, 12, 31))["highlights"]
+        self.assertEqual(before["longest_km"], own["longest_run"]["km"])
+        self.assertEqual(before["biggest_week_km"], own["biggest_week"]["km"])
+        self.assertEqual(before["average_week_km"], own["weeks"]["average_km"])
+        self.assertEqual(before["streak_days"], own["longest_streak"]["days"])
+        self.assertEqual((before["busiest_month"], before["busiest_month_km"]), (own["busiest_month"]["month"], own["busiest_month"]["km"]))
+        self.assertIsNone(build_wrapped(2025, self.runs, [], None)["previous_highlights"])
+
     def test_previous_days_for_the_year_race(self):
         self.assertEqual(self.wrapped["previous_days"], [["2025-03-23", 10.04], ["2025-06-01", 8.0]])
         self.assertEqual(build_wrapped(2025, self.runs, [], None)["previous_days"], [])

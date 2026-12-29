@@ -111,7 +111,11 @@ def weather_summary(runs: list[Run], weather: dict[str, dict[str, Any]], label=N
             "temp_c": round(w["temp_c"]),
             "feels_c": round(w["feels_c"]),
             "rain_mm": round(w["rain_mm"], 1),
+            "km": round(run.km, 2),
         }
+
+    def km(test) -> float:
+        return round(sum(r.km for r, w in known if test(w)), 1)
 
     counts = Counter(condition(w) for _, w in known)
     bands = Counter(int(w["temp_c"] // BAND_C) for _, w in known)
@@ -120,9 +124,11 @@ def weather_summary(runs: list[Run], weather: dict[str, dict[str, Any]], label=N
     wettest = max(known, key=lambda k: k[1]["rain_mm"])
     return {
         "measured": len(known),
-        "conditions": [{"key": k, "count": counts[k]} for k in CONDITIONS],
+        "measured_km": km(lambda w: True),
+        "conditions": [{"key": k, "count": counts[k], "km": km(lambda w, k=k: condition(w) == k)} for k in CONDITIONS],
         "bands": [
-            {"min_c": b * BAND_C, "max_c": (b + 1) * BAND_C, "count": bands[b]}
+            {"min_c": b * BAND_C, "max_c": (b + 1) * BAND_C, "count": bands[b],
+             "km": km(lambda w, b=b: int(w["temp_c"] // BAND_C) == b)}
             for b in range(min(bands), max(bands) + 1)
         ],
         "coldest": describe(*coldest),
@@ -130,6 +136,7 @@ def weather_summary(runs: list[Run], weather: dict[str, dict[str, Any]], label=N
         "wettest": describe(*wettest) if wettest[1]["rain_mm"] >= RAIN_MM else None,
         "below_zero": sum(1 for _, w in known if w["temp_c"] < 0),
         "snow_ground": sum(1 for _, w in known if w["snow_depth_cm"] >= SNOW_GROUND_CM),
+        "snow_ground_km": km(lambda w: w["snow_depth_cm"] >= SNOW_GROUND_CM),
     }
 
 

@@ -1,12 +1,12 @@
 "use client";
 
 import { geoBounds, geoCentroid, geoDistance, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from "d3-geo";
-import type { FeatureCollection, Geometry } from "geojson";
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { info } from "./Details";
 import { Flag, FlagRow } from "./Flag";
-import { usePrefersReducedMotion } from "./fx";
+import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { COUNTRIES, countryAt, countryFeatureAt, type Country, type CountryInfo } from "./geo";
 import { fmtDate, fmtNumber } from "./format";
 import type { JourneyLeg, Place, Wrapped } from "./types";
@@ -21,29 +21,39 @@ const DETAIL_ZOOM = 1.6;
 
 type DetailedCountry = { f: Country; centroid: [number, number]; radius: number };
 
-/** The 50m map, loaded once in the background; only countries near the view are drawn. */
+let detail: Promise<DetailedCountry[]> | null = null;
+
+/** The 50m map, prepared once, a few countries at a time so that nothing on screen has to wait for it. */
+export function loadDetailedCountries() {
+  detail ??= (async () => {
+    const mod = await import("world-atlas/countries-50m.json");
+    const topo = (mod.default ?? mod) as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>;
+    const list: DetailedCountry[] = [];
+    for (const geometry of topo.objects.countries.geometries) {
+      if (list.length % 8 === 0) await new Promise((r) => setTimeout(r, 0));
+      const f = feature(topo, geometry) as unknown as Country;
+      const centroid = geoCentroid(f) as [number, number];
+      const [[w, s], [e, n]] = geoBounds(f);
+      const radius = Math.max(
+        geoDistance(centroid, [w, s]),
+        geoDistance(centroid, [e, n]),
+        geoDistance(centroid, [w, n]),
+        geoDistance(centroid, [e, s]),
+      );
+      list.push({ f, centroid, radius: w > e ? Math.PI : radius });
+    }
+    return list;
+  })();
+  detail.catch(() => (detail = null)); // try again next time
+  return detail;
+}
+
+/** Null until it's ready; only the countries near the view get drawn. */
 function useDetailedCountries() {
   const [countries, setCountries] = useState<DetailedCountry[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    import("world-atlas/countries-50m.json").then((mod) => {
-      if (cancelled) return;
-      const topo = (mod.default ?? mod) as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>;
-      const fc = feature(topo, topo.objects.countries) as FeatureCollection<Geometry, { name: string }>;
-      setCountries(
-        (fc.features as Country[]).map((f) => {
-          const centroid = geoCentroid(f) as [number, number];
-          const [[w, s], [e, n]] = geoBounds(f);
-          const radius = Math.max(
-            geoDistance(centroid, [w, s]),
-            geoDistance(centroid, [e, n]),
-            geoDistance(centroid, [w, n]),
-            geoDistance(centroid, [e, s]),
-          );
-          return { f, centroid, radius: w > e ? Math.PI : radius };
-        }),
-      );
-    });
+    loadDetailedCountries().then((list) => !cancelled && setCountries(list), () => {});
     return () => {
       cancelled = true;
     };
@@ -54,8 +64,10 @@ function useDetailedCountries() {
 const INTRO_SPIN_MS = 1600;
 // Extra time on a stop for each additional stay listed in its caption.
 const HOLD_PER_STAY_MS = 600;
+const MAX_STAYS = 5; // lines on a stop's card, so it stays clear of the button under it
 const ZOOM_OUT_MS = 700;
 const ZOOM_IN_MS = 1000;
+const PULL_BACK_MS = 1100;
 const NEARBY_DEG = 25; // about 2,800 km. Closer than this: pan across at country level instead of zooming out
 const DEFAULT_ZOOM = 4;
 const MIN_ZOOM = 1.6;
@@ -93,7 +105,7 @@ function placeName(p: Place, country: string | null) {
   return p.label ?? country ?? `${Math.abs(p.lat).toFixed(1)}°${p.lat >= 0 ? "N" : "S"}, ${Math.abs(p.lng).toFixed(1)}°${p.lng >= 0 ? "E" : "W"}`;
 }
 
-export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => void }) {
+export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone: () => void; onLeft: OnLeft }) {
   const places = data.places;
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -192,11 +204,27 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
       });
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+    const many = legs.length > 12;
+    const holdMs = (leg: JourneyLeg) => {
+      const big = leg.runs >= 5 || leg.races > 0;
+      const stays = Math.min(MAX_STAYS, Math.max(1, staysByPlace[leg.place]?.length ?? 1));
+      return (big ? (many ? 1800 : 2300) : many ? 1000 : 1400) + (stays - 1) * HOLD_PER_STAY_MS;
+    };
+    const flyMs = (angle: number) => Math.min(1800, Math.max(700, angle * 10));
+    const panMs = (angle: number) => Math.max(1000, angle * 60);
+    // How long each stop takes in all, for the progress bar.
+    const legMs = legs.map((leg, i) => {
+      const angle = i ? rotationAngle(centreOn(places[legs[i - 1].place]), centreOn(places[leg.place])) : 0;
+      return holdMs(leg) + (i === 0 ? ZOOM_IN_MS : angle > NEARBY_DEG ? ZOOM_OUT_MS + flyMs(angle) + ZOOM_IN_MS : panMs(angle));
+    });
+    const leftFrom = (i: number) => legMs.slice(i).reduce((sum, ms) => sum + ms, 0) + PULL_BACK_MS;
+
     async function run() {
       if (reduced || !legs.length) skipRef.current = true;
+      if (!stopped()) onLeft(INTRO_SPIN_MS + leftFrom(0));
       if (!stopped()) await animateView(centreOn(places[legs[0].place]), 1, INTRO_SPIN_MS);
-      const many = legs.length > 12;
       for (let i = 0; i < legs.length && !stopped(); i++) {
+        onLeft(leftFrom(i));
         const leg = legs[i];
         const target = centreOn(places[leg.place]);
         const targetZoom = countryZoom(placeFeatures[leg.place]);
@@ -209,19 +237,17 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
         if (i > 0 && angle > NEARBY_DEG) {
           await animateView(rotationRef.current, 1, ZOOM_OUT_MS);
           if (stopped()) break;
-          await animateView(target, 1, Math.min(1800, Math.max(700, angle * 10)), draw);
+          await animateView(target, 1, flyMs(angle), draw);
           if (stopped()) break;
           await animateView(target, targetZoom, ZOOM_IN_MS);
         } else {
-          await animateView(target, targetZoom, i === 0 ? ZOOM_IN_MS : Math.max(1000, angle * 60), draw);
+          await animateView(target, targetZoom, i === 0 ? ZOOM_IN_MS : panMs(angle), draw);
         }
         if (stopped()) break;
         setTravel(null);
         setArrived(i + 1);
         setFocus(i);
-        const big = leg.runs >= 5 || leg.races > 0;
-        const stays = Math.max(1, staysByPlace[leg.place]?.length ?? 1);
-        await wait((big ? (many ? 1800 : 2300) : many ? 1000 : 1400) + (stays - 1) * HOLD_PER_STAY_MS);
+        await wait(holdMs(leg));
       }
       if (cancelled) return;
       setTravel(null);
@@ -230,7 +256,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
       if (!skipRef.current) {
         // Pull back out to the whole globe, looking slightly down.
         const [l, p] = rotationRef.current;
-        await animateView([l, Math.max(-35, Math.min(35, p * 0.6))], 1, 1100);
+        await animateView([l, Math.max(-35, Math.min(35, p * 0.6))], 1, PULL_BACK_MS);
       }
       if (cancelled) return;
       setZoom(1);
@@ -241,11 +267,13 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [legs, places, placeFeatures, staysByPlace, reduced]);
+  }, [legs, places, placeFeatures, staysByPlace, reduced, onLeft]);
 
   useEffect(() => {
-    if (finished) onDone();
-  }, [finished, onDone]);
+    if (!finished) return;
+    onDone();
+    onLeft(0);
+  }, [finished, onDone, onLeft]);
 
   // Slow spin once everything has landed (paused while dragging).
   useEffect(() => {
@@ -269,7 +297,13 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
         .clipAngle(90),
     [r, rotation, zoom],
   );
-  const path = useMemo(() => geoPath(projection), [projection]);
+  // Tenths of a pixel are plenty, and shorter outlines are quicker to draw.
+  const path = useMemo(() => geoPath(projection).digits(1), [projection]);
+  // The detailed outlines have points enough already, so skip the slow step that adds more along curves.
+  const finePath = useMemo(
+    () => geoPath(geoOrthographic().scale(projection.scale()).translate(projection.translate()).rotate(projection.rotate()).clipAngle(90).precision(0)).digits(1),
+    [projection],
+  );
   const centre: [number, number] = [-rotation[0], -rotation[1]];
 
   const maxRuns = Math.max(1, ...places.map((p) => p.runs));
@@ -301,7 +335,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
   }
 
   function onPointerDown(e: React.PointerEvent) {
-    if (!finished) return;
+    if (!finished || e.pointerType === "touch") return; // a finger swipes to the next slide instead
     drag.current = { x: e.clientX, y: e.clientY, rot: rotationRef.current, moved: false };
     (e.target as Element).setPointerCapture?.(e.pointerId);
   }
@@ -330,6 +364,17 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
     }
   }
 
+  const about = (i: number) => {
+    const p = places[i];
+    return info(placeName(p, placeCountries[i]), [
+      ["Runs", p.runs],
+      ["Distance", `${fmtNumber(p.km)} km`],
+      p.races > 0 && ["Races", p.race_types.join(", ")],
+      ["First run", fmtDate(p.first_date, false)],
+      ["Last run", fmtDate(p.last_date, false)],
+    ]);
+  };
+
   const ranked = [...places.map((p, i) => ({ p, i }))].sort((a, b) => b.p.runs - a.p.runs).slice(0, 5);
 
   return (
@@ -353,6 +398,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
+          <i className={styles.globeHalo} style={{ width: size - 12, height: size - 12 }} aria-hidden />
           <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={styles.globe} role="img" aria-label="Globe with a pin for each place I ran">
             <defs>
               <radialGradient id="ocean" cx="40%" cy="35%" r="75%">
@@ -385,7 +431,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
             ).map((c, i) => (
               <path
                 key={`${zoom > DETAIL_ZOOM && detailed ? "d" : "c"}-${c.id ?? c.properties.name}-${i}`}
-                d={path(c) ?? ""}
+                d={(zoom > DETAIL_ZOOM && detailed ? finePath : path)(c) ?? ""}
                 className={visitedKeys.has(String(c.id ?? c.properties.name)) ? styles.landVisited : styles.land}
               />
             ))}
@@ -406,6 +452,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
               return (
                 <g
                   key={`${p.lat},${p.lng}`}
+                  data-info={about(i)}
                   transform={`translate(${xy[0]},${xy[1]})`}
                   visibility={hidden ? "hidden" : "visible"}
                 >
@@ -424,7 +471,6 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
           {focusPlace && focusLeg && (
             <div key={focus} className={styles.placeCard}>
               <span className={styles.tickerTag}>
-                {focus === 0 ? "First stop · " : ""}
                 {`Stop ${focus! + 1} of ${legs.length}`}
               </span>
               <strong className={styles.placeName}>
@@ -434,6 +480,8 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
               </strong>
               {(() => {
                 const stays = staysByPlace[focusIndex] ?? [];
+                const listed = stays.length > MAX_STAYS ? stays.slice(0, MAX_STAYS - 1) : stays;
+                const rest = stays.slice(listed.length);
                 const range = (a: string, b: string) => (a === b ? fmtDate(a) : `${fmtDate(a, false)} → ${fmtDate(b, false)}`);
                 return (
                   <>
@@ -443,7 +491,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                     </span>
                     {stays.length > 1 && (
                       <ul className={styles.stays}>
-                        {stays.map((st) => (
+                        {listed.map((st) => (
                           <li key={st.start}>
                             <span>{range(st.start, st.end)}</span>
                             <b>
@@ -451,6 +499,12 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
                             </b>
                           </li>
                         ))}
+                        {rest.length > 0 && (
+                          <li>
+                            <span>and {rest.length} more stays</span>
+                            <b>{rest.reduce((sum, st) => sum + st.runs, 0)} runs</b>
+                          </li>
+                        )}
                       </ul>
                     )}
                   </>
@@ -467,7 +521,7 @@ export default function Globe({ data, onDone }: { data: Wrapped; onDone: () => v
           </div>
           <ol className={styles.placeList}>
             {ranked.map(({ p, i }) => (
-              <li key={i}>
+              <li key={i} data-info={about(i)}>
                 <span className={styles.placeListName}>
                   <Flag country={placeInfos[i]} />
                   {placeName(p, placeCountries[i])}

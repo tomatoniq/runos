@@ -44,7 +44,7 @@ export default function SharedStory({ token }: { token: string }) {
     );
   }
   return (
-    <main className={styles.loader} style={themeStyle(theme)}>
+    <main className={styles.loader} style={themeStyle(theme)} data-skin={theme.key} data-flat={theme.flat ? "" : undefined}>
       {!problem && <Mark size={64} motion="loop" />}
       <p className={styles.loaderText}>{problem || "Lacing up…"}</p>
     </main>

@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
 import BarBuild from "./BarBuild";
 import CityHeat from "./CityHeat";
+import Details, { info, pickAt, type Picked } from "./Details";
 import { FlagRow } from "./Flag";
 import { Spot, spotName } from "./Spot";
 import { countryAt, type CountryInfo } from "./geo";
-import Globe from "./Globe";
-import { CountUp, Fit, useMotionChoice } from "./fx";
+import Globe, { loadDetailedCountries } from "./Globe";
+import { CountUp, Fit, useMotionChoice, useTimeBar } from "./fx";
 import {
   MONTHS,
   MONTHS_LONG,
@@ -25,24 +26,25 @@ import {
 } from "./format";
 import ShareButton from "./ShareButton";
 import Intensity, { intensityBy } from "./Intensity";
-import Weeks from "./Weeks";
+import Weeks, { weekByWeek } from "./Weeks";
 import Weather, { deg, Icon as WeatherIcon } from "./Weather";
+import Scale from "./Scale";
 import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weeks" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "weatherkm" | "intensity" | "beyond" | "finale" | `city-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
 const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   intro: 3500,
   totals: 7500,
-  weeks: 8500,
   weekruns: 9500,
   highlights: 9500,
   rhythm: 9500,
   weather: 9000,
+  weatherkm: 9000,
   intensity: 8000,
   beyond: 6000,
 };
@@ -74,13 +76,13 @@ export default function Story({
     if (data.races.length) list.push("races");
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
-    list.push("totals");
-    if (data.runs.length) list.push("weeks", "weekruns");
+    list.push("totals", "highlights");
+    if (data.runs.length) list.push("weekruns");
     list.push("rhythm");
     if (intensityBy(data.intensity)) list.push("intensity");
-    if (data.weather) list.push("weather");
+    if (data.weather) list.push("weather", "weatherkm");
     if (data.other_activities.length) list.push("beyond");
-    list.push("highlights", "finale");
+    list.push("finale");
     return list;
   }, [data]);
 
@@ -93,15 +95,45 @@ export default function Story({
   const cities = routes?.cities ?? null;
   const newGround = routes?.new_ground ?? null;
   const citiesFailed = routes === null;
-  const blocked = (slide === "build" && !buildDone) || (slide === "map" && !mapDone);
+  const animating = (slide === "build" && !buildDone) || (slide === "map" && !mapDone);
+  const [picked, setPicked] = useState<Picked | null>(null);
 
-  const next = useCallback(() => {
-    if (blocked) return;
-    setIndex((i) => Math.min(slides.length - 1, i + 1));
-  }, [blocked, slides.length]);
+  const next = useCallback(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), [slides.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
   const onBuildDone = useCallback(() => setBuildDone(true), []);
   const onMapDone = useCallback(() => setMapDone(true), []);
+
+  // Get the globe's detailed map ready before it's needed.
+  useEffect(() => void loadDetailedCountries().catch(() => {}), []);
+  useEffect(() => setPicked(null), [index, data]);
+  // Mark what the open card is about.
+  useEffect(() => {
+    const el = picked?.kind === "run" ? (document.querySelector(`section [data-run="${CSS.escape(picked.key)}"]`) ?? picked.el) : picked?.el;
+    el?.setAttribute("data-picked", "");
+    return () => el?.removeAttribute("data-picked");
+  }, [picked]);
+
+  // The current segment at the top fills over the slide's animations or, in video mode, for as long as it's up.
+  const { ref: barRef, reset: resetBar, left: barLeft } = useTimeBar();
+  const sectionRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => resetBar(), [index, data, resetBar]); // before a slide's own effects report their time
+  const waits = slide === "build" || slide === "map";
+  const onLeft = useCallback(
+    (ms: number) => {
+      if (!video) barLeft(ms);
+      else if (waits) barLeft(ms + VIDEO_AFTER_ANIMATION_MS);
+    },
+    [video, waits, barLeft],
+  );
+  useEffect(() => {
+    // The city maps, the build and the globe report theirs; the rest is read off the animations.
+    if (waits || cityPlace !== null || (video && slide !== "finale")) return;
+    const frame = requestAnimationFrame(() => {
+      const ends = (sectionRef.current?.getAnimations({ subtree: true }) ?? []).map((a) => Number(a.effect?.getComputedTiming().endTime)).filter(Number.isFinite);
+      barLeft(Math.max(0, ...ends));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [slide, waits, cityPlace, video, data, barLeft]);
 
   // Video mode plays itself, so a screen recording needs no taps.
   useEffect(() => {
@@ -116,9 +148,10 @@ export default function Story({
       ms = 7200 + races * 1300 + (city?.new_ground ? 2400 : 0);
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
+    barLeft(ms);
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, cityPlace, cities, buildDone, mapDone, data.races.length, slides.length]);
+  }, [video, slide, cityPlace, cities, buildDone, mapDone, data.races.length, slides.length, barLeft]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -129,17 +162,36 @@ export default function Story({
         next();
       } else if (e.key === "ArrowLeft") {
         prev();
-      }
+      } else if (e.key === "Escape") setPicked(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [next, prev]);
 
   function onTap(e: React.MouseEvent<HTMLDivElement>) {
-    if ((e.target as HTMLElement).closest("button, a")) return;
-    const x = e.clientX / window.innerWidth;
-    if (x < 0.28) prev();
-    else next();
+    const target = e.target as Element;
+    if (video || target.closest("button, a")) return;
+    const found = pickAt(target, e.clientX, e.clientY);
+    setPicked(found && found.el !== picked?.el ? found : null);
+  }
+
+  // Swiping sideways changes slide.
+  const touch = useRef<{ x: number; y: number; id: number } | null>(null);
+  const swiped = useRef(0);
+  function onPointerDown(e: React.PointerEvent) {
+    swiped.current = 0;
+    // A second finger means a pinch, not a swipe.
+    touch.current = e.pointerType === "touch" && e.isPrimary ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+  }
+  function onPointerUp(e: React.PointerEvent) {
+    const from = touch.current;
+    touch.current = null;
+    if (!from || from.id !== e.pointerId) return;
+    const dx = e.clientX - from.x;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < 1.5 * Math.abs(e.clientY - from.y)) return;
+    swiped.current = e.timeStamp;
+    if (dx < 0) next();
+    else prev();
   }
 
   // Every city keeps room for the longest key, so the map never changes size.
@@ -155,12 +207,20 @@ export default function Story({
   return (
     <div
       className={`${styles.story} ${video ? styles.video : ""}`}
-      data-theme={cityPlace !== null ? "city" : slide}
+      data-theme={cityPlace !== null ? "city" : slide === "weatherkm" ? "weather" : slide}
       data-skin={theme.key}
       data-motion={motion.forced ? "on" : undefined}
       data-flat={theme.flat ? "" : undefined}
       style={themeStyle(theme)}
+      data-details={picked ? "" : undefined}
       onClick={onTap}
+      onClickCapture={(e) => {
+        // The end of a swipe isn't a tap.
+        if (e.timeStamp - swiped.current < 400) e.stopPropagation();
+      }}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (touch.current = null)}
     >
       <div className={styles.bg} aria-hidden>
         <span />
@@ -170,7 +230,9 @@ export default function Story({
 
       <nav className={styles.progress} aria-label="Story progress">
         {slides.map((id, i) => (
-          <span key={id} className={i < index ? styles.segDone : i === index ? styles.segOn : ""} />
+          <span key={id} className={i < index ? styles.segDone : i === index ? styles.segOn : ""}>
+            {i === index && <i ref={barRef} />}
+          </span>
         ))}
       </nav>
 
@@ -191,7 +253,7 @@ export default function Story({
       {/* Outside the slide, so it stays put while slides change. */}
       {title && <p className={`${styles.kicker} ${styles.title}`}>{title}</p>}
       {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
-      <section className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
+      <section ref={sectionRef} className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
         {slide === "intro" && (
           <Fit>
             <Intro
@@ -203,29 +265,24 @@ export default function Story({
             />
           </Fit>
         )}
-        {slide === "build" && <BarBuild data={data} onDone={onBuildDone} />}
+        {slide === "build" && <BarBuild data={data} onDone={onBuildDone} onLeft={onLeft} />}
         {slide === "races" && (
           <Fit>
             <Races races={data.races} places={data.places} />
           </Fit>
         )}
-        {slide === "map" && <Globe data={data} onDone={onMapDone} />}
+        {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} legendRows={2 + mostRaces} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} legendRows={2 + mostRaces} onLeft={onLeft} />
         )}
         {slide === "totals" && (
           <Fit>
             <Totals data={data} newGround={newGround} />
           </Fit>
         )}
-        {slide === "weeks" && (
-          <Fit>
-            <Weeks data={data} />
-          </Fit>
-        )}
         {slide === "weekruns" && (
           <Fit>
-            <Weeks data={data} split />
+            <Weeks data={data} />
           </Fit>
         )}
         {slide === "highlights" && (
@@ -241,6 +298,11 @@ export default function Story({
         {slide === "intensity" && (
           <Fit>
             <Intensity m={intensityBy(data.intensity)!} year={data.year} />
+          </Fit>
+        )}
+        {slide === "weatherkm" && data.weather && (
+          <Fit>
+            <Weather weather={data.weather} byKm />
           </Fit>
         )}
         {slide === "weather" && data.weather && (
@@ -261,9 +323,16 @@ export default function Story({
       </section>
 
 
-      {slide !== "intro" && slide !== "finale" && !blocked && (
-        <div className={`${styles.hint} ${styles.noVideo}`}>tap →</div>
+      {slide !== "intro" && slide !== "finale" && !animating && !picked && (
+        <div className={`${styles.hint} ${styles.noVideo}`}>{slide === "build" ? "Tap a run for details · swipe →" : "Swipe →"}</div>
       )}
+      {/* With a mouse: buttons, which the arrow keys also work. */}
+      <nav className={`${styles.arrows} ${styles.noVideo}`} aria-label="Slides">
+        {slide === "build" && !animating && <span>Click a run for details</span>}
+        <button onClick={prev} disabled={index === 0}>← Back</button>
+        <button onClick={next} disabled={index === slides.length - 1}>Next →</button>
+      </nav>
+      {picked && <Details data={data} picked={picked} onRun={(id) => setPicked({ ...picked, kind: "run", key: id })} onClose={() => setPicked(null)} />}
     </div>
   );
 }
@@ -273,11 +342,11 @@ const TITLES: Partial<Record<SlideId, string>> = {
   races: "Race day",
   map: "Where I ran",
   totals: "The year in numbers",
-  weeks: "Week by week",
   weekruns: "Every run, week by week",
   rhythm: "My rhythm",
   intensity: "Numbers for nerds",
   weather: "Rain or shine",
+  weatherkm: "Rain or shine, by distance",
   beyond: "Beyond the run",
   highlights: "My standouts",
 };
@@ -457,7 +526,7 @@ function ThemeChips() {
   return (
     <div className={`${styles.years} ${styles.themes}`} role="group" aria-label="Theme">
       {THEMES.map((t) => (
-        <button key={t.key} className={t.key === current.key ? styles.yearOn : ""} aria-pressed={t.key === current.key} title={t.tagline} onClick={() => chooseTheme(t)}>
+        <button key={t.key} className={`${t.key === current.key ? styles.yearOn : ""} ${t.pro ? styles.proOnly : ""}`} aria-pressed={t.key === current.key} title={t.tagline} onClick={() => chooseTheme(t)}>
           {t.name}
         </button>
       ))}
@@ -509,7 +578,7 @@ function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) 
 function RaceRow({ race, where, delay }: { race: Race; where: string | null; delay: number }) {
   const best = race.previous_best_s;
   return (
-    <li className={`${styles.raceRow} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+    <li data-run={race.id} className={`${styles.raceRow} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={`${styles.raceCat} ${race.category === "Marathon" ? styles.raceCatLong : ""}`}>{race.category === "Half Marathon" ? "Half" : race.category}</span>
       <span className={styles.raceMain}>
         <strong>
@@ -554,6 +623,15 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
   );
 }
 
+function VersusLine({ versus, delay }: { versus: Versus; delay: number }) {
+  return (
+    <span className={`${styles.statVersus} ${styles.reveal}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+      {versus.change && <b className={versus.better === null ? "" : versus.better ? styles.faster : styles.slower}>{versus.change}</b>}
+      {versus.was}
+    </span>
+  );
+}
+
 type Versus = { change: string; was: string; better: boolean | null };
 
 /** "+30%" and "2025: 2,275 km". */
@@ -572,6 +650,7 @@ function Stat({
   format,
   big,
   versus,
+  more,
 }: {
   label: string;
   value: number;
@@ -582,20 +661,17 @@ function Stat({
   big?: boolean;
   /** How it compares with last year: the change, and what it was. */
   versus?: Versus | null;
+  /** What a tap on it adds. */
+  more?: [string, string][];
 }) {
   return (
-    <div className={`${styles.stat} ${big ? styles.statBig : ""} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+    <div data-info={more && info(label, more)} className={`${styles.stat} ${big ? styles.statBig : ""} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={styles.statLabel}>{label}</span>
       <span className={styles.statValue}>
         <CountUp value={value} digits={digits} delay={delay} format={format} />
         {unit && <small>{unit}</small>}
       </span>
-      {versus && (
-        <span className={`${styles.statVersus} ${styles.reveal}`} style={{ "--d": `${delay + 900}ms` } as React.CSSProperties}>
-          <b className={versus.better === null ? "" : versus.better ? styles.faster : styles.slower}>{versus.change}</b>
-          {versus.was}
-        </span>
-      )}
+      {versus && <VersusLine versus={versus} delay={delay + 900} />}
     </div>
   );
 }
@@ -608,14 +684,19 @@ function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | nul
   const hours = t.moving_s / 3600;
   const paceDelta = p && t.avg_pace_s && p.avg_pace_s ? Math.round(t.avg_pace_s - p.avg_pace_s) : null;
   const versus = (now: number, was: number | null | undefined, show: (v: number) => string) => versusLast(now, was, data.year, show);
+  const weeks = data.highlights.weeks;
+  const per = (v: number, unit: string, digits = 0): string => `${fmtNumber(v, digits)} ${unit}`;
+  const runs = Math.max(1, t.runs);
+  const km = Math.max(1, t.km);
   return (
     <div className={styles.totals}>
       <div className={styles.statGrid}>
-        <Stat big label="Distance" value={t.km} unit="km" delay={150} versus={versus(t.km, p?.km, (v) => `${fmtNumber(v)} km`)} />
-        <Stat label="Runs" value={t.runs} delay={350} versus={versus(t.runs, p?.runs, fmtNumber)} />
-        <Stat label="Time on feet" value={hours} unit="h" delay={500} versus={versus(hours, p && p.moving_s / 3600, (v) => `${fmtNumber(v)} h`)} />
-        <Stat label="Climbed" value={t.elevation_m} unit="m" delay={650} versus={versus(t.elevation_m, p?.elevation_m, (v) => `${fmtNumber(v)} m`)} />
+        <Stat more={[["Average run", per(t.km / runs, "km", 1)], ...(weeks ? [["Average week", per(weeks.average_km, "km", 1)] as [string, string]] : []), ["Per day run", per(t.km / Math.max(1, t.active_days), "km", 1)]]} big label="Distance" value={t.km} unit="km" delay={150} versus={versus(t.km, p?.km, (v) => `${fmtNumber(v)} km`)} />
+        <Stat more={[["Days with a run", String(t.active_days)], ...(weeks ? [["Runs a week", String(weeks.average_runs)] as [string, string]] : []), ["Races", String(t.races)]]} label="Runs" value={t.runs} delay={350} versus={versus(t.runs, p?.runs, fmtNumber)} />
+        <Stat more={[["Average run", per(t.moving_s / 60 / runs, "min")], ["In days", per(t.moving_s / 86400, "days", 1)]]} label="Time on feet" value={hours} unit="h" delay={500} versus={versus(hours, p && p.moving_s / 3600, (v) => `${fmtNumber(v)} h`)} />
+        <Stat more={[["Average run", per(t.elevation_m / runs, "m")], ["Per km", per(t.elevation_m / km, "m", 1)]]} label="Climbed" value={t.elevation_m} unit="m" delay={650} versus={versus(t.elevation_m, p?.elevation_m, (v) => `${fmtNumber(v)} m`)} />
         <Stat
+          more={[["Speed", per(t.avg_pace_s ? 3600 / t.avg_pace_s : 0, "km/h", 1)], ...(t.avg_hr ? [["Avg heart rate", per(t.avg_hr, "bpm")] as [string, string]] : [])]}
           label="Avg pace"
           value={t.avg_pace_s ?? 0}
           unit="/km"
@@ -631,9 +712,9 @@ function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | nul
               : null
           }
         />
-        <Stat label="Calories" value={t.calories} unit="kcal" delay={950} format={shortCount} versus={versus(t.calories, p?.calories, shortCount)} />
+        <Stat more={[["Total", per(t.calories, "kcal")], ["Average run", per(t.calories / runs, "kcal")], ["Per km", per(t.calories / km, "kcal")]]} label="Calories" value={t.calories} unit="kcal" delay={950} format={shortCount} versus={versus(t.calories, p?.calories, shortCount)} />
         {newGround && (
-          <Stat label="On new routes" value={newGround.km} unit="km" delay={1100} versus={versus(newGround.km, newGround.previous_km, (v) => `${fmtNumber(v)} km`)} />
+          <Stat more={[["Share of my distance", `${Math.round((100 * newGround.km) / km)}%`]]} label="On new routes" value={newGround.km} unit="km" delay={1100} versus={versus(newGround.km, newGround.previous_km, (v) => `${fmtNumber(v)} km`)} />
         )}
       </div>
     </div>
@@ -644,27 +725,39 @@ function Highlight({
   label,
   value,
   detail,
+  about,
+  versus,
   delay,
 }: {
   label: string;
   value: string;
   detail: React.ReactNode;
+  about: Record<string, string>;
+  versus?: Versus | null;
   delay: number;
 }) {
   return (
-    <div className={`${styles.hl} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+    <div {...about} className={`${styles.hl} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={styles.statLabel}>{label}</span>
       <span className={styles.hlValue}>{value}</span>
       <span className={styles.hlDetail}>
         {detail}
       </span>
+      {versus && <VersusLine versus={versus} delay={delay + 500} />}
     </div>
   );
 }
 
 function Highlights({ data }: { data: Wrapped }) {
   const h = data.highlights;
-  const items: { label: string; value: string; detail: React.ReactNode }[] = [];
+  const items: { label: string; value: string; detail: React.ReactNode; about: Record<string, string>; versus?: Versus | null }[] = [];
+  const p = data.previous_highlights;
+  const km = (v: number) => `${fmtNumber(v, 1)} km`;
+  const versus = (now: number, was: number | null | undefined, show: (v: number) => string) => versusLast(now, was, data.year, show);
+  // For things that are neither better nor worse.
+  const lastYear = (was: string | undefined): Versus | null => (was ? { change: "", was: `${data.year - 1}: ${was}`, better: null } : null);
+  const faster = p?.fastest_pace_s && h.fastest_run?.pace_s ? Math.round(h.fastest_run.pace_s - p.fastest_pace_s) : null;
+  const weeksOff = weekByWeek(data).filter((w) => !w.runs.length);
   const spot = (run: RunItem, extra: string) => {
     const name = spotName(run, data.places);
     return (
@@ -678,36 +771,48 @@ function Highlights({ data }: { data: Wrapped }) {
   if (h.longest_run)
     items.push({
       label: "Longest run",
+      versus: versus(h.longest_run.km, p?.longest_km, km),
+      about: { "data-run": h.longest_run.id },
       value: `${h.longest_run.km.toFixed(1)} km`,
       detail: spot(h.longest_run, fmtDate(h.longest_run.date, false)),
     });
   if (h.fastest_run)
     items.push({
       label: "Fastest run",
+      versus: p && faster !== null ? { change: faster ? `${faster < 0 ? "−" : "+"}${Math.abs(faster)}s` : "Same", was: `${data.year - 1}: ${fmtPace(p.fastest_pace_s)}/km`, better: faster ? faster < 0 : null } : null,
+      about: { "data-run": h.fastest_run.id },
       value: `${fmtPace(h.fastest_run.pace_s)} /km`,
       detail: spot(h.fastest_run, `${h.fastest_run.km.toFixed(1)} km`),
     });
   if (h.weeks)
     items.push({
       label: "Average week",
+      versus: versus(h.weeks.average_km, p?.average_week_km, km),
+      about: { "data-info": info("Average week", [["Runs", h.weeks.average_runs], ["Distance", `${fmtNumber(h.weeks.average_km, 1)} km`], ["Average run", `${fmtNumber(data.totals.km / Math.max(1, data.totals.runs), 1)} km`]]) },
       value: `${fmtNumber(h.weeks.average_km, 1)} km`,
       detail: `${h.weeks.average_runs} runs a week`,
     });
   if (h.biggest_week)
     items.push({
       label: "Biggest week",
+      versus: versus(h.biggest_week.km, p?.biggest_week_km, km),
+      about: { "data-set": `dates:${h.biggest_week.start.slice(0, 10)}_${new Date(Date.parse(`${h.biggest_week.start.slice(0, 10)}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10)}` },
       value: `${fmtNumber(h.biggest_week.km, 1)} km`,
       detail: `${h.biggest_week.runs} runs, week of ${fmtDate(h.biggest_week.start, false)}`,
     });
   if (h.longest_streak)
     items.push({
       label: "Longest streak",
+      versus: versus(h.longest_streak.days, p?.streak_days, (v) => `${v} days`),
+      about: { "data-set": `dates:${h.longest_streak.start.slice(0, 10)}_${h.longest_streak.end.slice(0, 10)}` },
       value: `${h.longest_streak.days} days`,
       detail: `${fmtDate(h.longest_streak.start, false)} → ${fmtDate(h.longest_streak.end, false)}`,
     });
   if (h.weeks)
     items.push({
       label: "Active weeks",
+      versus: lastYear(p ? `${p.active_weeks} / ${p.total_weeks}` : undefined),
+      about: { "data-info": info("Weeks without a run", weeksOff.length ? weeksOff.map((w, i) => [String(i + 1), `Week of ${fmtDate(w.start, false)}`]) : [["None", "Every week had a run"]]) },
       value: `${h.weeks.active} / ${h.weeks.total}`,
       detail:
         h.weeks.active === h.weeks.total
@@ -717,24 +822,32 @@ function Highlights({ data }: { data: Wrapped }) {
   if (h.busiest_month)
     items.push({
       label: "Busiest month",
+      versus: versus(h.busiest_month.km, p?.busiest_month_km, (v) => `${MONTHS[p!.busiest_month - 1]}, ${fmtNumber(v)} km`),
+      about: { "data-set": `month:${h.busiest_month.month}` },
       value: MONTHS_LONG[h.busiest_month.month - 1],
       detail: `${fmtNumber(h.busiest_month.km, 1)} km over ${h.busiest_month.runs} runs`,
     });
   if (h.hilliest_run)
     items.push({
       label: "Hilliest run",
+      versus: versus(h.hilliest_run.elevation_m, p?.hilliest_m, (v) => `${fmtNumber(v)} m`),
+      about: { "data-run": h.hilliest_run.id },
       value: `${fmtNumber(h.hilliest_run.elevation_m)} m`,
       detail: spot(h.hilliest_run, `${h.hilliest_run.km.toFixed(1)} km`),
     });
   if (h.earliest_run)
     items.push({
       label: "Earliest start",
+      versus: lastYear(p?.earliest),
+      about: { "data-run": h.earliest_run.id },
       value: fmtTimeOfDay(h.earliest_run.date),
       detail: spot(h.earliest_run, fmtDate(h.earliest_run.date, false)),
     });
   if (h.latest_run)
     items.push({
       label: "Latest start",
+      versus: lastYear(p?.latest),
+      about: { "data-run": h.latest_run.id },
       value: fmtTimeOfDay(h.latest_run.date),
       detail: spot(h.latest_run, fmtDate(h.latest_run.date, false)),
     });
@@ -836,8 +949,9 @@ function Rhythm({ data }: { data: Wrapped }) {
         <div className={styles.panel}>
           <span className={styles.statLabel}>Kilometres by weekday</span>
           <div className={styles.dayBars}>
+            <Scale top={maxDayKm} className={styles.scaleDays} />
             {h.weekdays.map((d, i) => (
-              <div key={d.day} className={styles.dayBar}>
+              <div key={d.day} data-set={`weekday:${d.day}`} className={styles.dayBar}>
                 <span className={`${styles.dayKm} ${styles.reveal}`} style={{ "--d": `${300 + i * 90}ms` } as React.CSSProperties}>{Math.round(d.km)}</span>
                 <span
                   className={`${styles.dayFill} ${d.day === favDay?.day ? styles.dayFav : ""}`}
@@ -852,8 +966,9 @@ function Rhythm({ data }: { data: Wrapped }) {
         <div className={styles.panel}>
           <span className={styles.statLabel}>Start time</span>
           <div className={styles.hourBars}>
+            <Scale top={maxHour} />
             {hours.map((h, i) => (
-              <div key={h.hour} className={styles.hourBar} title={`${fmtHour(h.hour)}: ${h.runs} runs`}>
+              <div key={h.hour} data-set={h.runs ? `hour:${h.hour}` : undefined} className={styles.hourBar} title={`${fmtHour(h.hour)}: ${h.runs} runs`}>
                 {h.hour === peak.hour && h.runs > 0 && (
                   <span className={`${styles.hourPeak} ${styles.reveal}`} style={{ "--d": `${250 + i * 45}ms` } as React.CSSProperties}>
                     {h.runs}
@@ -865,7 +980,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                     {
                       "--h": `${(h.runs / maxHour) * 100}%`,
                       "--d": `${250 + i * 45}ms`,
-                      background: h.hour === peak.hour ? undefined : hourColor(h.hour, theme),
+                      background: h.hour === peak.hour ? undefined : theme.pro ? "var(--a1)" : hourColor(h.hour, theme),
                     } as React.CSSProperties
                   }
                 />
@@ -890,7 +1005,7 @@ function Rhythm({ data }: { data: Wrapped }) {
           <span className={styles.statLabel}>Run length</span>
           <ul className={styles.bands}>
             {bands.map((b, i) => (
-              <li key={b.key} className={b.key === sweet.key ? styles.bandSweet : ""}>
+              <li key={b.key} data-set={`km:${b.min_km}-${b.max_km ?? ""}`} className={b.key === sweet.key ? styles.bandSweet : ""}>
                 <span className={styles.bandLabel}>{bandLabel(b)}</span>
                 <span className={styles.slotTrack}>
                   <span
@@ -903,6 +1018,13 @@ function Rhythm({ data }: { data: Wrapped }) {
                 </b>
               </li>
             ))}
+            {theme.pro && (
+              <li aria-hidden>
+                <span />
+                <Scale top={maxBand} across />
+                <span />
+              </li>
+            )}
           </ul>
         </div>
       </div>
@@ -921,7 +1043,7 @@ function Beyond({ data }: { data: Wrapped }) {
       </h2>
       <div className={styles.beyondList}>
         {items.map((a, i) => (
-          <div key={a.type} className={`${styles.beyondRow} ${styles.pop}`} style={{ "--d": `${400 + i * 140}ms` } as React.CSSProperties}>
+          <div key={a.type} data-info={info(activityLabel(a.type), [["Sessions", a.count], ["Total time", `${fmtNumber(a.moving_s / 3600, 1)} h`], ["Average session", `${fmtNumber(a.moving_s / 60 / a.count)} min`], ["Share of other training", `${Math.round((a.moving_s / 36 / otherHours))}%`]])} className={`${styles.beyondRow} ${styles.pop}`} style={{ "--d": `${400 + i * 140}ms` } as React.CSSProperties}>
             <span className={styles.beyondName}>{activityLabel(a.type)}</span>
             <span className={styles.beyondCount}>
               {a.count} session{a.count === 1 ? "" : "s"}
@@ -966,7 +1088,7 @@ function Finale({
         </div>
         <div className={styles.posterBars} aria-hidden>
           {data.months.map((m) => (
-            <span key={m.month} title={`${MONTHS[m.month - 1]}: ${m.km} km`}>
+            <span key={m.month} data-set={m.runs ? `month:${m.month}` : undefined} title={`${MONTHS[m.month - 1]}: ${m.km} km`}>
               <i
                 style={{ "--h": `${(m.km / maxKm) * 100}%`, "--d": `${300 + m.month * 60}ms` } as React.CSSProperties}
               />

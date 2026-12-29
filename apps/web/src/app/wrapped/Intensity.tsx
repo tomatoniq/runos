@@ -1,7 +1,9 @@
 "use client";
 
-import { MONTHS, fmtNumber, fmtPace } from "./format";
+import { MONTHS, MONTHS_LONG, fmtNumber, fmtPace } from "./format";
 import type { IntensityMeasure } from "./types";
+import { info } from "./Details";
+import Scale from "./Scale";
 import styles from "./wrapped.module.css";
 
 const KINDS = {
@@ -46,9 +48,12 @@ function SplitBar({ parts, delay, slim }: { parts: number[]; delay: number; slim
   );
 }
 
-function Row({ name, kind, parts, delay, slim }: { name: string | number; kind?: string; parts: number[]; delay: number; slim?: boolean }) {
+const split = (title: string, parts: number[], seconds?: number[]) =>
+  info(title, parts.map((p, i) => [EFFORTS[i], `${p}%${seconds ? ` · ${fmtNumber(seconds[i] / 3600, 1)} h` : ""}`]));
+
+function Row({ name, kind, parts, seconds, delay, slim }: { name: string | number; kind?: string; parts: number[]; seconds?: number[]; delay: number; slim?: boolean }) {
   return (
-    <div>
+    <div data-info={split(String(name), parts, seconds)}>
       <div className={styles.zoneRowHead}>
         <strong>{name}</strong>
         <span>{kind}</span>
@@ -88,9 +93,10 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
               </div>
             ))}
           </div>
-          <Row name={year} kind={KINDS[m.kind].name} parts={parts} delay={200} />
-          {m.previous && <Row name={year - 1} kind={KINDS[m.previous.kind].name} parts={shares(m.previous.seconds)} delay={450} slim />}
+          <Row name={year} kind={KINDS[m.kind].name} parts={parts} seconds={m.seconds} delay={200} />
+          {m.previous && <Row name={year - 1} kind={KINDS[m.previous.kind].name} parts={shares(m.previous.seconds)} seconds={m.previous.seconds} delay={450} slim />}
           <Row name="Textbook polarized" kind="Roughly" parts={TEXTBOOK} delay={700} slim />
+          <Scale top={100} unit="%" across />
         </div>
         <div className={styles.panel}>
           <div className={styles.zoneMonthsHead}>
@@ -100,11 +106,12 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
             </span>
           </div>
           <div className={styles.zoneMonths}>
+            <Scale top={100} unit="%" className={styles.scaleMonths} />
             {m.months.map((month, i) => {
               const month100 = shares(month);
               const any = month.some((s) => s > 0);
               return (
-                <div key={i} title={any ? `${MONTHS[i]}: ${month100.map((p, e) => `${p}% ${EFFORTS[e].toLowerCase()}`).join(", ")}` : MONTHS[i]}>
+                <div key={i} data-info={any ? split(MONTHS_LONG[i], month100, month) : undefined} title={any ? `${MONTHS[i]}: ${month100.map((p, e) => `${p}% ${EFFORTS[e].toLowerCase()}`).join(", ")}` : MONTHS[i]}>
                   <div style={{ "--d": `${500 + i * 60}ms` } as React.CSSProperties}>
                     {any && [2, 1, 0].map((e) => <span key={e} className={styles[`zone${e}`]} style={{ flexGrow: month[e] }} />)}
                   </div>

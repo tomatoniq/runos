@@ -8,6 +8,8 @@ export type Theme = {
   tagline: string;
   /** Solid colours instead of gradients and glows (see "Flat theme" in wrapped.module.css). */
   flat: boolean;
+  /** Plain white and analytical, with a scale on every chart. Only offered on computers. */
+  pro?: boolean;
   /** CSS variables applied to the story (see wrapped.module.css for what each controls). */
   vars: Record<string, string>;
   /** Pace colours: [slowest (dark), fastest (light)], blended evenly in OKLab. */
@@ -18,8 +20,8 @@ export type Theme = {
 
 const SANS = "var(--font-geist-sans), system-ui, sans-serif";
 
-/** The original look. Mirrors the defaults in wrapped.module.css. */
-const NEON_VARS: Record<string, string> = {
+/** What every theme starts from. Mirrors the defaults in wrapped.module.css. */
+const BASE_VARS: Record<string, string> = {
   "--bg": "#07070d",
   "--bg-rgb": "7 7 13",
   "--bg-image": "none",
@@ -70,18 +72,9 @@ const NEON_VARS: Record<string, string> = {
 
 export const THEMES: Theme[] = [
   {
-    key: "neon",
-    name: "Neon",
-    tagline: "The original: glowing gradients and drifting colour",
-    flat: false,
-    vars: {},
-    pace: ["#3a1fa8", "#ff9ad6"],
-    hours: "spectrum",
-  },
-  {
     key: "flat",
     name: "Flat",
-    tagline: "The same colours, solid: only the scales and the globe are shaded",
+    tagline: "Solid colours: only the scales and the globe are shaded",
     flat: true,
     vars: {
       "--glow": "0",
@@ -93,6 +86,73 @@ export const THEMES: Theme[] = [
       "--cta-bg": "#ff9ad6",
     },
     pace: ["#3a1fa8", "#ff9ad6"],
+    hours: "spectrum",
+  },
+  {
+    key: "midnight",
+    name: "Midnight",
+    tagline: "Flat on one background, with brighter purples and headings that stay put",
+    flat: true,
+    vars: {
+      "--bg": "#120e26",
+      "--glow": "0",
+      "--grain-opacity": "0",
+      "--heading-bg": "none",
+      "--heading-color": "var(--ink)",
+      "--year-bg": "none",
+      "--year-color": "#ff9ad6",
+      "--cta-bg": "#ff9ad6",
+    },
+    // At least 3:1 against the background at the slow end.
+    pace: ["#6d50ea", "#ffb8e2"],
+    hours: "spectrum",
+  },
+  {
+    key: "pro",
+    name: "Pro",
+    tagline: "Plain white, with scales on every chart. For computers",
+    flat: true,
+    pro: true,
+    vars: {
+      "--bg": "#ffffff",
+      "--bg-rgb": "255 255 255",
+      "--surface": "#ffffff",
+      "--surface-rgb": "255 255 255",
+      "--ink": "#17212e",
+      "--tint": "23 33 46",
+      "--muted": "#566375",
+      "--card": "#ffffff",
+      "--line": "#d5dbe3",
+      "--gold": "#f0b400",
+      "--gold-2": "#f0b400",
+      "--race-rgb": "240 180 0",
+      "--pink": "#1f66b5",
+      "--violet": "#1f66b5",
+      "--good": "#0b7a45",
+      "--bad": "#b8430f",
+      "--glow": "0",
+      "--grain-opacity": "0",
+      "--display": SANS,
+      "--display-weight": "650",
+      "--r-lg": "4px",
+      "--r-md": "4px",
+      "--r-sm": "2px",
+      "--r-pill": "4px",
+      "--heading-bg": "none",
+      "--heading-color": "var(--ink)",
+      "--year-bg": "none",
+      "--year-color": "var(--ink)",
+      "--cta-bg": "#1f66b5",
+      "--cta-ink": "#ffffff",
+      "--pin": "#0d3b70",
+      "--ocean-1": "#f3f7fb",
+      "--ocean-2": "#e6eef6",
+      "--ocean-3": "#d3e0ec",
+      "--land": "#c3cdd8",
+      "--visited": "#5b98d6",
+    },
+    // On white, darker means faster.
+    pace: ["#a9cdf0", "#0d3b70"],
     hours: "spectrum",
   },
 ];
@@ -118,14 +178,22 @@ function chosenTheme(): Theme {
   return chosen;
 }
 
-/** The theme picked on this device. */
+// Matches the width at which the theme's button appears (.proOnly).
+const wideScreen = () => window.matchMedia("(min-width: 900px)");
+
+/** The theme picked on this device. Pro gives way to Flat while the window is too narrow for it. */
 export function useThemeChoice(): Theme {
   return useSyncExternalStore(
     (onChange) => {
       listeners.add(onChange);
-      return () => listeners.delete(onChange);
+      const wide = wideScreen();
+      wide.addEventListener("change", onChange);
+      return () => {
+        listeners.delete(onChange);
+        wide.removeEventListener("change", onChange);
+      };
     },
-    chosenTheme,
+    () => (chosenTheme().pro && !wideScreen().matches ? themeByKey("flat") : chosenTheme()),
     () => DEFAULT_THEME,
   );
 }
@@ -185,7 +253,7 @@ export function rampColor([dark, light]: [string, string], t: number) {
 
 /** Every CSS variable for a theme, ready to put on an element's style. */
 export function themeStyle(theme: Theme): React.CSSProperties {
-  const vars: Record<string, string> = { ...NEON_VARS, ...theme.vars };
+  const vars: Record<string, string> = { ...BASE_VARS, ...theme.vars };
   // Same OKLab blend as the bars; the fallback is for browsers without "in oklab".
   vars["--pace-legend"] = `linear-gradient(90deg in oklab, ${theme.pace[0]}, ${theme.pace[1]})`;
   vars["--pace-legend-fallback"] = `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((k) => rampColor(theme.pace, k)).join(", ")})`;

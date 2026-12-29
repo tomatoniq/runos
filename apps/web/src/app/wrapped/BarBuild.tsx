@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Spot, spotName } from "./Spot";
-import { usePrefersReducedMotion } from "./fx";
+import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import {
   MONTHS,
   fmtDate,
@@ -14,7 +14,8 @@ import {
 } from "./format";
 import { useTheme } from "./themes";
 import PaceLegend from "./PaceLegend";
-import { YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace";
+import Scale from "./Scale";
+import { RACE_MS, YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace";
 import type { Race, RunItem, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -30,7 +31,7 @@ const READY_MS = 1400;
 const LAND_MS = 100; // a beat between a race landing and its pause starting
 const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
 
-export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () => void }) {
+export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDone: () => void; onLeft: OnLeft }) {
   const runs = data.runs;
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
@@ -167,6 +168,23 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
     if (ending === "end") onDone();
   }, [ending, onDone]);
 
+  // The time left, worked out afresh at each race and stage and now and then between them.
+  const stretch = Math.floor(count / 10);
+  const paused = holding !== null;
+  useEffect(() => {
+    const race = hasRace ? RACE_MS : 0;
+    const ready = hasRace ? READY_MS + race : 0;
+    if (ending === "end") onLeft(0);
+    else if (ending === "run") onLeft(race);
+    else if (ending === "ready") onLeft(ready);
+    else if (ending === "cheer") onLeft(CHEER_MS + ready);
+    else if (skipped) onLeft(1100 + CHEER_MS + ready);
+    else {
+      const races = runs.slice(stretch * 10).filter((r) => r.is_race && !held.current.has(r.id)).length;
+      onLeft((stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
+    }
+  }, [stretch, paused, ending, skipped, hasRace, runs, step, onLeft]);
+
   function skip() {
     if (finished) {
       setEnding("end");
@@ -178,7 +196,8 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
   }
 
   function onClick(e: React.MouseEvent) {
-    if (ending === "end" || (skipped && done)) return; // let the story advance
+    if (ending === "end" || (skipped && done)) return;
+    if (!holding && !racing && (e.target as Element).closest("[data-run], [data-set]")) return; // its details
     e.stopPropagation();
     if (holding) setHolding(null);
     else if (finished) setEnding(hasRace && ending !== "run" ? "run" : "end");
@@ -249,6 +268,8 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
         ref={chartRef}
         style={{ "--chart-h": `${chartH}px` } as React.CSSProperties}
       >
+        {/* The months' scale, then the running total's once the two years are racing. */}
+        {racing ? <Scale key="years" top={yearRace.top} style={{ height: chartH - 34 }} /> : <Scale key="months" top={maxKm} style={{ height: maxKm * pxPerKm }} />}
         {columns.map((col, i) => {
           const isBusiest = finished && busiest?.month === i + 1;
           const hit = newest && newest.month === i + 1 && !skipped;
@@ -259,6 +280,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
               style={{ "--month": i } as React.CSSProperties}
             >
               <span
+                data-set={monthKm[i] ? `month:${i + 1}` : undefined}
                 className={`${styles.colTotal} ${monthKm[i] ? styles.colTotalOn : ""}`}
                 style={airborne[i] ? { transform: `translateY(${airborne[i]}px)` } : undefined}
               >
@@ -286,7 +308,7 @@ export default function BarBuild({ data, onDone }: { data: Wrapped; onDone: () =
                   </div>
                 ))}
               </div>
-              <span className={styles.colLabel}>
+              <span className={styles.colLabel} data-set={monthKm[i] ? `month:${i + 1}` : undefined}>
                 {MONTHS[i].slice(0, 1)}
                 <span className={styles.colLabelRest}>{MONTHS[i].slice(1)}</span>
               </span>

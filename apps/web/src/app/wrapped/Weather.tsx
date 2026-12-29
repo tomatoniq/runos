@@ -1,7 +1,9 @@
 import { Spot } from "./Spot";
 import { CountUp } from "./fx";
-import { fmtDate } from "./format";
+import { fmtDate, fmtNumber } from "./format";
 import { countryAt } from "./geo";
+import { info } from "./Details";
+import Scale from "./Scale";
 import { rampColor } from "./themes";
 import type { WeatherMoment, WeatherYear } from "./types";
 import styles from "./wrapped.module.css";
@@ -46,9 +48,11 @@ export function Icon({ kind }: { kind: keyof typeof LABELS }) {
   );
 }
 
-function Moment({ label, value, moment, note, delay }: { label: string; value: string; moment: WeatherMoment; note?: string; delay: number }) {
+const kms = (moment: WeatherMoment) => <>{moment.km.toFixed(1)}<small>km</small></>;
+
+function Moment({ label, value, moment, note, delay }: { label: string; value: React.ReactNode; moment: WeatherMoment; note?: string; delay: number }) {
   return (
-    <div className={`${styles.wxCard} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+    <div data-run={moment.date} className={`${styles.wxCard} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={styles.statLabel}>{label}</span>
       <strong>{value}</strong>
       {note && <span className={styles.wxDetail}>{note}</span>}
@@ -60,46 +64,52 @@ function Moment({ label, value, moment, note, delay }: { label: string; value: s
   );
 }
 
-export default function Weather({ weather }: { weather: WeatherYear }) {
+/** The year's weather, counted in runs or (`byKm`) in distance. */
+export default function Weather({ weather, byKm = false }: { weather: WeatherYear; byKm?: boolean }) {
   const { coldest, hottest, wettest, bands } = weather;
-  const most = Math.max(1, ...bands.map((b) => b.count));
+  const amount = (x: { count: number; km: number }) => (byKm ? x.km : x.count);
+  const most = Math.max(1, ...bands.map(amount));
+  const share = (x: { count: number; km: number }) => `${Math.round((100 * amount(x)) / (byKm ? weather.measured_km : weather.measured))}%`;
+  const about = (title: string, x: { count: number; km: number }) =>
+    info(title, [["Runs", x.count], ["Distance", `${fmtNumber(x.km, 1)} km`], [byKm ? "Share of outdoor distance" : "Share of outdoor runs", share(x)]]);
   const runs = (n: number) => `${n} run${n === 1 ? "" : "s"}`;
-  const tiles: { key: keyof typeof LABELS; count: number }[] = weather.conditions.flatMap((c) =>
-    c.key === "snow" ? [c, { key: "ground" as const, count: weather.snow_ground }] : [c],
+  const tiles: { key: keyof typeof LABELS; count: number; km: number }[] = weather.conditions.flatMap((c) =>
+    c.key === "snow" ? [c, { key: "ground" as const, count: weather.snow_ground, km: weather.snow_ground_km }] : [c],
   );
   return (
     <div className={styles.rhythm}>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
-        From {deg(coldest.temp_c)} to {deg(hottest.temp_c)}
+        {byKm ? `${fmtNumber(weather.measured_km)} km outdoors` : `From ${deg(coldest.temp_c)} to ${deg(hottest.temp_c)}`}
       </h2>
 
-      <div className={styles.wxConditions}>
+      <div className={`${styles.wxConditions} ${byKm ? styles.wxByKm : ""}`}>
         {tiles.map((c, i) => (
-          <div key={c.key} className={`${styles.wxCondition} ${styles.pop}`} style={{ "--d": `${250 + i * 120}ms` } as React.CSSProperties}>
+          <div key={c.key} data-info={about(LABELS[c.key], c)} className={`${styles.wxCondition} ${styles.pop}`} style={{ "--d": `${250 + i * 120}ms` } as React.CSSProperties}>
             <div>
               <Icon kind={c.key} />
               <strong>
-                <CountUp value={c.count} delay={250 + i * 120} duration={1100} />
-                <small>{c.count === 1 ? "run" : "runs"}</small>
+                <CountUp value={amount(c)} delay={250 + i * 120} duration={1100} />
+                {!byKm && "×"}
               </strong>
             </div>
-            <span>{LABELS[c.key]}</span>
+            <span>{byKm ? `km ${LABELS[c.key].toLowerCase()}` : LABELS[c.key]}</span>
           </div>
         ))}
       </div>
 
       <div className={styles.panel}>
-        <span className={styles.statLabel}>Runs by temperature</span>
+        <span className={styles.statLabel}>{byKm ? "Kilometres by temperature" : "Runs by temperature"}</span>
         <div className={styles.wxBars} style={{ gridTemplateColumns: `repeat(${bands.length}, 1fr)` }}>
+          <Scale top={most} className={styles.scaleUnderLabel} />
           {bands.map((b, i) => (
-            <div key={b.min_c} title={`${deg(b.min_c)} to ${deg(b.max_c)}: ${runs(b.count)}`}>
+            <div key={b.min_c} data-info={about(`${deg(b.min_c)} to ${deg(b.max_c)}`, b)} title={`${deg(b.min_c)} to ${deg(b.max_c)}: ${runs(b.count)}`}>
               <b className={styles.reveal} style={{ "--d": `${900 + i * 70}ms` } as React.CSSProperties}>
-                {b.count || ""}
+                {b.count ? fmtNumber(amount(b)) : ""}
               </b>
               <i
                 style={
                   {
-                    height: `${(b.count / most) * 100}%`,
+                    "--share": amount(b) / most,
                     background: rampColor(COLD_TO_HOT, (b.min_c + 15) / 45),
                     "--d": `${900 + i * 70}ms`,
                   } as React.CSSProperties
@@ -119,9 +129,9 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
       </div>
 
       <div className={styles.wxCards}>
-        <Moment label="Coldest" value={`${deg(coldest.temp_c)}C`} moment={coldest} note={`Felt like ${deg(coldest.feels_c)}`} delay={1900} />
-        <Moment label="Hottest" value={`${deg(hottest.temp_c)}C`} moment={hottest} note={`Felt like ${deg(hottest.feels_c)}`} delay={2050} />
-        {wettest && <Moment label="Wettest" value={`${wettest.rain_mm} mm`} moment={wettest} note="Fell during the run" delay={2200} />}
+        <Moment label="Coldest" value={byKm ? kms(coldest) : `${deg(coldest.temp_c)}C`} moment={coldest} note={byKm ? `At ${deg(coldest.temp_c)}` : `Felt like ${deg(coldest.feels_c)}`} delay={1900} />
+        <Moment label="Hottest" value={byKm ? kms(hottest) : `${deg(hottest.temp_c)}C`} moment={hottest} note={byKm ? `At ${deg(hottest.temp_c)}` : `Felt like ${deg(hottest.feels_c)}`} delay={2050} />
+        {wettest && <Moment label="Wettest" value={byKm ? kms(wettest) : `${wettest.rain_mm} mm`} moment={wettest} note={byKm ? `In ${wettest.rain_mm} mm` : "Fell during the run"} delay={2200} />}
       </div>
       <small className={styles.wxCredit}>{runs(weather.measured)} outdoors. Weather data by Open-Meteo.com</small>
     </div>

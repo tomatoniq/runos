@@ -51,6 +51,30 @@ export function useMotionChoice() {
   return { off, forced, setForced };
 }
 
+/** Told how many ms of animation are left, whenever that's known better than before. */
+export type OnLeft = (ms: number) => void;
+
+/** A bar that fills steadily to reach the end when the time left runs out. */
+export function useTimeBar() {
+  const ref = useRef<HTMLElement>(null);
+  const state = useRef<{ from: number; at: number; ms: number; run: Animation | null }>({ from: 0, at: 0, ms: 0, run: null });
+  const [bar] = useState(() => ({
+    reset() {
+      state.current.run?.cancel();
+      state.current = { from: 0, at: performance.now(), ms: Infinity, run: null };
+    },
+    left(ms: number) {
+      const now = performance.now();
+      const s = state.current;
+      const reached = s.from + (1 - s.from) * (s.ms > 0 ? Math.min(1, (now - s.at) / s.ms) : 1);
+      s.run?.cancel();
+      const run = ref.current?.animate([{ transform: `scaleX(${reached})` }, { transform: "scaleX(1)" }], { duration: Math.max(150, ms), fill: "forwards" }) ?? null;
+      state.current = { from: reached, at: now, ms: Math.max(150, ms), run };
+    },
+  }));
+  return { ref, ...bar };
+}
+
 /** Animate from 0 to `target` (ease-out), starting after `delay` ms. */
 export function useCountUp(target: number, duration = 1600, delay = 0) {
   const reduced = usePrefersReducedMotion();

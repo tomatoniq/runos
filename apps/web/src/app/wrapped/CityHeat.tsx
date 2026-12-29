@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Flag } from "./Flag";
-import { usePrefersReducedMotion } from "./fx";
+import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { fmtNumber } from "./format";
 import { countryAt } from "./geo";
 import { rampColor, useTheme } from "./themes";
@@ -21,6 +21,7 @@ const HOT_AT = 14; // passes along the same street before it's at its brightest
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
 const RACE_OPACITY = 0.8; // so well-run streets show through
+const NEW_RAMP_PRO: [string, string] = ["#6cc79b", "#0b6b3c"]; // on white, darker means more
 const NEW_RAMP: [string, string] = ["#0f7a4d", "#7dffb3"]; // new ground: dark to light green, like the heat
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
@@ -53,6 +54,13 @@ function span(samples: number[], keep: number): [number, number] {
   const s = [...samples].sort((a, b) => a - b);
   const cut = (1 - keep) / 2;
   return [s[Math.floor(cut * (s.length - 1))], s[Math.ceil((1 - cut) * (s.length - 1))]];
+}
+
+/** The whole extent, unless a few far-flung stretches would make everything else much smaller. */
+function frame(samples: number[], keep: number): [number, number] {
+  const main = span(samples, keep);
+  const all = samples.reduce<[number, number]>(([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)], main);
+  return all[1] - all[0] <= 1.3 * (main[1] - main[0]) ? all : main;
 }
 
 type Water = { areas: Pt[][][]; rivers: Pt[][] } | null;
@@ -116,8 +124,8 @@ function prepare(city: CityRoutes, place: Place): Prepared {
     raceXs.push(centre[0]);
     raceYs.push(centre[1]);
   }
-  const [x0, x1] = span(xs.length ? xs : raceXs, 0.95);
-  const [y0, y1] = span(ys.length ? ys : raceYs, 0.95);
+  const [x0, x1] = frame(xs.length ? xs : raceXs, 0.95);
+  const [y0, y1] = frame(ys.length ? ys : raceYs, 0.95);
   return {
     water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
     fresh: city.new_ground?.fresh.map(toXY) ?? [],
@@ -133,9 +141,9 @@ function prepare(city: CityRoutes, place: Place): Prepared {
   };
 }
 
-type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; legendRows: number };
+type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; legendRows: number; onLeft: OnLeft };
 
-export default function CityHeat({ city, place, year, failed, legendRows }: Props) {
+export default function CityHeat({ city, place, year, failed, legendRows, onLeft }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -179,8 +187,9 @@ export default function CityHeat({ city, place, year, failed, legendRows }: Prop
 
     const [x0, y0, x1, y1] = prepared.box;
     const pad = 18 * dpr;
-    const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - pad * 2) / Math.max(500, y1 - y0));
-    const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, H / 2 + (p[1] - (y0 + y1) / 2) * scale];
+    const foot = 52 * dpr; // the scale and the credit
+    const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - pad - foot) / Math.max(500, y1 - y0));
+    const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, (H + pad - foot) / 2 + (p[1] - (y0 + y1) / 2) * scale];
     const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
     setScaleBar({ km: barKm, px: (barKm * 1000 * scale) / dpr });
 
@@ -212,14 +221,14 @@ export default function CityHeat({ city, place, year, failed, legendRows }: Prop
     };
     const total = (lines: Pt[][]) => lines.reduce((sum, l) => sum + lengthOf(l), 0);
 
-    // Heat value -> colour: the ramp's dark-to-light, ending near white.
+    // Heat value -> colour: the ramp's dark-to-light, ending near white (except on a white page).
     const colours = (ramp: [string, string]) => {
       const lut = new Uint8ClampedArray(256 * 4);
       for (let v = 1; v < 256; v++) {
         const passes = v / PASS;
         const t = Math.min(1, Math.log(Math.max(1, passes)) / Math.log(HOT_AT));
         const [r, g, b] = (rampColor(ramp, 0.18 + 0.82 * t).match(/\d+/g) ?? []).map(Number);
-        const white = Math.max(0, t - 0.75) * 2.4;
+        const white = theme.pro ? 0 : Math.max(0, t - 0.75) * 2.4;
         lut[v * 4] = r + (255 - r) * white;
         lut[v * 4 + 1] = g + (255 - g) * white;
         lut[v * 4 + 2] = b + (255 - b) * white;
@@ -254,7 +263,7 @@ export default function CityHeat({ city, place, year, failed, legendRows }: Prop
       if (!nctx) return null;
       const image = nctx.createImageData(W, H);
       const pixels = new Uint32Array(image.data.buffer);
-      const green = colours(NEW_RAMP);
+      const green = colours(theme.pro ? NEW_RAMP_PRO : NEW_RAMP);
       const src = hctx.getImageData(0, 0, W, H).data;
       for (let i = 0; i < pixels.length; i++) pixels[i] = green[src[i * 4]];
       nctx.putImageData(image, 0, 0);
@@ -291,6 +300,7 @@ export default function CityHeat({ city, place, year, failed, legendRows }: Prop
     const endAt = prepared.fresh.length ? newAt + NEW_MS : newAt - NEW_PAUSE_MS;
     let frame = 0;
     const start = performance.now() + 500;
+    onLeft(reduced ? 0 : 500 + endAt);
     const pulse = (sinceNew: number) => {
       const green = 0.5 + 0.5 * Math.cos((2 * Math.PI * sinceNew) / PULSE_MS);
       ctx.clearRect(0, 0, W, H);
@@ -350,7 +360,7 @@ export default function CityHeat({ city, place, year, failed, legendRows }: Prop
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [prepared, size, reduced, theme]);
+  }, [prepared, size, reduced, theme, onLeft]);
 
   return (
     <div className={styles.city}>
