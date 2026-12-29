@@ -719,6 +719,21 @@
 }
 @keyframes holdBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
+/* A race's card over the chart while the runs keep dropping. */
+.raceFloat { position: absolute; inset: 0; z-index: 6; pointer-events: none; animation: reveal 0.25s ease, cardOut var(--fade) ease var(--hold) forwards; }
+.raceFloat svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.raceFloat line { stroke: var(--gold); stroke-width: 1.5; }
+.raceFloat circle { fill: var(--gold); stroke: var(--bg); stroke-width: 1; }
+.raceFloat > div { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); }
+.raceFloat .tickerTag { color: var(--gold); letter-spacing: 0.04em; justify-content: space-between; }
+[data-skin="road"] .raceFloat .tickerTag { letter-spacing: 0; }
+.raceFloat .tickerName { font-size: 14px; }
+.raceFloat .raceTime { margin: 0; line-height: 1.05; font-size: 22px; text-shadow: none; }
+[data-skin="midnight"] .raceFloat .raceTime { font-size: 18px; }
+.raceFloat .raceTickerLine { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; margin-top: 0; font-size: 13px; }
+[data-skin="pro"] .raceFloat .tickerTag { color: #855d00; }
+@keyframes cardOut { to { opacity: 0; } }
+
 /* ---------- Races ---------- */
 
 .races { max-width: 1100px; width: 100%; margin: auto; }
@@ -995,7 +1010,7 @@
 .cityCredit { text-shadow: 0 0 4px rgb(var(--bg-rgb)), 0 0 4px rgb(var(--bg-rgb)); font-size: var(--t-credit); position: absolute; left: 12px; bottom: 8px; color: var(--muted); opacity: 0.6; }
 /* White ring and dot: yellow is for races. */
 .centreMark { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(#fff 0 2px, rgb(0 0 0 / 0.55) 2.8px); }
-.cityMap .centreMark { position: absolute; width: 17px; height: 17px; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.65); }
+.cityMap .centreMark { position: absolute; width: 12px; height: 12px; border-width: 1.5px; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.65); }
 .cityEmpty { font-size: var(--t-body); position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); }
 /* One row each, with room kept for the longest key of any city, so every map is the same size. */
 .cityLegend { font-size: var(--t-small); line-height: 18px; min-height: calc(var(--rows) * 22px - 4px); display: flex; flex-direction: column; gap: 4px; color: var(--muted); }

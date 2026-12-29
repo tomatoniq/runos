@@ -250,18 +250,18 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     else {
       const css = (p: Pt) => px(p).map((v) => v / dpr) as Pt;
       ctx.font = `${LABEL_FONT} ${getComputedStyle(canvas).fontFamily}`;
-      const label = (name: string, route: Pt[]) => ({ name, width: Math.ceil(ctx.measureText(name).width) + 8, route: route.map(css) });
+      const label = (name: string, route: Pt[][]) => ({ name, width: Math.ceil(ctx.measureText(name).width) + 8, route: route.map((l) => l.map(css)) });
       const routes = [...prepared.runs.flat(), ...prepared.races.flatMap((r) => r.lines)].map((l) => l.map(css));
       const area: [number, number, number, number] = [10, theme.fullMaps ? 164 : 10, w - 10, h - foot / dpr];
       const place = (labels: ReturnType<typeof label>[]) => placeLabels(labels, routes, prepared.centre && css(prepared.centre), area);
       // Points at the longest new stretch that has room for it.
       let fresh: MapLabel[] = [];
       for (const stretch of [...prepared.fresh].sort((a, b) => lengthOf(b) - lengthOf(a))) {
-        fresh = place([label(`${fmtNumber(prepared.newKm)} km of new trails`, stretch)]);
+        fresh = place([label(`${fmtNumber(prepared.newKm)} km of new trails in ${year}`, [stretch])]);
         if (fresh.length) break;
       }
       setNames((last) => ({
-        races: place(prepared.races.map((r) => label(r.name, r.lines.flat()))),
+        races: place(prepared.races.map((r) => label(r.name, r.lines))),
         fresh,
         key: (last?.key ?? 0) + 1, // so they start again with the drawing
         startMs: 500 + (prepared.before.length ? BEFORE_MS : 0) + (prepared.runs.length ? DRAW_MS : 0),
@@ -411,7 +411,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [prepared, size, reduced, theme, legendRows, onLeft]);
+  }, [prepared, size, reduced, theme, legendRows, year, onLeft]);
 
   const leadMs = prepared?.before.length ? BEFORE_MS : 0;
   return (

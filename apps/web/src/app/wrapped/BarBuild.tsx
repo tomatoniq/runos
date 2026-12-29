@@ -31,7 +31,8 @@ const READY_MS = 1400;
 const LAND_MS = 100; // a beat between a race landing and its pause starting
 const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
 
-export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDone: () => void; onLeft: OnLeft }) {
+/** `flowing`: races don't stop the runs from dropping. Each gets a card over the chart instead, pointing at its block. */
+export default function BarBuild({ data, onDone, onLeft, flowing = false }: { data: Wrapped; onDone: () => void; onLeft: OnLeft; flowing?: boolean }) {
   const runs = data.runs;
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
@@ -90,7 +91,7 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
     const last = runs[count - 1];
     if (holding) {
       timer = window.setTimeout(() => setHolding(null), HOLD_MS);
-    } else if (last?.is_race && !skipped && !held.current.has(last.id) && racesById.has(last.id)) {
+    } else if (!flowing && last?.is_race && !skipped && !held.current.has(last.id) && racesById.has(last.id)) {
       if (!allDown) return; // still falling: this runs again when it lands
       timer = window.setTimeout(() => {
         held.current.add(last.id);
@@ -102,7 +103,7 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
       timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : step);
     }
     return () => window.clearTimeout(timer);
-  }, [count, allDown, done, holding, skipped, runs, racesById, step, onDone]);
+  }, [count, allDown, done, holding, skipped, flowing, runs, racesById, step, onDone]);
 
   // Told by the blocks' own animations rather than a timer, so text can't get ahead on a slow device.
   const runIndex = useMemo(() => new Map(runs.map((r, i) => [r.id, i])), [runs]);
@@ -137,7 +138,7 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
   // Both ends of a block sit on whole pixels, so the gaps between them are all the same. Worked out in the
   // browser's own units (1/64px), or a tall stack's rounding would add up to a pixel.
   const px = pixel();
-  const heights = useMemo(() => {
+  const stacked = useMemo(() => {
     const unit = (v: number) => Math.round(v * 64) / 64;
     const gap = Math.floor(px * 64 + 0.001) / 64;
     const km = Array<number>(12).fill(0);
@@ -148,25 +149,53 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
         km[m] += run.km;
         const top = Math.max(edge[m] + gap + gap, unit(Math.round((km[m] * pxPerKm) / px) * px));
         const height = top - edge[m] - gap;
+        const from = edge[m];
         edge[m] = top;
-        return [run.id, height];
+        return [run.id, { from, height }];
       }),
     );
   }, [runs, pxPerKm, px]);
-  const blockHeight = (run: RunItem) => heights.get(run.id) ?? 2;
+  const blockHeight = (run: RunItem) => stacked.get(run.id)?.height ?? 2;
   // Falling runs already take up their space, so hold each total down on top of what has landed.
   const airborne = Array<number>(12).fill(0);
   if (!skipped) for (const run of falling.slice(settled)) airborne[run.month - 1] += blockHeight(run) + px;
   const totalKm = monthKm.reduce((a, b) => a + b, 0);
   const busiest = data.highlights.busiest_month;
   const lastRun = runs[runs.length - 1];
-  const racePending = !skipped && lastRun?.is_race && racesById.has(lastRun.id) && !held.current.has(lastRun.id);
+  const racePending = !flowing && !skipped && lastRun?.is_race && racesById.has(lastRun.id) && !held.current.has(lastRun.id);
   const finished = settled >= runs.length && !holding && !racePending;
   // One card per run: it appears as that run lands and stays until the next one lands. A race's
   // card leaves when its pause ends instead, so it isn't still up while the next runs fall.
   const latest = landed[landed.length - 1];
-  const shownRace = latest?.is_race ? (racesById.get(latest.id) ?? null) : null;
+  const shownRace = !flowing && latest?.is_race ? (racesById.get(latest.id) ?? null) : null;
   const raceLeaving = !!shownRace && !holding && held.current.has(shownRace.id);
+
+  // Flowing: a card for each race as it lands, where the chart is emptiest, for as long as the pause would be.
+  const [cards, setCards] = useState<RaceCard[]>([]);
+  const carded = useRef(0); // runs already looked at
+  useEffect(() => {
+    if (!flowing) return;
+    if (skipped) {
+      setCards([]);
+      return;
+    }
+    const fresh = runs.slice(carded.current, settled).filter((run) => racesById.has(run.id));
+    carded.current = Math.max(carded.current, settled);
+    for (const run of fresh) {
+      const block = stacked.get(run.id);
+      if (!block) continue;
+      // How high each month will be by the time the card has gone, and which will have runs falling into them.
+      const coming = runs.slice(settled, settled + Math.ceil((HOLD_MS + CARD_FADE_MS) / step));
+      const tops = Array<number>(12).fill(0);
+      for (const r of [...runs.slice(0, settled), ...coming]) {
+        const b = stacked.get(r.id);
+        if (b) tops[r.month - 1] = b.from + b.height + 18; // and its total
+      }
+      const falling = new Set(coming.map((r) => r.month - 1));
+      setCards((shown) => [...shown, placeCard(run, block, tops, falling, shown, chartW, chartH)]);
+      window.setTimeout(() => setCards((shown) => shown.filter((c) => c.id !== run.id)), HOLD_MS + CARD_FADE_MS);
+    }
+  }, [flowing, skipped, settled, runs, racesById, stacked, step, chartW, chartH]);
 
   // The ending: a celebration, then this year against last year, day by day.
   const [ending, setEnding] = useState<YearRacePhase>("wait");
@@ -205,9 +234,9 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
     else if (skipped) onLeft(1100 + CHEER_MS + ready);
     else {
       const races = runs.slice(stretch * 10).filter((r) => r.is_race && !held.current.has(r.id)).length;
-      onLeft((stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
+      onLeft((stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + (flowing ? 0 : races * (HOLD_MS + LAND_MS + 500)) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
     }
-  }, [stretch, paused, ending, skipped, hasRace, runs, step, onLeft]);
+  }, [stretch, paused, ending, skipped, hasRace, flowing, runs, step, onLeft]);
 
   function skip() {
     if (finished) {
@@ -251,7 +280,7 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
             paused={holding?.id === shownRace.id}
             leaving={raceLeaving}
           />
-        ) : latest && !latest.is_race && !finished && !skipped ? (
+        ) : latest && (flowing || !latest.is_race) && !finished && !skipped ? (
           // Same key for every run: only the text changes. Fading each one in left them all
           // half see-through, as the next lands before the fade is over.
           <div key="run" className={styles.ticker}>
@@ -318,7 +347,7 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
                     data-run={run.id}
                     className={`${styles.block} ${run.is_race ? styles.blockRace : ""} ${run.indoor ? styles.blockIndoor : ""} ${
                       skipped ? styles.blockQuick : run.id === lastRun.id ? styles.blockLast : ""
-                    } ${holding?.id === run.id ? styles.blockFocus : ""}`}
+                    } ${holding?.id === run.id || cards.some((c) => c.id === run.id) ? styles.blockFocus : ""}`}
                     style={
                       {
                         height: `${blockHeight(run)}px`,
@@ -339,6 +368,17 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
             </div>
           );
         })}
+        {cards.map((c) => (
+          <div key={c.id} className={styles.raceFloat} style={{ "--hold": `${HOLD_MS}ms`, "--fade": `${CARD_FADE_MS}ms` } as React.CSSProperties}>
+            <svg aria-hidden>
+              <line x1={c.block[0]} y1={c.block[1]} x2={c.edge[0]} y2={c.edge[1]} />
+              <circle cx={c.block[0]} cy={c.block[1]} r={3.5} />
+            </svg>
+            <div style={{ left: c.left, top: c.top, width: c.width, height: CARD_H }}>
+              <RaceSummary race={racesById.get(c.id)!} where={spotName(racesById.get(c.id)!, data.places)} number={data.races.findIndex((r) => r.id === c.id) + 1} total={data.races.length} short />
+            </div>
+          </div>
+        ))}
         {racing && <YearLines phase={ending} race={yearRace} year={data.year} width={chartW} height={chartH} />}
       </div>
 
@@ -356,16 +396,63 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
   );
 }
 
-/** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
-function RaceTicker({ race, where, number, total, paused, leaving }: { race: Race; where: string | null; number: number; total: number; paused: boolean; leaving: boolean }) {
+type Point = [number, number];
+type RaceCard = { id: string; left: number; top: number; width: number; block: Point; edge: Point };
+const CARD_H = 84;
+const CARD_FADE_MS = 500;
+const CARD_ABOVE = 30; // how far a card can reach into the free strip above the chart
+
+/** Whether a line passes over a card. */
+function crosses(from: Point, to: Point, card: { left: number; top: number; width: number }) {
+  return Array.from({ length: 15 }, (_, i) => (i + 0.5) / 15).some((t) => {
+    const x = from[0] + (to[0] - from[0]) * t;
+    const y = from[1] + (to[1] - from[1]) * t;
+    return x > card.left - 4 && x < card.left + card.width + 4 && y > card.top - 4 && y < card.top + CARD_H + 4;
+  });
+}
+
+/** Where a race's card covers as little of the chart as possible, near its block. In pixels from the chart's top left. */
+function placeCard(run: RunItem, block: { from: number; height: number }, tops: number[], falling: Set<number>, others: RaceCard[], W: number, H: number): RaceCard {
+  const width = Math.min(236, Math.round(W * 0.64));
+  const column = W / 12;
+  const gap = Math.min(12, Math.max(3, W / 100)); // about the space between columns
+  // The race's own block, which the card must leave in view, and room for a line to it.
+  const [x0, x1] = [(run.month - 1) * column, run.month * column - gap];
+  const [y0, y1] = [H - block.from - block.height, H - block.from];
+  const at: Point = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const nearest = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  let best = { cost: Infinity, left: 0, top: 0 };
+  for (let left = 0; left <= W - gap - width; left += Math.max(4, column / 3))
+    for (let top = -CARD_ABOVE; top <= H - CARD_H - 8; top += 7) {
+      let cost = left < x1 + 14 && left + width + 14 > x0 && top < y1 + 14 && top + CARD_H + 14 > y0 ? 40000 : 0;
+      for (const o of others) {
+        const wide = Math.min(left + width, o.left + o.width) - Math.max(left, o.left) + 8;
+        const high = Math.min(top, o.top) + CARD_H - Math.max(top, o.top) + 8;
+        if (wide > 0 && high > 0) cost += 50000 + wide * high * 10;
+        if (crosses(at, [nearest(at[0], left, left + width), nearest(at[1], top, top + CARD_H)], o) || crosses(o.block, o.edge, { left, top, width })) cost += 20000;
+      }
+      for (let m = 0; m < 12; m++) {
+        const across = Math.min(left + width, (m + 1) * column) - Math.max(left, m * column);
+        if (across <= 0) continue;
+        cost += across * Math.max(0, Math.min(CARD_H, top + CARD_H - (H - tops[m])));
+        if (falling.has(m)) cost += across * CARD_H * 0.35;
+      }
+      cost += 10 * Math.hypot(left + width / 2 - at[0], top + CARD_H / 2 - at[1]);
+      if (cost < best.cost) best = { cost, left, top };
+    }
+  const { left, top } = best;
+  // The line goes from the side of the block that faces the card.
+  const edge: Point = [nearest(at[0], left, left + width), nearest(at[1], top, top + CARD_H)];
+  return { id: run.id, left, top, width, block: [nearest(edge[0], x0, x1), nearest(edge[1], y0, y1)], edge };
+}
+
+/** What a race's card says. Full details are on the Races slide. */
+function RaceSummary({ race, where, number, total, short }: { race: Race; where: string | null; number: number; total: number; short?: boolean }) {
   const { plain } = useTheme();
   return (
-    <div
-      className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${leaving ? styles.tickerLeaving : ""}`}
-      style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}
-    >
+    <>
       <span className={`${styles.tickerTag} ${styles.raceTickerTop}`}>
-        Race {number} of {total} · {race.category}
+        Race {number} of {total} · {short && race.category === "Half Marathon" ? "Half" : race.category}
         {race.first_time ? (
           <span className={styles.pb}>{plain ? "First" : "Debut"}</span>
         ) : race.is_pb ? (
@@ -379,6 +466,18 @@ function RaceTicker({ race, where, number, total, paused, leaving }: { race: Rac
         <span className={styles.raceTime}>{fmtDuration(race.time_s)}</span>
         <Spot at={race} name={where} />
       </span>
+    </>
+  );
+}
+
+/** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
+function RaceTicker({ race, where, number, total, paused, leaving }: { race: Race; where: string | null; number: number; total: number; paused: boolean; leaving: boolean }) {
+  return (
+    <div
+      className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${leaving ? styles.tickerLeaving : ""}`}
+      style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}
+    >
+      <RaceSummary race={race} where={where} number={number} total={total} />
       {paused && (
         <span className={styles.holdBarMini}>
           <span />

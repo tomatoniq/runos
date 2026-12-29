@@ -33,7 +33,7 @@ import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
+type SlideId = "intro" | "build" | "buildflow" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -91,11 +91,13 @@ export default function Story({
     if (intensityBy(data.intensity)) list.push("intensity");
     if (data.weather) list.push("weather");
     if (data.other_activities.length) list.push("beyond");
+    list.push("buildflow");
     return list;
   }, [data, sharedToken]);
 
   const [index, setIndex] = useState(0);
   const [buildDone, setBuildDone] = useState(false);
+  const [flowDone, setFlowDone] = useState(false);
   const [mapDone, setMapDone] = useState(false);
   const slide = slides[index];
   const last = index === slides.length - 1;
@@ -105,12 +107,14 @@ export default function Story({
   const cities = routes?.cities ?? null;
   const newGround = routes?.new_ground ?? null;
   const citiesFailed = routes === null;
-  const animating = (slide === "build" && !buildDone) || (slide === "map" && !mapDone);
+  const building = slide === "build" || slide === "buildflow";
+  const animating = (slide === "build" && !buildDone) || (slide === "buildflow" && !flowDone) || (slide === "map" && !mapDone);
   const [picked, setPicked] = useState<Picked | null>(null);
 
   const next = useCallback(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), [slides.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
   const onBuildDone = useCallback(() => setBuildDone(true), []);
+  const onFlowDone = useCallback(() => setFlowDone(true), []);
   const onMapDone = useCallback(() => setMapDone(true), []);
 
   // Get the globe's detailed map ready before it's needed.
@@ -127,7 +131,7 @@ export default function Story({
   const { ref: barRef, reset: resetBar, left: barLeft } = useTimeBar();
   const sectionRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => resetBar(), [index, data, resetBar]); // before a slide's own effects report their time
-  const waits = slide === "build" || slide === "map";
+  const waits = building || slide === "map";
   const onLeft = useCallback(
     (ms: number) => {
       if (!video) barLeft(ms);
@@ -150,6 +154,7 @@ export default function Story({
     if (!video) return;
     let ms: number | undefined;
     if (slide === "build") ms = buildDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
+    else if (slide === "buildflow") return; // the last one: it stays
     else if (slide === "map") ms = mapDone ? VIDEO_AFTER_ANIMATION_MS + 500 : undefined;
     else if (slide === "races") ms = 4500 + Math.min(data.races.length, 8) * 500;
     else if (cityPlace !== null) {
@@ -209,12 +214,13 @@ export default function Story({
   const title =
     cityPlace !== null
       ? theme.fullMaps ? "Routes in" : "My routes in"
-      : slide === "build"
+      : building
         ? theme.plain ? `Every run in ${data.year}` : `${data.year}, one run at a time`
         : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
 
   function replay() {
     setBuildDone(false);
+    setFlowDone(false);
     setMapDone(false);
     setIndex(0);
   }
@@ -222,7 +228,7 @@ export default function Story({
   return (
     <div
       className={`${styles.story} ${video ? styles.video : ""}`}
-      data-theme={cityPlace !== null ? "city" : slide}
+      data-theme={cityPlace !== null ? "city" : building ? "build" : slide}
       data-skin={theme.key}
       data-motion={motion.forced ? "on" : undefined}
       data-flat={theme.flat ? "" : undefined}
@@ -281,6 +287,7 @@ export default function Story({
           </Fit>
         )}
         {slide === "build" && <BarBuild data={data} onDone={onBuildDone} onLeft={onLeft} />}
+        {slide === "buildflow" && <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} flowing />}
         {slide === "races" && (
           <Fit>
             <Races races={data.races} places={data.places} />
@@ -328,7 +335,7 @@ export default function Story({
       </section>
 
 
-      {last && !video && !picked && (
+      {last && !video && !animating && !picked && (
         <button className={`${styles.ghostBtn} ${styles.startAgain}`} onClick={replay}>Start again</button>
       )}
       {slide !== "intro" && !last && !animating && !picked && (
@@ -336,7 +343,7 @@ export default function Story({
       )}
       {/* With a mouse: buttons, which the arrow keys also work. */}
       <nav className={`${styles.arrows} ${styles.noVideo}`} aria-label="Slides">
-        {slide === "build" && !animating && <span>Click a run for details</span>}
+        {building && !animating && <span>Click a run for details</span>}
         <button onClick={prev} disabled={index === 0}>← Back</button>
         <button onClick={next} disabled={last}>Next →</button>
       </nav>
