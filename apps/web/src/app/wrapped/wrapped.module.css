@@ -387,6 +387,8 @@
   gap: 6px;
 }
 .buildTotal > .num { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: var(--t-title); line-height: 1; }
+.buildTotal { transition: opacity 0.4s ease; }
+.totalWaiting { opacity: 0; } /* nothing to count until the runs drop */
 .buildTotal small { font-size: var(--t-name); font-weight: 700; color: var(--muted); }
 .buildCount {
   font-size: var(--t-body);

@@ -48,7 +48,7 @@ function upTo(points: Point[], t: number): { line: Point[]; km: number } {
 export type YearRaceState = { months: number; now: number; before: number; over: boolean };
 
 /** This year and last year, and how far through January-December the race has got. */
-export function useYearRace(data: Wrapped, phase: YearRacePhase, onEnd: () => void) {
+export function useYearRace(data: Wrapped, phase: YearRacePhase, onEnd: () => void, raceMs = RACE_MS) {
   const lines = useMemo(() => {
     // A year still in progress stops at its latest day; last year carries on to December.
     const until = data.as_of?.startsWith(String(data.year)) ? monthsIn(data.as_of) : 12;
@@ -65,14 +65,14 @@ export function useYearRace(data: Wrapped, phase: YearRacePhase, onEnd: () => vo
     let start: number | null = null;
     const tick = (time: number) => {
       start ??= time;
-      const p = Math.min(1, (time - start) / RACE_MS);
+      const p = Math.min(1, (time - start) / raceMs);
       setProgress(p);
       if (p < 1) frame = requestAnimationFrame(tick);
       else onEnd();
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [phase, onEnd]);
+  }, [phase, onEnd, raceMs]);
 
   const months = phase === "end" ? 12 : phase === "run" ? progress * 12 : 0;
   const now = upTo(lines.now, months);

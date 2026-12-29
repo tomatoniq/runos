@@ -28,7 +28,10 @@ const MAX_STEP = 450;
 // The celebration's own steps are timed in the stylesheet (.chartCheer, .cheer) to fit CHEER_MS.
 const CHEER_MS = 4100;
 const READY_MS = 1400;
-const RESULT_MS = 2200; // flowing: a look at how the two years compare
+// Flowing: the two years on the start line and their race, 6 seconds in all, then a look at the result.
+const OPENING_READY_MS = 800;
+const OPENING_RACE_MS = 5200;
+const RESULT_MS = 2000;
 const CLEAR_MS = 700; // and their lines fading away, before the runs
 const LAND_MS = 100; // a beat between a race landing and its pause starting
 const CARD_SLOWDOWN = 2.5; // flowing: how much slower runs drop while a race's card is up
@@ -209,9 +212,9 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
   const [ending, setEnding] = useState<YearRacePhase>("wait");
   const endRace = useCallback(() => (flowing ? setOpening("end") : setEnding("end")), [flowing]);
   const racePhase: YearRacePhase = !flowing ? ending : opening === "ready" || opening === "run" ? opening : "end";
-  const yearRace = useYearRace(data, racePhase, endRace);
+  const yearRace = useYearRace(data, racePhase, endRace, flowing ? OPENING_RACE_MS : undefined);
   useEffect(() => {
-    const [wait, next] = opening === "ready" ? ([READY_MS, "run"] as const) : opening === "end" ? ([RESULT_MS, "clearing"] as const) : opening === "clearing" ? ([CLEAR_MS, "over"] as const) : [0, null];
+    const [wait, next] = opening === "ready" ? ([OPENING_READY_MS, "run"] as const) : opening === "end" ? ([RESULT_MS, "clearing"] as const) : opening === "clearing" ? ([CLEAR_MS, "over"] as const) : [0, null];
     if (!next) return;
     const timer = window.setTimeout(() => setOpening(next), wait);
     return () => window.clearTimeout(timer);
@@ -242,7 +245,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
     const race = hasRace ? RACE_MS : 0;
     const ready = hasRace && !flowing ? READY_MS + race : 0;
     // Flowing: what's left of the opening, as each part of it starts.
-    const first = { ready: READY_MS + race + RESULT_MS + CLEAR_MS, run: race + RESULT_MS + CLEAR_MS, end: RESULT_MS + CLEAR_MS, clearing: CLEAR_MS, over: 0, wait: 0, cheer: 0 }[opening];
+    const first = { ready: OPENING_READY_MS + OPENING_RACE_MS + RESULT_MS + CLEAR_MS, run: OPENING_RACE_MS + RESULT_MS + CLEAR_MS, end: RESULT_MS + CLEAR_MS, clearing: CLEAR_MS, over: 0, wait: 0, cheer: 0 }[opening];
     if (ending === "end") onLeft(0);
     else if (ending === "run") onLeft(race);
     else if (ending === "ready") onLeft(ready);
@@ -277,7 +280,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
   return (
     <div className={styles.build} onClick={onClick}>
       <header className={styles.buildHead}>
-        <div className={`${styles.buildTotal} ${ending === "cheer" ? styles.totalAway : ""}`}>
+        <div className={`${styles.buildTotal} ${ending === "cheer" ? styles.totalAway : opened ? "" : styles.totalWaiting}`}>
           <span className={styles.num}>{fmtNumber(totalKm)}</span>
           <small>km</small>
           <span className={styles.buildCount}>
