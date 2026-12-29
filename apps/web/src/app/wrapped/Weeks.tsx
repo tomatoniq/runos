@@ -7,7 +7,7 @@ import styles from "./wrapped.module.css";
 
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
-const DROP_MS = 5000; // all the runs dropping in, one after another
+const DROP_MS = 1500; // from the first run of the year landing to the last
 
 const dayOf = (date: string) => Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
 const iso = (day: number) => new Date(day).toISOString().slice(0, 10);

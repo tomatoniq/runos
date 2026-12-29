@@ -251,7 +251,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
     hctx.globalCompositeOperation = "lighter";
     const heated = ctx.createImageData(W, H);
     // Whole pixels at a time: this runs every frame while the routes paint on.
-    const lut32 = colours(theme.pace);
+    const lut32 = colours(theme.heat ?? theme.pace);
     const heated32 = new Uint32Array(heated.data.buffer);
     const colourise = () => {
       const src = fctx.getImageData(0, 0, W, H).data;
@@ -284,7 +284,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
       on.lineJoin = on.lineCap = "round";
       on.strokeStyle = gold;
       on.lineWidth = RACE_WIDTH * dpr;
-      on.globalAlpha = RACE_OPACITY;
+      on.globalAlpha = theme.heat ? 1 : RACE_OPACITY; // solid where the heat is close to the race colour
       on.stroke(partial(prepared.races[index].lines, raceLengths[index], t));
       on.globalAlpha = 1;
     };

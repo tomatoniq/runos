@@ -77,8 +77,7 @@ class YearTests(unittest.TestCase):
         self.assertEqual((s["coldest"]["temp_c"], s["hottest"]["temp_c"], s["wettest"]["name"]), (-7, 5, "Run 1"))
         self.assertEqual((s["below_zero"], s["snow_ground"]), (1, 1))
         self.assertEqual(sum(c["count"] for c in s["conditions"]), 3)
-        self.assertAlmostEqual(sum(c["km"] for c in s["conditions"]), s["measured_km"], places=1)
-        self.assertAlmostEqual(sum(b["km"] for b in s["bands"]), s["measured_km"], places=1)
+        self.assertAlmostEqual(sum(c["km"] for c in s["conditions"]), sum(b["km"] for b in s["bands"]), places=1)
         self.assertEqual([b["km"] > 0 for b in s["bands"]], [b["count"] > 0 for b in s["bands"]])
         self.assertIsNone(weather_summary(runs, {}))
 

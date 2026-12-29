@@ -92,7 +92,6 @@
 .story[data-theme="rhythm"] { --a1: #ff5fa2; --a2: #7c5cff; --a3: #2f6bff; }
 .story[data-theme="weekruns"] { --a1: #9a80ff; --a2: #2f6bff; --a3: #3ee0d0; }
 .story[data-theme="beyond"] { --a1: #b4ff39; --a2: #00c2a8; --a3: #7c5cff; }
-.story[data-theme="finale"] { --a1: #ff9ad6; --a2: #ff3d81; --a3: #7c5cff; }
 
 .bg {
   position: absolute;
@@ -197,6 +196,7 @@
 }
 
 /* A quiet reminder: still, small and faint. */
+.startAgain { position: absolute; left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: 12px; z-index: 5; }
 .hint {
   font-size: var(--t-label);
   position: absolute;
@@ -599,6 +599,7 @@
   background: var(--pace-legend-fallback);
   background: var(--pace-legend);
 }
+.cityLegend .legendBar { background: var(--heat-legend-fallback); background: var(--heat-legend); }
 .legendRace { font-weight: 700; margin-left: 10px; color: var(--gold); }
 
 /* ---------- The celebration when the last run lands ---------- */
@@ -1116,8 +1117,8 @@
   animation-delay: var(--d);
 }
 /* The biggest bar: a lighter version of its neighbours, but not white, which glares. Yellow is only for races. */
-/* The highest bar in full colour, the rest dimmed. */
-.dayFav { background: var(--a1) !important; }
+/* The highest bar in full colour, the rest dimmed. Road colours bars by size instead. */
+.story:not([data-skin="road"]) .dayFav { background: var(--a1) !important; }
 :is(.dayFill, .hourFill, .slotFill):not(.dayFav) { opacity: 0.8; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
 .dayLabel { font-size: var(--t-small); color: var(--muted); }
@@ -1291,7 +1292,6 @@
   .wxCondition { padding: 8px 2px; gap: 0; }
   .wxCondition svg { width: 24px; height: 24px; }
   .wxCondition > div { gap: 6px; }
-  .wxByKm .wxCondition strong { font-size: 17px; } /* room for thousands */
   .wxCondition small { margin-left: 3px; }
   .wxCondition > span { white-space: nowrap; }
 }
@@ -1313,75 +1313,6 @@
 .beyondName { font-size: var(--t-name); font-weight: 700; }
 .beyondCount { font-size: var(--t-body); color: var(--muted); }
 .beyondHours { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: var(--t-value); min-width: 70px; text-align: right; }
-
-/* ---------- Finale ---------- */
-
-.finale {
-  margin: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 22px;
-  width: 100%;
-}
-.poster {
-  width: min(420px, 100%);
-  padding: 24px;
-  border-radius: var(--r-lg);
-  background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--a2) 45%, transparent), transparent 60%),
-    radial-gradient(120% 80% at 100% 100%, color-mix(in srgb, var(--a3) 45%, transparent), transparent 60%),
-    var(--surface);
-  border: 1px solid rgb(var(--tint) / 0.18);
-  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgb(var(--tint) / calc(0.15 * var(--glow))) inset;
-}
-.posterHead {
-  font-size: var(--t-label);
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  color: var(--muted);
-}
-.posterHead b { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: var(--t-value); color: var(--ink); }
-.posterKm {
-  font-family: var(--display);
-  font-weight: var(--display-weight);
-  letter-spacing: var(--display-tracking);
-  font-size: clamp(64px, 18cqw, 84px); /* the card is narrower than the slide */
-  margin-top: 10px;
-  line-height: 1;
-}
-.posterKm small { font-size: 0.4em; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
-.posterBars {
-  margin: 18px 0;
-  height: 70px;
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 4px;
-  align-items: end;
-}
-.posterBars span { height: 100%; display: flex; align-items: flex-end; }
-.posterBars i {
-  width: 100%;
-  height: var(--h);
-  border-radius: 4px;
-  background: linear-gradient(180deg, var(--pink), var(--violet));
-  transform-origin: bottom;
-  animation: grow 0.8s cubic-bezier(0.3, 1.4, 0.5, 1) both;
-  animation-delay: var(--d);
-}
-.posterStats {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px 10px;
-}
-.posterStats dt { font-size: var(--t-label); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-.posterStats dd { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: var(--t-value); margin: 2px 0 0; }
-.finaleActions { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 
 /* ---------- Loader & notices ---------- */
 
@@ -1545,8 +1476,6 @@
 .flagRow .flagLg { width: 32px; height: 21px; }
 .intro .flagRow { margin: -10px 0 20px; }
 .mapHead .flagRow { justify-content: flex-start; margin: -2px 0 10px; }
-.poster .flagRow { justify-content: flex-start; margin-top: 8px; }
-.poster .flagRow .flag { width: 20px; height: 13px; }
 
 
 /* ---------- Sharing ---------- */
@@ -1629,9 +1558,6 @@
 [data-flat] .placeBar span,
 [data-flat] .dayFill,
 [data-flat] .slotFill { background: var(--a1); }
-.story[data-flat][data-theme="finale"] { background: color-mix(in srgb, var(--a3) 14%, var(--bg)); }
-[data-flat] .poster { background: color-mix(in srgb, var(--a3) 30%, var(--surface)); box-shadow: none; }
-[data-flat] .posterBars i { background: var(--pink); }
 [data-flat] .resyncTrack span { background: var(--violet); }
 .routesBar[data-flat] span { background: #ff9ad6; }
 
@@ -1699,8 +1625,8 @@
 .story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) .title { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); }
 .story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) :is(.races, .totals, .highlights, .rhythm, .beyond, .mapSlide) { max-width: 1100px; margin: 0 auto; }
 /* Slides start under their title, and shrink towards it when the screen is short. */
-.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"], [data-theme="finale"]) .fit { align-items: flex-start; }
-.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"], [data-theme="finale"]) .fitInner { transform-origin: max(0px, (100% - 1100px) / 2) 0; }
+.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"]) .fit { align-items: flex-start; }
+.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"]) .fitInner { transform-origin: max(0px, (100% - 1100px) / 2) 0; }
 
 /* ---------- Pro: plain white and analytical, for computers ---------- */
 
@@ -1712,14 +1638,14 @@
   --axis: #8a96a5;
 }
 /* Labels in plain sentence case, not spaced-out capitals. */
-[data-skin="pro"] :is(.kicker, .statLabel, .tickerTag, .posterHead, .posterStats dt, .topBar) { letter-spacing: 0; text-transform: none; }
+[data-skin="pro"] :is(.kicker, .statLabel, .tickerTag, .topBar) { letter-spacing: 0; text-transform: none; }
 [data-skin="pro"] .statLabel { font-size: 13px; color: var(--ink); }
 [data-skin="pro"] .h2 { margin-bottom: 14px; }
 [data-skin="pro"] .statBig { background: var(--card); border-top: 3px solid var(--a1); }
-[data-skin="pro"] :is(.poster, .info) { background: var(--card); }
+[data-skin="pro"] .info { background: var(--card); }
 [data-skin="pro"] .cta { box-shadow: none; }
 [data-skin="pro"] .hlGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-[data-skin="pro"] :is(.dayFill, .hourFill, .slotFill, .posterBars i, .wxBars i, .block, .slotTrack, .zoneBar, .zoneMonths > div > div) { border-radius: 0; }
+[data-skin="pro"] :is(.dayFill, .hourFill, .slotFill, .wxBars i, .block, .slotTrack, .zoneBar, .zoneMonths > div > div) { border-radius: 0; }
 [data-skin="pro"] :is(.dayFill, .hourFill, .slotFill):not(.dayFav) { opacity: 0.6; }
 [data-skin="pro"] .block { box-shadow: none; }
 /* Yellow is too pale to read as text on white. */
@@ -1787,7 +1713,7 @@
   --box-pad: 12px 0;
   --box-gap: clamp(14px, 2.4cqw, 28px);
 }
-[data-skin="road"] :is(.kicker, .statLabel, .tickerTag, .posterHead, .posterStats dt, .topBar, .pb) { letter-spacing: 0; text-transform: none; }
+[data-skin="road"] :is(.kicker, .statLabel, .tickerTag, .topBar, .pb) { letter-spacing: 0; text-transform: none; }
 [data-skin="road"] :is(.kicker, .statLabel) { color: var(--ink); }
 [data-skin="road"] .h2 { line-height: 1.1; }
 /* The blue line runs from the start to the finish. */
@@ -1796,23 +1722,21 @@
 .routesBar[data-skin="road"] span { background: #4aa3ff; }
 
 /* Lines and space instead of boxes. */
-[data-skin="road"] :is(.panel, .stat, .hl, .wxCard, .wxCondition, .beyondRow, .raceRow, .ticker) { border: 0; border-radius: 0; background: none; backdrop-filter: none; box-shadow: none; }
-[data-skin="road"] :is(.panel, .stat, .hl, .wxCard, .beyondRow, .raceRow) { border-top: 1px solid var(--line); }
+[data-skin="road"] :is(.panel, .stat, .hl, .wxCard, .wxCondition, .beyondRow, .ticker) { border: 0; border-radius: 0; background: none; backdrop-filter: none; box-shadow: none; }
+[data-skin="road"] :is(.panel, .stat, .hl, .wxCard, .beyondRow) { border-top: 1px solid var(--line); }
 [data-skin="road"] .hl:hover { transform: none; }
 [data-skin="road"] .ticker { padding: 0; }
 [data-skin="road"] .tickerRaceBig { padding-bottom: 10px; }
 [data-skin="road"] .placeCard { background: var(--surface); backdrop-filter: none; padding: 12px 16px; }
 [data-skin="road"] .cta { box-shadow: none; }
 
-/* The highest bar in blue, the rest grey. */
-[data-skin="road"] .dayFav { background: var(--pink) !important; }
+/* Bars are coloured by their size (see barColor), so none is dimmed. */
 [data-skin="road"] :is(.dayFill, .hourFill, .slotFill):not(.dayFav) { opacity: 1; }
-[data-skin="road"] :is(.dayFill, .hourFill, .slotFill, .slotTrack, .wxBars i, .posterBars i, .block, .zoneBar, .zoneMonths > div > div, .placeBar, .placeBar span) { border-radius: 0; }
+[data-skin="road"] :is(.dayFill, .hourFill, .slotFill, .slotTrack, .wxBars i, .block, .zoneBar, .zoneMonths > div > div, .placeBar, .placeBar span) { border-radius: 0; }
 [data-skin="road"] .block { box-shadow: none; }
-[data-skin="road"] .placeBar span { background: var(--pink); }
-[data-skin="road"] .zone0 { background: #596167; color: var(--ink); }
-[data-skin="road"] .zone1 { background: #a9afb3; color: #1a1d1f; }
-[data-skin="road"] .zone2 { background: #4aa3ff; color: #0f1a24; }
+[data-skin="road"] .zone0 { background: #3f7bff; color: #0f1a24; }
+[data-skin="road"] .zone1 { background: #b18bab; color: #0f1a24; }
+[data-skin="road"] .zone2 { background: #ff8a3d; color: #0f1a24; }
 [data-skin="road"] .wxCondition svg { color: var(--muted); }
 
 /* Opening: the year, as big as it goes, from the left. */
@@ -1846,12 +1770,12 @@
 [data-skin="road"] .hlDetail { grid-area: 2 / 1; -webkit-line-clamp: 1; }
 [data-skin="road"] .hl .statVersus { grid-area: 2 / 2; justify-content: flex-end; }
 
-/* Races: a results sheet. */
-[data-skin="road"] .raceList { gap: 0 48px; }
-[data-skin="road"] .raceRow { grid-template-columns: 84px minmax(0, 1fr) auto 170px; min-height: 0; padding: 14px 0; }
-[data-skin="road"] .raceListTwoCol .raceRow { grid-template-columns: 70px minmax(0, 1fr) auto minmax(130px, auto); padding: 12px 0; }
-[data-skin="road"] .raceCat { position: static; width: auto; justify-content: flex-start; writing-mode: horizontal-tb; transform: none; background: none; color: var(--gold); font-size: var(--t-name); }
-[data-skin="road"] .raceEffort { font-size: var(--t-small); opacity: 1; }
+/* Races: the same cards as the other themes. */
+.story[data-skin="road"][data-theme="races"] {
+  --box-gap: clamp(8px, 6.7px + 0.37cqw, 12px);
+}
+[data-skin="road"] .raceRow { background: rgb(var(--tint) / 0.06); border-radius: 16px; }
+[data-skin="road"] .raceRow .pb { border-radius: 8px; }
 
 [data-skin="road"] .wxConditions { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 [data-skin="road"] .wxCondition { align-items: flex-start; padding: 0; text-align: left; }
@@ -1868,26 +1792,6 @@
 [data-skin="road"] .cityMap .scaleBar { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: calc(var(--rows) * 22px + 28px); }
 [data-skin="road"] .cityCredit { left: auto; right: 16px; bottom: 0; line-height: 12px; opacity: 1; }
 
-/* The ending: a race bib, pinned at the corners. */
-[data-skin="road"] .poster {
-  --ink: #17191b; --muted: #596167; --line: rgb(23 25 27 / 0.2);
-  color: var(--ink);
-  padding: 0 30px 34px;
-  border: 0;
-  background:
-    radial-gradient(circle 5px at 16px 66px, var(--bg) 96%, transparent),
-    radial-gradient(circle 5px at calc(100% - 16px) 66px, var(--bg) 96%, transparent),
-    radial-gradient(circle 5px at 16px calc(100% - 16px), var(--bg) 96%, transparent),
-    radial-gradient(circle 5px at calc(100% - 16px) calc(100% - 16px), var(--bg) 96%, transparent),
-    #f4f3ef;
-}
-[data-skin="road"] .posterHead { margin: 0 -30px; padding: 8px 18px; background: var(--pink); color: #0f1a24; font-size: var(--t-name); }
-[data-skin="road"] .posterHead b { color: inherit; }
-[data-skin="road"] .poster .flagRow { display: flex; justify-content: center; margin-top: 14px; }
-[data-skin="road"] .posterKm { text-align: center; font-size: clamp(90px, 29cqw, 150px); line-height: 0.95; }
-[data-skin="road"] .posterKm small { font-size: 0.22em; color: var(--ink); }
-[data-skin="road"] .posterBars i { background: var(--ink); }
-
 /* Movement is kept for the runs stacking up, the globe and the routes. */
 [data-skin="road"] .slide { animation: reveal 0.2s ease; }
 [data-skin="road"]:not([data-theme="build"], [data-theme="map"], [data-theme="city"], [data-theme="weekruns"]) .slide :is(*, *::after) { animation: none; }
@@ -1901,10 +1805,7 @@
 @container (max-width: 560px) {
   [data-skin="road"] .hlGrid { grid-template-columns: minmax(0, 1fr); }
   [data-skin="road"] .hl { padding: 6px 0; }
-  [data-skin="road"] :is(.raceRow, .raceListTwoCol .raceRow) { grid-template-columns: 62px minmax(0, 1fr) auto; grid-template-areas: "cat main clock" "cat main result"; padding: 9px 0; gap: 0 8px; }
-  [data-skin="road"] .raceCat { grid-area: cat; align-self: start; padding-top: 6px; font-size: var(--t-small); }
   [data-skin="road"] .wxConditions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  [data-skin="road"] .wxByKm .wxCondition strong { font-size: var(--t-value); }
 }
 @container (min-width: 1000px) {
   [data-skin="road"] .dayBars { height: 340px; }

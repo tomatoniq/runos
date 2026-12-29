@@ -10,6 +10,7 @@ import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { COUNTRIES, countryAt, countryFeatureAt, type Country, type CountryInfo } from "./geo";
 import { fmtDate, fmtNumber } from "./format";
 import type { JourneyLeg, Place, Wrapped } from "./types";
+import { barColor, useTheme } from "./themes";
 import styles from "./wrapped.module.css";
 
 type Rotation = [number, number];
@@ -106,6 +107,7 @@ function placeName(p: Place, country: string | null) {
 }
 
 export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone: () => void; onLeft: OnLeft }) {
+  const theme = useTheme();
   const places = data.places;
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -527,7 +529,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
                   {placeName(p, placeCountries[i])}
                 </span>
                 <span className={styles.placeBar}>
-                  <span style={{ "--w": `${(p.runs / maxRuns) * 100}%` } as React.CSSProperties} />
+                  <span style={{ "--w": `${(p.runs / maxRuns) * 100}%`, background: barColor(theme, p.runs / maxRuns) } as React.CSSProperties} />
                 </span>
                 <b>{p.runs}</b>
               </li>

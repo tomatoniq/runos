@@ -29,11 +29,11 @@ import Intensity, { intensityBy } from "./Intensity";
 import Weeks, { weekByWeek } from "./Weeks";
 import Weather, { deg, Icon as WeatherIcon } from "./Weather";
 import Scale from "./Scale";
-import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
+import { barColor, chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "weatherkm" | "intensity" | "beyond" | "finale" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -44,7 +44,6 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   highlights: 9500,
   rhythm: 9500,
   weather: 9000,
-  weatherkm: 9000,
   intensity: 8000,
   beyond: 6000,
 };
@@ -80,9 +79,8 @@ export default function Story({
     if (data.runs.length) list.push("weekruns");
     list.push("rhythm");
     if (intensityBy(data.intensity)) list.push("intensity");
-    if (data.weather) list.push("weather", "weatherkm");
+    if (data.weather) list.push("weather");
     if (data.other_activities.length) list.push("beyond");
-    list.push("finale");
     return list;
   }, [data]);
 
@@ -90,6 +88,7 @@ export default function Story({
   const [buildDone, setBuildDone] = useState(false);
   const [mapDone, setMapDone] = useState(false);
   const slide = slides[index];
+  const last = index === slides.length - 1;
   const cityPlace = slide.startsWith("city-") ? Number(slide.slice(5)) : null;
 
   const cities = routes?.cities ?? null;
@@ -127,7 +126,7 @@ export default function Story({
   );
   useEffect(() => {
     // The city maps, the build and the globe report theirs; the rest is read off the animations.
-    if (waits || cityPlace !== null || (video && slide !== "finale")) return;
+    if (waits || cityPlace !== null || video) return;
     const frame = requestAnimationFrame(() => {
       const ends = (sectionRef.current?.getAnimations({ subtree: true }) ?? []).map((a) => Number(a.effect?.getComputedTiming().endTime)).filter(Number.isFinite);
       barLeft(Math.max(0, ...ends));
@@ -212,7 +211,7 @@ export default function Story({
   return (
     <div
       className={`${styles.story} ${video ? styles.video : ""}`}
-      data-theme={cityPlace !== null ? "city" : slide === "weatherkm" ? "weather" : slide}
+      data-theme={cityPlace !== null ? "city" : slide}
       data-skin={theme.key}
       data-motion={motion.forced ? "on" : undefined}
       data-flat={theme.flat ? "" : undefined}
@@ -305,11 +304,6 @@ export default function Story({
             <Intensity m={intensityBy(data.intensity)!} year={data.year} />
           </Fit>
         )}
-        {slide === "weatherkm" && data.weather && (
-          <Fit>
-            <Weather weather={data.weather} byKm />
-          </Fit>
-        )}
         {slide === "weather" && data.weather && (
           <Fit>
             <Weather weather={data.weather} />
@@ -320,22 +314,20 @@ export default function Story({
             <Beyond data={data} />
           </Fit>
         )}
-        {slide === "finale" && (
-          <Fit>
-            <Finale data={data} years={years} onYear={onYear} onReplay={replay} />
-          </Fit>
-        )}
       </section>
 
 
-      {slide !== "intro" && slide !== "finale" && !animating && !picked && (
+      {last && !video && !picked && (
+        <button className={`${styles.ghostBtn} ${styles.startAgain}`} onClick={replay}>Start again</button>
+      )}
+      {slide !== "intro" && !last && !animating && !picked && (
         <div className={`${styles.hint} ${styles.noVideo}`}>{slide === "build" ? "Tap a run for details · swipe →" : "Swipe →"}</div>
       )}
       {/* With a mouse: buttons, which the arrow keys also work. */}
       <nav className={`${styles.arrows} ${styles.noVideo}`} aria-label="Slides">
         {slide === "build" && !animating && <span>Click a run for details</span>}
         <button onClick={prev} disabled={index === 0}>← Back</button>
-        <button onClick={next} disabled={index === slides.length - 1}>Next →</button>
+        <button onClick={next} disabled={last}>Next →</button>
       </nav>
       {picked && <Details data={data} picked={picked} onRun={(id) => setPicked({ ...picked, kind: "run", key: id })} onClose={() => setPicked(null)} />}
     </div>
@@ -351,7 +343,6 @@ const TITLES: Partial<Record<SlideId, string>> = {
   rhythm: "My rhythm",
   intensity: "Numbers for nerds",
   weather: "Rain or shine",
-  weatherkm: "Rain or shine, by distance",
   beyond: "Beyond the run",
   highlights: "My standouts",
 };
@@ -364,7 +355,6 @@ const PLAIN_TITLES: typeof TITLES = {
   rhythm: "When I run",
   intensity: "Training intensity",
   weather: "Weather",
-  weatherkm: "Weather, by distance",
   beyond: "Other training",
   highlights: "Highlights",
 };
@@ -989,7 +979,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                 <span className={`${styles.dayKm} ${styles.reveal}`} style={{ "--d": `${300 + i * 90}ms` } as React.CSSProperties}>{Math.round(d.km)}</span>
                 <span
                   className={`${styles.dayFill} ${d.day === favDay?.day ? styles.dayFav : ""}`}
-                  style={{ "--share": d.km / maxDayKm, "--d": `${300 + i * 90}ms` } as React.CSSProperties}
+                  style={{ "--share": d.km / maxDayKm, background: barColor(theme, d.km / maxDayKm), "--d": `${300 + i * 90}ms` } as React.CSSProperties}
                 />
                 <span className={styles.dayLabel}>{WEEKDAYS[d.day].slice(0, 3)}</span>
               </div>
@@ -1014,7 +1004,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                     {
                       "--h": `${(h.runs / maxHour) * 100}%`,
                       "--d": `${250 + i * 45}ms`,
-                      background: h.hour === peak.hour ? undefined : theme.pro || theme.plain ? "var(--a1)" : hourColor(h.hour, theme),
+                      background: theme.bars ? barColor(theme, h.runs / maxHour) : h.hour === peak.hour ? undefined : theme.pro ? "var(--a1)" : hourColor(h.hour, theme),
                     } as React.CSSProperties
                   }
                 />
@@ -1044,7 +1034,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                 <span className={styles.slotTrack}>
                   <span
                     className={`${styles.slotFill} ${b.key === sweet.key ? styles.dayFav : ""}`}
-                    style={{ "--w": `${(b.runs / maxBand) * 100}%`, "--d": `${900 + i * 90}ms` } as React.CSSProperties}
+                    style={{ "--w": `${(b.runs / maxBand) * 100}%`, background: barColor(theme, b.runs / maxBand), "--d": `${900 + i * 90}ms` } as React.CSSProperties}
                   />
                 </span>
                 <b className={styles.reveal} style={{ "--d": `${900 + i * 90}ms` } as React.CSSProperties}>
@@ -1091,81 +1081,6 @@ function Beyond({ data }: { data: Wrapped }) {
       <p className={`${styles.muted} ${styles.rise}`} style={{ "--d": "1900ms" } as React.CSSProperties}>
         {plain ? `${fmtNumber(runHours + otherHours)} hours in total, with running` : `All in: ${fmtNumber(runHours + otherHours)} hours of moving this year.`}
       </p>
-    </div>
-  );
-}
-
-function Finale({
-  data,
-  years,
-  onYear,
-  onReplay,
-}: {
-  data: Wrapped;
-  years: number[];
-  onYear?: (y: number) => void;
-  onReplay: () => void;
-}) {
-  const { plain } = useTheme();
-  const t = data.totals;
-  const maxKm = Math.max(1, ...data.months.map((m) => m.km));
-  const pbs = data.races.filter((r) => r.is_pb).length;
-  const busiest = data.highlights.busiest_month;
-  return (
-    <div className={styles.finale}>
-      <div className={`${styles.poster} ${styles.pop}`}>
-        <div className={styles.posterHead}>
-          <span>{data.display_name || "My"} · Running</span>
-          <b>{data.year}</b>
-        </div>
-        <FlagRow countries={yearCountries(data)} />
-        <div className={styles.posterKm}>
-          <CountUp value={t.km} delay={200} />
-          <small>km</small>
-        </div>
-        <div className={styles.posterBars} aria-hidden>
-          {data.months.map((m) => (
-            <span key={m.month} data-set={m.runs ? `month:${m.month}` : undefined} title={`${MONTHS[m.month - 1]}: ${m.km} km`}>
-              <i
-                style={{ "--h": `${(m.km / maxKm) * 100}%`, "--d": `${300 + m.month * 60}ms` } as React.CSSProperties}
-              />
-            </span>
-          ))}
-        </div>
-        <dl className={`${styles.posterStats} ${styles.reveal}`} style={{ "--d": "1020ms" } as React.CSSProperties}>
-          <div>
-            <dt>Runs</dt>
-            <dd>{t.runs}</dd>
-          </div>
-          <div>
-            <dt>Hours</dt>
-            <dd>{fmtNumber(t.moving_s / 3600)}</dd>
-          </div>
-          <div>
-            <dt>Avg pace</dt>
-            <dd>{fmtPace(t.avg_pace_s)}</dd>
-          </div>
-          <div>
-            <dt>Races</dt>
-            <dd>{t.races}</dd>
-          </div>
-          <div>
-            <dt>PBs</dt>
-            <dd>{pbs}</dd>
-          </div>
-          <div>
-            <dt>Top month</dt>
-            <dd>{busiest ? MONTHS[busiest.month - 1] : "–"}</dd>
-          </div>
-        </dl>
-      </div>
-      <div className={`${styles.finaleActions} ${styles.noVideo}`}>
-        <button className={styles.cta} onClick={onReplay}>
-          {plain ? "Watch again" : "↺ Replay"}
-        </button>
-        {onYear && <ShareButton year={data.year} hasMaps={data.top_cities.length > 0} />}
-        {onYear && years.length > 1 && <YearChips years={years} current={data.year} onYear={onYear} />}
-      </div>
     </div>
   );
 }

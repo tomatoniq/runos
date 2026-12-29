@@ -124,7 +124,6 @@ def weather_summary(runs: list[Run], weather: dict[str, dict[str, Any]], label=N
     wettest = max(known, key=lambda k: k[1]["rain_mm"])
     return {
         "measured": len(known),
-        "measured_km": km(lambda w: True),
         "conditions": [{"key": k, "count": counts[k], "km": km(lambda w, k=k: condition(w) == k)} for k in CONDITIONS],
         "bands": [
             {"min_c": b * BAND_C, "max_c": (b + 1) * BAND_C, "count": bands[b],

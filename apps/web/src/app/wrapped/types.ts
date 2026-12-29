@@ -147,7 +147,6 @@ export type WeatherMoment = {
 
 export type WeatherYear = {
   measured: number; // outdoor runs with known weather
-  measured_km: number;
   conditions: { key: "sun" | "cloud" | "rain" | "snow" | "dark"; count: number; km: number }[]; // one per run
   bands: { min_c: number; max_c: number; count: number; km: number }[];
   coldest: WeatherMoment;
