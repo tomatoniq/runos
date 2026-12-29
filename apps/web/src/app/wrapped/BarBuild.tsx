@@ -34,7 +34,9 @@ const OPENING_RACE_MS = 5200;
 const RESULT_MS = 2000;
 const CLEAR_MS = 700; // and their lines fading away, before the runs
 const LAND_MS = 100; // a beat between a race landing and its pause starting
-const CARD_SLOWDOWN = 2.5; // flowing: how much slower runs drop while a race's card is up
+// Flowing: 15 runs a second, or 5 while a race's card is up. Just under, as each waits for the next frame.
+const FLOW_STEP_MS = 61;
+const CARD_STEP_MS = 195;
 const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
 
 /**
@@ -62,7 +64,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
   const opened = opening === "over";
   const toRuns = opened || opening === "clearing";
   useEffect(() => onRuns?.(toRuns && hasRace), [toRuns, hasRace, onRuns]);
-  const step = Math.min(MAX_STEP, Math.max(MIN_STEP, TARGET_DROP_MS / Math.max(1, runs.length)));
+  const step = flowing ? FLOW_STEP_MS : Math.min(MAX_STEP, Math.max(MIN_STEP, TARGET_DROP_MS / Math.max(1, runs.length)));
 
   const racesById = useMemo(() => new Map(data.races.map((r) => [r.id, r])), [data.races]);
 
@@ -118,7 +120,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
     } else if (done) {
       if (skipped) onDone(); // free to move on; otherwise the race against last year comes first
     } else {
-      timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : slowed ? step * CARD_SLOWDOWN : step);
+      timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : slowed ? CARD_STEP_MS : step);
     }
     return () => window.clearTimeout(timer);
   }, [count, allDown, done, holding, skipped, flowing, opened, slowed, runs, racesById, step, onDone]);
@@ -255,7 +257,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
     else if (skipped) onLeft(1100 + CHEER_MS + ready);
     else {
       const races = runs.slice(stretch * 10).filter((r) => r.is_race && !held.current.has(r.id)).length;
-      onLeft(first + (stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (flowing ? CARD_HOLD_MS * (1 - 1 / CARD_SLOWDOWN) : HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
+      onLeft(first + (stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (flowing ? CARD_HOLD_MS * (1 - step / CARD_STEP_MS) : HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
     }
   }, [stretch, paused, ending, opening, skipped, hasRace, flowing, runs, step, onLeft]);
 
@@ -426,7 +428,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
 type Point = [number, number];
 type RaceCard = { id: string; leaving?: boolean; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;
-const CARD_HOLD_MS = 3000;
+const CARD_HOLD_MS = 2000;
 const CARD_LINGER_MS = 300; // still up as the runs speed up again
 const CARD_FADE_MS = 500;
 
