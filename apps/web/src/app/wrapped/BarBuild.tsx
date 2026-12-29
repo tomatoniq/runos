@@ -41,7 +41,7 @@ const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
  * `flowing`: this year against last year comes first, then the runs, which end up on show. Races don't stop the runs from
  * dropping: each gets a card over the chart instead, pointing at its block.
  */
-export default function BarBuild({ data, onDone, onLeft, flowing = false }: { data: Wrapped; onDone: () => void; onLeft: OnLeft; flowing?: boolean }) {
+export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns }: { data: Wrapped; onDone: () => void; onLeft: OnLeft; flowing?: boolean; /** Told whether it has got to the runs. */ onRuns?: (on: boolean) => void }) {
   const runs = data.runs;
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
@@ -60,6 +60,8 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
   // Flowing: the two years' race, before anything drops.
   const [opening, setOpening] = useState<YearRacePhase | "clearing" | "over">(flowing && hasRace && !reduced ? "ready" : "over");
   const opened = opening === "over";
+  const toRuns = opened || opening === "clearing";
+  useEffect(() => onRuns?.(toRuns && hasRace), [toRuns, hasRace, onRuns]);
   const step = Math.min(MAX_STEP, Math.max(MIN_STEP, TARGET_DROP_MS / Math.max(1, runs.length)));
 
   const racesById = useMemo(() => new Map(data.races.map((r) => [r.id, r])), [data.races]);

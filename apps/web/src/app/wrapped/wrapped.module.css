@@ -220,6 +220,7 @@
 
 /* On slides: fixed in place, above a gap the slide leaves for it. */
 .title { position: absolute; z-index: 3; top: 68px; left: clamp(16px, 4cqw, 48px); margin: 0; pointer-events: none; }
+.titleIn { animation: reveal 0.5s ease; }
 .slide.titled { padding-top: 37px; }
 
 /* A flag and its place. */

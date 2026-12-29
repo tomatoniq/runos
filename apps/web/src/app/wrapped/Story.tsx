@@ -99,6 +99,7 @@ export default function Story({
   const [index, setIndex] = useState(0);
   const [buildDone, setBuildDone] = useState(false);
   const [flowDone, setFlowDone] = useState(false);
+  const [atRuns, setAtRuns] = useState(false); // the first slide has gone from comparing the years to the runs
   const [mapDone, setMapDone] = useState(false);
   const slide = slides[index];
   const last = index === slides.length - 1;
@@ -245,6 +246,8 @@ export default function Story({
   const title =
     cityPlace !== null
       ? theme.fullMaps ? "Routes in" : "My routes in"
+      : slide === "buildflow" // follows on from "This was my 2026 in running"
+        ? atRuns ? "Every run that got me there" : `How my ${data.year} added up`
       : building
         ? theme.plain ? `Every run in ${data.year}` : `${data.year}, one run at a time`
         : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
@@ -301,7 +304,7 @@ export default function Story({
       </div>
 
       {/* Outside the slide, so it stays put while slides change. */}
-      {title && <p className={`${styles.kicker} ${styles.title}`}>{title}</p>}
+      {title && <p key={slide === "buildflow" ? title : ""} className={`${styles.kicker} ${styles.title} ${slide === "buildflow" ? styles.titleIn : ""}`}>{title}</p>}
       {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
       <section ref={sectionRef} className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
         {slide === "intro" && (
@@ -316,7 +319,7 @@ export default function Story({
           </Fit>
         )}
         {slide === "build" && <BarBuild data={data} onDone={onBuildDone} onLeft={onLeft} />}
-        {slide === "buildflow" && <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} flowing />}
+        {slide === "buildflow" && <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} flowing onRuns={setAtRuns} />}
         {slide === "races" && (
           <Fit>
             <Races races={data.races} places={data.places} watchable={watchable} best={choosesBest ? data.best_race!.id : undefined} />
