@@ -136,10 +136,10 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
   }, [landed]);
   // Both ends of a block sit on whole pixels, so the gaps between them are all the same. Worked out in the
   // browser's own units (1/64px), or a tall stack's rounding would add up to a pixel.
+  const px = pixel();
   const heights = useMemo(() => {
-    const px = pixel();
     const unit = (v: number) => Math.round(v * 64) / 64;
-    const gap = Math.floor(px * 64) / 64;
+    const gap = Math.floor(px * 64 + 0.001) / 64;
     const km = Array<number>(12).fill(0);
     const edge = Array<number>(12).fill(0);
     return new Map(
@@ -152,11 +152,11 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
         return [run.id, height];
       }),
     );
-  }, [runs, pxPerKm]);
+  }, [runs, pxPerKm, px]);
   const blockHeight = (run: RunItem) => heights.get(run.id) ?? 2;
   // Falling runs already take up their space, so hold each total down on top of what has landed.
   const airborne = Array<number>(12).fill(0);
-  if (!skipped) for (const run of falling.slice(settled)) airborne[run.month - 1] += blockHeight(run) + pixel();
+  if (!skipped) for (const run of falling.slice(settled)) airborne[run.month - 1] += blockHeight(run) + px;
   const totalKm = monthKm.reduce((a, b) => a + b, 0);
   const busiest = data.highlights.busiest_month;
   const lastRun = runs[runs.length - 1];

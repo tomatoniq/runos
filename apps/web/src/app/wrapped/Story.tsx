@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
 import BarBuild from "./BarBuild";
@@ -70,6 +70,12 @@ export default function Story({
 }) {
   const theme = useTheme();
   const motion = useMotionChoice();
+  // The size of a screen pixel goes into the styles below, and can change with the window.
+  const [, resized] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener("resize", resized);
+    return () => window.removeEventListener("resize", resized);
+  }, []);
   const slides = useMemo<SlideId[]>(() => {
     const list: SlideId[] = ["intro", "build"];
     if (data.races.length) list.push("races");
@@ -149,7 +155,7 @@ export default function Story({
     else if (cityPlace !== null) {
       const city = cities?.find((c) => c.place === cityPlace);
       const races = city?.routes.filter((r) => r.race).length ?? 0;
-      ms = 7200 + (city?.before.length ? 1300 : 0) + races * 1300 + (city?.new_ground ? 2400 : 0);
+      ms = 7200 + (city?.before.length ? 1300 : 0) + (races ? races * 1300 + 2800 : 0) + (city?.new_ground ? 2400 : 0);
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
     barLeft(ms);
@@ -199,7 +205,7 @@ export default function Story({
   }
 
   // Every city keeps room for the longest key, so the map never changes size.
-  const mostRaces = Math.max(0, ...data.top_cities.map((i) => data.places[i].race_types.length));
+  const keyRows = 2 + (cities?.some((c) => c.before.length) ? 1 : 0);
   const title =
     cityPlace !== null
       ? theme.plain ? "Routes in" : "My routes in"
@@ -282,7 +288,7 @@ export default function Story({
         )}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={2 + mostRaces + (cities?.some((c) => c.before.length) ? 1 : 0)} onLeft={onLeft} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={keyRows} onLeft={onLeft} />
         )}
         {slide === "totals" && (
           <Fit>

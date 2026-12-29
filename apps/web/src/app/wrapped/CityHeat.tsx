@@ -7,6 +7,7 @@ import { fmtNumber } from "./format";
 import { countryAt } from "./geo";
 import { rampColor, routeColours, useTheme } from "./themes";
 import type { CityRoutes, Place } from "./types";
+import { placeLabels, type RaceLabel } from "./raceLabels";
 import styles from "./wrapped.module.css";
 
 type Pt = [number, number]; // x, y in metres from the city centre (y down)
@@ -15,6 +16,10 @@ const BEFORE_MS = 1300; // earlier years' routes, in grey, before this year's st
 const DRAW_MS = 4200; // painting on all the everyday runs
 const TRACE_MS = 800; // each one, start to finish (many overlap)
 const RACE_MS = 1300; // tracing each race on top
+const RACE_HOLD_MS = 1800; // then a look at them, named
+const RACE_FADE_MS = 1000; // before they turn as blue as the rest
+/** All of the races' part, for this many of them. */
+const racesMs = (races: number) => (races ? races * RACE_MS + RACE_HOLD_MS + RACE_FADE_MS : 0);
 const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns orange
 const NEW_MS = 1400;
 const PULSE_MS = 3600; // then the orange fades out and back, to show the heat under it
@@ -22,7 +27,6 @@ const HOT_AT = 14; // passes along the same street before it's at its brightest
 const BEFORE_WIDTH = 2;
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
-const RACE_OPACITY = 0.8; // so well-run streets show through
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
@@ -167,6 +171,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
   const waterRef = useRef<HTMLCanvasElement>(null);
   const beforeRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number] | null>(null);
+  const [names, setNames] = useState<{ labels: RaceLabel[]; key: number; startMs: number } | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
   const prepared = useMemo(() => (city?.routes.length ? prepare(city, place, fitAll) : null), [city, place, fitAll]);
@@ -219,6 +224,20 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     if (beforeRef.current) {
       paintBefore(beforeRef.current, W, H, dpr, prepared.before, px);
       if (!reduced) beforeRef.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, delay: 200, fill: "backwards" });
+    }
+
+    if (reduced || !prepared.races.length) setNames(null);
+    else {
+      const css = (p: Pt) => px(p).map((v) => v / dpr) as Pt;
+      ctx.font = `700 13px ${getComputedStyle(canvas).fontFamily}`;
+      const races = prepared.races.map((r) => ({ name: r.name, width: Math.ceil(ctx.measureText(r.name).width) + 18, route: r.lines.flat().map(css) }));
+      const routes = [...prepared.runs.flat(), ...prepared.races.flatMap((r) => r.lines)].map((l) => l.map(css));
+      const area: [number, number, number, number] = [10, theme.plain ? 164 : 10, w - 10, h - foot / dpr];
+      setNames((last) => ({
+        labels: placeLabels(races, routes, prepared.centre && css(prepared.centre), area),
+        key: (last?.key ?? 0) + 1, // so they start again with the drawing
+        startMs: 500 + (prepared.before.length ? BEFORE_MS : 0) + (prepared.runs.length ? DRAW_MS : 0),
+      }));
     }
 
     const frameCanvas = document.createElement("canvas");
@@ -301,13 +320,13 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     const runLengths = prepared.runs.map(total);
     const raceLengths = prepared.races.map((r) => total(r.lines));
     const gold = getComputedStyle(canvas).getPropertyValue("--gold") || "#ffd23f";
-    const drawRace = (index: number, t: number, on = ctx) => {
-      on.lineJoin = on.lineCap = "round";
-      on.strokeStyle = gold;
-      on.lineWidth = RACE_WIDTH * dpr;
-      on.globalAlpha = RACE_OPACITY;
-      on.stroke(partial(prepared.races[index].lines, raceLengths[index], t));
-      on.globalAlpha = 1;
+    const drawRace = (index: number, t: number, strength: number) => {
+      ctx.lineJoin = ctx.lineCap = "round";
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = RACE_WIDTH * dpr;
+      ctx.globalAlpha = strength;
+      ctx.stroke(partial(prepared.races[index].lines, raceLengths[index], t));
+      ctx.globalAlpha = 1;
     };
 
     const count = prepared.runs.length;
@@ -315,12 +334,13 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     const gap = count > 1 ? (DRAW_MS - TRACE_MS) / (count - 1) : 0; // between one run starting and the next
     let finished = 0; // runs fully drawn onto the heat layer
     let painted = false;
+    let racesIn = 0; // races that have joined the heat, under their yellow
     let newLayer: HTMLCanvasElement | null = null;
     // Everything but the orange, kept once it's all drawn, so pulsing only has to copy pictures.
     const base = document.createElement("canvas");
-    const raceLayer = document.createElement("canvas");
     let settled = false;
-    const newAt = drawMs + prepared.races.length * RACE_MS + NEW_PAUSE_MS;
+    const racesEnd = drawMs + racesMs(prepared.races.length);
+    const newAt = racesEnd + NEW_PAUSE_MS;
     const endAt = prepared.fresh.length ? newAt + NEW_MS : newAt - NEW_PAUSE_MS;
     let frame = 0;
     const start = performance.now() + 500 + lead;
@@ -332,16 +352,11 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
       ctx.globalAlpha = strength;
       if (newLayer) ctx.drawImage(newLayer, 0, 0);
       ctx.globalAlpha = 1;
-      ctx.drawImage(raceLayer, 0, 0);
     };
     const settle = () => {
-      for (const c of [base, raceLayer]) {
-        c.width = W;
-        c.height = H;
-      }
+      base.width = W;
+      base.height = H;
       base.getContext("2d")?.putImageData(heated, 0, 0);
-      const rctx = raceLayer.getContext("2d");
-      if (rctx) prepared.races.forEach((_, i) => drawRace(i, 1, rctx));
       settled = true;
     };
     const tick = (now: number) => {
@@ -366,6 +381,14 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         colourise();
         painted = finished === count;
       }
+      const raceTime = elapsed - drawMs;
+      while (painted && racesIn < prepared.races.length && raceTime >= (racesIn + 1) * RACE_MS) {
+        hctx.stroke(partial(prepared.races[racesIn].lines, raceLengths[racesIn], 1));
+        racesIn++;
+        fctx.globalCompositeOperation = "copy";
+        fctx.drawImage(heat, 0, 0);
+        colourise();
+      }
       ctx.putImageData(heated, 0, 0);
       if (prepared.fresh.length && elapsed > newAt) {
         newLayer ??= paintNew();
@@ -373,10 +396,10 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         if (newLayer) ctx.drawImage(newLayer, 0, 0);
         ctx.globalAlpha = 1;
       }
-      const raceTime = elapsed - drawMs;
+      const yellow = Math.min(1, (racesEnd - elapsed) / RACE_FADE_MS);
       prepared.races.forEach((_, i) => {
         const t = Math.min(1, (raceTime - i * RACE_MS) / RACE_MS);
-        if (t > 0) drawRace(i, t);
+        if (t > 0 && yellow > 0) drawRace(i, t, yellow);
       });
       const drawing = !painted || elapsed < endAt;
       if (!drawing && !reduced && newLayer) settle();
@@ -402,6 +425,22 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         <canvas ref={waterRef} className={styles.cityWater} aria-hidden />
         <canvas ref={beforeRef} className={styles.cityBefore} aria-hidden />
         <canvas ref={canvasRef} role="img" aria-label={`Heatmap of my running routes in ${place.label ?? "this city"}`} />
+        {prepared && names && (
+          <div key={names.key} className={styles.raceNames} style={{ "--out": `${names.startMs + racesMs(prepared.races.length) - RACE_FADE_MS}ms` } as React.CSSProperties}>
+            {names.labels.map((l) => {
+              const when = { "--in": `${names.startMs + prepared.races.findIndex((r) => r.name === l.name) * RACE_MS + 300}ms` } as React.CSSProperties;
+              return (
+                <div key={l.name} style={when}>
+                  <svg aria-hidden>
+                    <line x1={l.at[0]} y1={l.at[1]} x2={l.edge[0]} y2={l.edge[1]} />
+                    <circle cx={l.at[0]} cy={l.at[1]} r={4} />
+                  </svg>
+                  <span style={{ left: l.left, top: l.top, width: l.width }}>{l.name}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {prepared && centreAt && <i className={styles.centreMark} style={{ left: centreAt[0], top: centreAt[1] }} aria-hidden />}
         {prepared?.water && <small className={styles.cityCredit}>{prepared.centre ? "Water and city centre" : "Water"} © OpenStreetMap contributors</small>}
         {scaleBar && prepared && (
@@ -425,20 +464,11 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         <span className={styles.cityYearKey}>
           <i /> Routes run in {year}
         </span>
-        {prepared?.races.map((r, i) => (
-          <span
-            key={`${place.lat} ${fitAll} ${i}`}
-            className={`${styles.cityRace} ${styles.reveal}`}
-            style={{ "--d": `${leadMs + (prepared.runs.length ? DRAW_MS : 0) + i * RACE_MS}ms` } as React.CSSProperties}
-          >
-            <i /> {r.name}
-          </span>
-        ))}
         {city?.new_ground && prepared && prepared.fresh.length > 0 && (
           <span
             key={`${place.lat} ${fitAll} new`}
             className={`${styles.cityNew} ${styles.reveal}`}
-            style={{ "--d": `${leadMs + (prepared.runs.length ? DRAW_MS : 0) + prepared.races.length * RACE_MS + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
+            style={{ "--d": `${leadMs + (prepared.runs.length ? DRAW_MS : 0) + racesMs(prepared.races.length) + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
           >
             <i /> {fmtNumber(city.new_ground.new_km)} km of new trails in {year}
           </span>

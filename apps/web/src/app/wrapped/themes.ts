@@ -136,10 +136,17 @@ export const THEMES: Theme[] = [
   {
     key: "midnight",
     name: "Midnight",
-    tagline: "Bright purples and pinks on one dark background",
+    tagline: "Bright purples and pinks on dark grey",
     flat: true,
     vars: {
-      "--bg": "#120e26",
+      "--bg": "#16181a", // a darker grey than Road's
+      "--bg-rgb": "22 24 26",
+      "--surface": "#212427",
+      "--surface-rgb": "33 36 39",
+      "--muted": "#a6a8b3",
+      "--r-lg": "10px",
+      "--r-md": "8px",
+      "--r-sm": "5px",
       "--glow": "0",
       "--grain-opacity": "0",
       "--heading-bg": "none",
@@ -300,8 +307,31 @@ export function rampColor([dark, light]: [string, string], t: number) {
 export const routeColours = (theme: Theme): { heat: [string, string]; fresh: [string, string] } =>
   theme.pro ? { heat: ["#8fbcee", "#0d3b70"], fresh: ["#f5a56b", "#b8480c"] } : { heat: ["#2c78d4", "#dceeff"], fresh: ["#e0661c", "#ffb68a"] };
 
-/** The CSS size closest to 1px that is a whole number of screen pixels. Edges on multiples of it leave even gaps. */
-export const pixel = () => (typeof window === "undefined" ? 1 : Math.max(1, Math.round(window.devicePixelRatio)) / window.devicePixelRatio);
+let screenPixel = 0; // measured once, until the window or its zoom changes
+if (typeof window !== "undefined") window.addEventListener("resize", () => (screenPixel = 0), true);
+
+/**
+ * The CSS size of one real screen pixel. Not from devicePixelRatio: a browser's phone emulation changes that to the
+ * phone's while still drawing on this screen. Browsers never draw a line thinner than a pixel, though, and say so.
+ */
+export function onePixel() {
+  if (typeof window === "undefined") return 1;
+  if (!screenPixel) {
+    const line = document.createElement("i");
+    line.style.cssText = "position:absolute;visibility:hidden;border-top:0.01px solid";
+    document.body.append(line);
+    const said = parseFloat(getComputedStyle(line).borderTopWidth); // rounded: 0.333333 for a third
+    const sixtieths = Math.round(said * 60) / 60; // what Firefox counts in
+    const thinnest = Math.abs(said - sixtieths) < 1e-4 ? sixtieths : said;
+    line.remove();
+    // Some browsers just repeat the 0.01px back.
+    screenPixel = thinnest > 0.1 && thinnest <= 4 ? thinnest : 1 / window.devicePixelRatio;
+  }
+  return screenPixel;
+}
+
+/** The size closest to 1px that is a whole number of screen pixels. Edges on multiples of it leave even gaps. */
+export const pixel = () => Math.max(1, Math.round(1 / onePixel())) * onePixel();
 
 /** Every CSS variable for a theme, ready to put on an element's style. */
 export function themeStyle(theme: Theme): React.CSSProperties {

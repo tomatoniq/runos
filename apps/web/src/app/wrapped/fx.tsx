@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useTheme } from "./themes";
+import { onePixel, useTheme } from "./themes";
 import styles from "./wrapped.module.css";
 
 const MOTION_KEY = "treximos-play-animations";
@@ -125,13 +125,15 @@ export function CountUp({
   return <span className={styles.num}>{text}</span>;
 }
 
+/** The nearest whole number of screen pixels. */
+const whole = (v: number) => Math.round(v / onePixel()) * onePixel();
+
 /** Moves an element by the part of a screen pixel that puts its left and top (or bottom) edges on whole ones. */
 function seat(el: HTMLElement, edges: Element = el, from: "top" | "bottom" = "top") {
-  const dpr = window.devicePixelRatio;
   el.style.left = el.style.top = "0px";
   const box = edges.getBoundingClientRect();
-  el.style.left = `${Math.round(box.left * dpr) / dpr - box.left}px`;
-  el.style.top = `${Math.round(box[from] * dpr) / dpr - box[from]}px`;
+  el.style.left = `${whole(box.left) - box.left}px`;
+  el.style.top = `${whole(box[from]) - box[from]}px`;
 }
 
 const columnOf = (chart: HTMLElement) => chart.querySelector(`.${styles.cell}`) ?? chart;
@@ -141,7 +143,6 @@ export const alignToPixels = (chart: HTMLElement) => seat(chart, columnOf(chart)
 
 /** The same for every chart on a slide that has been shrunk by `scale`. */
 function alignShrunk(slide: HTMLElement, charts: HTMLElement[], scale: number) {
-  const dpr = window.devicePixelRatio;
   // Browsers round where something starts before they shrink it, so that has to be a whole pixel too.
   const transform = slide.style.transform;
   slide.style.transform = "none";
@@ -153,7 +154,7 @@ function alignShrunk(slide: HTMLElement, charts: HTMLElement[], scale: number) {
   slide.style.transform = transform;
   for (const chart of charts) {
     const { left, bottom } = columnOf(chart).getBoundingClientRect();
-    chart.style.translate = `${(Math.round(left * dpr) / dpr - left) / scale}px ${(Math.round(bottom * dpr) / dpr - bottom) / scale}px`;
+    chart.style.translate = `${(whole(left) - left) / scale}px ${(whole(bottom) - bottom) / scale}px`;
   }
 }
 
