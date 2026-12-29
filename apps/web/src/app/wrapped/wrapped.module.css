@@ -728,7 +728,8 @@
 [data-skin="road"] .raceFloat .tickerTag { letter-spacing: 0; }
 .raceFloat .tickerName { font-size: 14px; }
 .raceFloat .raceTime { margin: 0; line-height: 1.05; font-size: 22px; text-shadow: none; }
-[data-skin="midnight"] .raceFloat .raceTime { font-size: 18px; }
+[data-skin="midnight"] .raceFloat .raceTime { font-size: 16px; }
+[data-skin="midnight"] .raceFloat .raceTickerLine { gap: 6px; font-size: 12px; }
 .raceFloat .raceTickerLine { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; margin-top: 0; font-size: 13px; }
 [data-skin="pro"] .raceFloat .tickerTag { color: #855d00; }
 @keyframes cardOut { to { opacity: 0; } }
