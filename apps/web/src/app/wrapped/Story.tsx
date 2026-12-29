@@ -208,7 +208,7 @@ export default function Story({
   const keyRows = 1 + (cities?.some((c) => c.before.length) ? 1 : 0);
   const title =
     cityPlace !== null
-      ? theme.plain ? "Routes in" : "My routes in"
+      ? theme.fullMaps ? "Routes in" : "My routes in"
       : slide === "build"
         ? theme.plain ? `Every run in ${data.year}` : `${data.year}, one run at a time`
         : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
@@ -533,7 +533,7 @@ function ResyncButton({ onResynced }: { onResynced: (summary: string) => void })
         </div>
       )}
       {state?.status === "error" && <small className={styles.resyncError}>{state.error}</small>}
-      {!state && <small className={styles.resyncHint}>Re-pulls every run from Intervals.icu,<br />including edits to old ones</small>}
+      {!state && <small className={styles.resyncHint}>Re-pulls every run from Intervals.icu, <br />including edits to old ones</small>}
     </div>
   );
 }

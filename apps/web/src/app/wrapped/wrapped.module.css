@@ -840,12 +840,12 @@
 .globe {
   overflow: visible;
   position: relative;
-  animation: globeIn 1.2s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  animation: globeIn 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
 /* Outside the drawing, which changes every frame: redoing a glow that often makes phones stutter. */
-.globeHalo { position: absolute; border-radius: 50%; box-shadow: 0 20px 80px rgb(var(--cool-rgb) / 0.35); animation: reveal 1.2s ease both; }
+.globeHalo { position: absolute; border-radius: 50%; box-shadow: 0 20px 80px rgb(var(--cool-rgb) / 0.35); animation: reveal 0.5s ease both; }
 @keyframes globeIn {
-  from { opacity: 0; transform: scale(0.7) rotate(-8deg); }
+  from { opacity: 0; transform: scale(0.9); }
   to { opacity: 1; transform: none; }
 }
 .graticule { fill: none; stroke: rgb(var(--tint) / 0.07); stroke-width: 0.6; }
@@ -1795,14 +1795,23 @@
 [data-skin="road"] .wxConditions { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 [data-skin="road"] .wxCondition { align-items: flex-start; padding: 0; text-align: left; }
 
-/* Routes: the map fills the screen, with the words on top of it. */
+/* Routes: the map fills the screen, with the words on top of it. Midnight's are the same but for the colours. */
+[data-skin="midnight"][data-theme="city"] :is(.slide, .title) {
+  --display: var(--font-road-display), sans-serif; --body: var(--font-road), system-ui, sans-serif;
+  --display-weight: 600; --display-tracking: 0;
+  --t-small: 13px; --t-body: 15px; --t-credit: 11px;
+  font-family: var(--body);
+}
+[data-skin="midnight"][data-theme="city"] .title { letter-spacing: 0; text-transform: none; color: var(--ink); }
+[data-skin="midnight"][data-theme="city"] .h2 { line-height: 1.1; }
+[data-skin="midnight"][data-theme="city"] .slide { animation: reveal 0.2s ease; }
 :is([data-skin="road"], [data-skin="midnight"])[data-theme="city"] .slide { inset: 0; padding: 0; }
 :is([data-skin="road"], [data-skin="midnight"]) .city { max-width: none; gap: 0; }
 :is([data-skin="road"], [data-skin="midnight"]) .cityMap { border: 0; border-radius: 0; background: none; }
 [data-skin="road"] .cityMap .cityWater { color: #1a2a35; }
 :is([data-skin="road"], [data-skin="midnight"]) :is(.cityHead, .cityLegend) { position: absolute; z-index: 2; left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); pointer-events: none; text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
 :is([data-skin="road"], [data-skin="midnight"]) .cityHead { top: 93px; }
-[data-skin="road"] .cityHead .h2 { font-size: clamp(36px, 6cqw, 64px); }
+:is([data-skin="road"], [data-skin="midnight"]) .cityHead .h2 { font-size: clamp(36px, 6cqw, 64px); }
 :is([data-skin="road"], [data-skin="midnight"]) .cityLegend { bottom: 16px; }
 :is([data-skin="road"], [data-skin="midnight"]) .cityMap .scaleBar { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: calc(var(--rows) * 22px + 28px); }
 :is([data-skin="road"], [data-skin="midnight"]) .cityCredit { left: auto; right: 16px; bottom: 0; line-height: 12px; opacity: 1; }

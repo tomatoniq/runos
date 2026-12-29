@@ -62,7 +62,6 @@ function useDetailedCountries() {
   return countries;
 }
 
-const INTRO_SPIN_MS = 1600;
 // Extra time on a stop for each additional stay listed in its caption.
 const HOLD_PER_STAY_MS = 600;
 const MAX_STAYS = 5; // lines on a stop's card, so it stays clear of the button under it
@@ -114,7 +113,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
   const [size, setSize] = useState(360);
   const [rotation, setRotation] = useState<Rotation>(() => {
     const first = places[0];
-    return first ? [-first.lng - 140, -15] : [0, -15];
+    return first ? [-first.lng - 50, -15] : [0, -15]; // a short turn from the first stop
   });
   const rotationRef = useRef(rotation);
   rotationRef.current = rotation;
@@ -235,8 +234,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
 
     async function run() {
       if (reduced || !legs.length) skipRef.current = true;
-      if (!stopped()) onLeft(INTRO_SPIN_MS + leftFrom(0));
-      if (!stopped()) await animateView(centreOn(places[legs[0].place]), 1, INTRO_SPIN_MS);
+      if (!stopped()) onLeft(leftFrom(0));
       for (let i = 0; i < legs.length && !stopped(); i++) {
         onLeft(leftFrom(i));
         const leg = legs[i];
