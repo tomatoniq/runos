@@ -11,12 +11,12 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
-from app.db.models import Activity, Athlete, AthleteMembership, CityWater, IntervalsConnection, PlaceName, User, WrappedShare
+from app.db.models import Activity, Athlete, AthleteMembership, CityWater, IntervalsConnection, PlaceName, RaceRecording, User, WrappedShare
 from app.db.session import get_db
 from app.intervals.activity_sync import IntervalsActivitySyncError, sync_intervals_activities
 from app.wrapped.locations import fetch_missing_locations
 from app.wrapped.water import start_water_fetch, water_near
-from app.wrapped.share import get_share, public_payload, without_heart_rate, save_share
+from app.wrapped.share import get_share, hidden_parts, public_payload, save_share, without_heart_rate
 from app.wrapped.resync import is_running, resync_status, start_resync
 from app.wrapped.service import (
     Run,
@@ -146,23 +146,37 @@ def _shared(token: str, response: Response, db: Session = Depends(get_db)) -> Wr
 @router.get("/shared/{token}")
 def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
     athlete = db.get(Athlete, share.athlete_id)
-    return public_payload(_year_payload(db, athlete, share.year), share.include_maps)
+    payload = public_payload(_year_payload(db, athlete, share.year), share.hidden)
+    if payload["replays"]:
+        # Links only play what's already stored, so these are the ones to offer.
+        ids = [UUID(r["id"]) for r in payload["runs"]]
+        payload["replayable"] = [
+            str(i) for i, data in db.query(RaceRecording.activity_id, RaceRecording.data).filter(RaceRecording.activity_id.in_(ids)) if data
+        ]
+    return payload
 
 
 @router.get("/shared/{token}/routes")
 def shared_routes(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
-    if not share.include_maps:
+    gone = hidden_parts(share.hidden)
+    if "maps" in gone:
         return {"cities": [], "new_ground": None}
-    return _year_routes(db, db.get(Athlete, share.athlete_id), share.year)[0]
+    result = _year_routes(db, db.get(Athlete, share.athlete_id), share.year)[0]
+    if "races" in gone:
+        result["cities"] = [{**c, "routes": [{**r, "race": None} for r in c["routes"]]} for c in result["cities"]]
+    return result
 
 
 @router.get("/shared/{token}/runs/{activity_id}/recording")
 def shared_recording(activity_id: UUID, share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
-    """Only that year's, with maps on, and only what's already stored: strangers don't get to call Intervals."""
-    found = load_recording(db, share.athlete_id, activity_id, year=share.year, fetch=False) if share.include_maps else None
+    """Only that year's, and only what's already stored: strangers don't get to call Intervals."""
+    gone = hidden_parts(share.hidden)
+    found = None if "replays" in gone else load_recording(db, share.athlete_id, activity_id, year=share.year, fetch=False)
     if found is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No recording.")
-    return without_heart_rate(found)
+    if "races" in gone:
+        found["vdot"] = None
+    return without_heart_rate(found) if "heart_rate" in gone else found
 
 
 @router.get("/runs/{activity_id}/recording")
@@ -178,11 +192,11 @@ def recording(activity_id: UUID, db: Session = Depends(get_db), user: User = Dep
 
 
 class ShareSettings(BaseModel):
-    include_maps: bool = False
+    hidden: list[str] = ["maps", "replays"]
 
 
 def _share_info(share: WrappedShare | None) -> dict:
-    return {"share": {"token": share.token, "include_maps": share.include_maps} if share else None}
+    return {"share": {"token": share.token, "hidden": share.hidden} if share else None}
 
 
 @router.get("/{year}/share")
@@ -197,7 +211,7 @@ def share_year(
     athlete = _current_athlete(db, user)
     if year not in run_years(db, athlete.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No runs that year.")
-    return _share_info(save_share(db, athlete.id, year, settings.include_maps))
+    return _share_info(save_share(db, athlete.id, year, settings.hidden))
 
 
 @router.delete("/{year}/share")

@@ -60,10 +60,12 @@ class CondenseTests(unittest.TestCase):
 
 
 class ShareTests(unittest.TestCase):
-    def test_links_never_show_heart_rate_and_need_maps_on(self):
+    def test_replays_follow_what_is_left_out(self):
         payload = {"places": [], "best_race": {"id": "x", "points": [[1.0, 2.0, 0, 0.0, 170]], "splits": [{"to_m": 1000, "s": 230, "hr": 170}]}}
-        shown = public_payload(payload, True)["best_race"]
+        shown = public_payload(payload, ["heart_rate"])["best_race"]
         self.assertEqual(shown["points"], [[1.0, 2.0, 0, 0.0, None]])
         self.assertIsNone(shown["splits"][0]["hr"])
-        self.assertIsNone(public_payload(payload, False)["best_race"])
+        self.assertIsNone(public_payload(payload, ["replays"])["best_race"])
+        self.assertIsNone(public_payload(payload, ["races"])["best_race"])
+        self.assertEqual(public_payload(payload, [])["best_race"]["points"][0][4], 170)
         self.assertEqual(payload["best_race"]["points"][0][4], 170)

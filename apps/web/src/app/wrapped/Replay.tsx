@@ -9,7 +9,7 @@ import type { Race, Recording, RunItem, Wrapped } from "./types";
 import { deg, Icon as WeatherIcon } from "./Weather";
 import styles from "./wrapped.module.css";
 
-const WAIT_MS = 700; // the course on its own first
+const WAIT_MS = 400; // the course on its own first
 export const REPLAY_MS = 12000; // start to finish, however long the race was
 const PACE_OVER_M = 300; // the pace shown is over the last stretch, or it would jitter
 const PAD = 18;
@@ -48,6 +48,31 @@ function groupSplits(best: Recording) {
     groups.pop();
   }
   return groups.map((g) => ({ ...g, pace: g.seconds / (g.metres / 1000) }));
+}
+
+/**
+ * Heart rate as a line over the pace bars: [across, up] from 0 to 1 for each point. Bars are all as wide, so a short last
+ * one is stretched like its bar. The slow climb from rest at the start would flatten the rest, so it's cut off below.
+ */
+function heartLine(points: Recording["points"], splits: { to: number }[]): [number, number, number][] {
+  const beats = points.map((p) => p[4]).filter((h): h is number => !!h);
+  if (beats.length < points.length / 2) return [];
+  const sorted = [...beats].sort((a, b) => a - b);
+  const low = sorted[Math.floor(sorted.length * 0.06)];
+  const high = Math.max(low + 10, sorted[sorted.length - 1]);
+  const line: [number, number, number][] = [];
+  let bar = 0;
+  for (let i = 0; i < points.length; i++) {
+    const near = points.slice(Math.max(0, i - 2), i + 3).map((p) => p[4]).filter((h): h is number => !!h);
+    if (!near.length) continue;
+    const m = points[i][2];
+    while (bar < splits.length - 1 && m > splits[bar].to) bar++;
+    const from = bar ? splits[bar - 1].to : 0;
+    const across = (bar + Math.min(1, (m - from) / (splits[bar].to - from))) / splits.length;
+    const beat = near.reduce((a, b) => a + b, 0) / near.length;
+    line.push([across, Math.min(1, Math.max(0, (beat - low) / (high - low))), m]);
+  }
+  return line;
 }
 
 /** A run played again along its route, with its numbers as they were at each point. */
@@ -100,6 +125,7 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
     return xy.map(([x, y]) => [size[0] / 2 + (x - (x0 + x1) / 2) * scale, size[1] / 2 + (y - (y0 + y1) / 2) * scale]);
   }, [best.points, size]);
   const splits = useMemo(() => groupSplits(best), [best]);
+  const hearts = useMemo(() => heartLine(best.points, splits), [best, splits]);
 
   const metres = progress * best.km * 1000;
   const now = whereAt(best.points, metres);
@@ -174,7 +200,10 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
       <dl className={styles.bestStats}>
         {stats.map(([label, value, unit]) => (
           <div key={unit || label}>
-            <dt>{label}</dt>
+            <dt>
+              {unit === "bpm" && hearts.length > 0 && <i className={styles.heartKey} aria-hidden />}
+              {label}
+            </dt>
             <dd className={label === "VDOT" && over ? styles.bestScore : ""}>
               {value}
               {unit && <small>{unit}</small>}
@@ -185,6 +214,13 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
 
       {/* Each split rises as it's finished: the taller, the faster. */}
       <div className={styles.bestSplits}>
+        {hearts.length > 0 && (
+          <svg className={styles.bestHeart} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden>
+            {[styles.heartEdge, styles.heartTrace].map((name) => (
+              <polyline key={name} className={name} points={hearts.filter(([, , m]) => m <= metres).map(([x, y]) => `${(x * 1000).toFixed(1)},${(94 - y * 88).toFixed(1)}`).join(" ")} />
+            ))}
+          </svg>
+        )}
         {splits.map((s) => {
           const done = s.to <= metres + 1;
           const share = slow > quick ? 0.45 + 0.55 * ((slow - s.pace) / (slow - quick)) : 1;
@@ -204,22 +240,42 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
   );
 }
 
+// Recordings already fetched, or on their way, by address.
+const kept = new Map<string, Recording | null>();
+const coming = new Map<string, Promise<Recording | null>>();
+
+/** A run's recording, fetched once; null when there's none. A failure isn't kept, so it's tried again next time. */
+export function getRecording(url: string): Promise<Recording | null> {
+  if (kept.has(url)) return Promise.resolve(kept.get(url)!);
+  const already = coming.get(url);
+  if (already) return already;
+  const request = fetch(url, { credentials: "include" })
+    .then(async (response) => {
+      const found = response.ok ? ((await response.json()) as Recording) : null;
+      if (response.ok || response.status === 404) kept.set(url, found);
+      return found;
+    })
+    .catch(() => null)
+    .finally(() => coming.delete(url));
+  coming.set(url, request);
+  return request;
+}
+
 /** The replay of any run, over the slide it was chosen on. */
 export function ReplayPanel({ data, run, url, onClose }: { data: Wrapped; run: RunItem; url: string; onClose: () => void }) {
-  const [recording, setRecording] = useState<Recording | null | undefined>(undefined);
+  // The best race comes with the year, and the others are usually here by now.
+  const [recording, setRecording] = useState<Recording | null | undefined>(() => (data.best_race?.id === run.id ? data.best_race : kept.get(url)));
   const [plays, setPlays] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true }); // so that Tab starts in here
+    if (recording) return;
     let cancelled = false;
-    fetch(url, { credentials: "include" })
-      .then(async (response) => (response.ok ? ((await response.json()) as Recording) : null))
-      .catch(() => null)
-      .then((found) => !cancelled && setRecording(found));
+    getRecording(url).then((found) => !cancelled && setRecording(found));
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, recording]);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation(); // taps in here aren't for the story
   return (
     <div ref={panel} tabIndex={-1} className={styles.replay} role="dialog" aria-label={`Replay of ${run.name}`} onClick={stop} onPointerDown={stop} onPointerUp={stop}>

@@ -79,6 +79,8 @@ export type Wrapped = {
   /** Last year's standouts, to compare with. */
   best_race?: Recording | null; // the highest VDOT of the year's personal bests
   replays?: boolean; // whether runs can be replayed
+  replayable?: string[]; // on a shared link, which ones
+  hidden?: string[]; // on a shared link, what its owner left out
   previous_highlights: {
     longest_km: number;
     fastest_pace_s: number | null;

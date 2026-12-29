@@ -82,7 +82,8 @@ function RunDetails({ data, run, onRun, onWatch }: { data: Wrapped; run: RunItem
     <>
       <strong className={styles.infoTitle}>{run.name}</strong>
       <span className={styles.infoSub}>
-        {fmtDate(run.date)}, {fmtTimeOfDay(run.date)}
+        {fmtDate(run.date)}
+        {!data.hidden?.includes("times") && `, ${fmtTimeOfDay(run.date)}`}
         {run.indoor ? " · indoor" : place && <> · <Spot at={run} name={place} /></>}
       </span>
       <Rows rows={rows} />

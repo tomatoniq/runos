@@ -62,7 +62,7 @@ class ShareTests(unittest.TestCase):
         self.db.close()
 
     def share(self, year=2026, maps=False):
-        return self.client.put(f"/wrapped/{year}/share", json={"include_maps": maps}).json()["share"]["token"]
+        return self.client.put(f"/wrapped/{year}/share", json={"hidden": ["heart_rate"] + ([] if maps else ["maps", "replays"])}).json()["share"]["token"]
 
     def test_owner_endpoints_need_login(self):
         self.log_out()

@@ -426,7 +426,8 @@ class WrappedShare(UUIDMixin, TimestampMixin, Base):
     athlete_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("athletes.id", ondelete="CASCADE"), nullable=False)
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
-    include_maps: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    include_maps: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # follows from hidden
+    hidden: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)  # parts left out (see share.py)
 
 
 class InviteCode(Base):

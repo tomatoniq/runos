@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
 import BarBuild from "./BarBuild";
-import Replay, { ReplayPanel } from "./Replay";
+import Replay, { getRecording, ReplayPanel } from "./Replay";
 import CityHeat from "./CityHeat";
 import Details, { info, pickAt, type Picked } from "./Details";
 import { FlagRow } from "./Flag";
@@ -87,7 +87,7 @@ export default function Story({
       if (!sharedToken && data.places[place].label === "Melbourne") list.push(`cityall-${place}`);
     }
     list.push("totals");
-    list.push("rhythm");
+    if (!data.hidden?.includes("times")) list.push("rhythm");
     if (data.weather) list.push("weather");
     if (intensityBy(data.intensity)) list.push("intensity");
     if (data.other_activities.length) list.push("beyond");
@@ -113,8 +113,24 @@ export default function Story({
   const animating = (slide === "build" && !buildDone) || (slide === "buildflow" && !flowDone) || (slide === "map" && !mapDone);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [replaying, setReplaying] = useState<RunItem | null>(null); // the run being watched again
-  // Runs with a route, or on a shared link only the races, as only theirs are kept.
-  const watchable = (run: RunItem) => !!data.replays && !run.indoor && (!sharedToken || run.is_race);
+  // Runs with a route, or on a shared link the ones whose recording is stored.
+  const watchable = (run: RunItem) => !!data.replays && !run.indoor && (!sharedToken || !!data.replayable?.includes(run.id));
+  const recordingUrl = useCallback((id: string) => (sharedToken ? `/api/wrapped/shared/${encodeURIComponent(sharedToken)}/runs/${id}/recording` : `/api/wrapped/runs/${id}/recording`), [sharedToken]);
+  // Get the races' recordings ready in the background, one at a time, so that they play at once.
+  useEffect(() => {
+    if (!data.replays || video) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      for (const race of data.races) {
+        if (cancelled) return;
+        if (race.id !== data.best_race?.id && !race.indoor && (!sharedToken || data.replayable?.includes(race.id))) await getRecording(recordingUrl(race.id));
+      }
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [data, video, sharedToken, recordingUrl]);
   const watch = (id: string) => {
     setPicked(null);
     setReplaying(data.runs.find((r) => r.id === id) ?? data.races.find((r) => r.id === id) ?? null);
@@ -382,7 +398,7 @@ export default function Story({
           key={replaying.id}
           data={data}
           run={replaying}
-          url={sharedToken ? `/api/wrapped/shared/${encodeURIComponent(sharedToken)}/runs/${replaying.id}/recording` : `/api/wrapped/runs/${replaying.id}/recording`}
+          url={recordingUrl(replaying.id)}
           onClose={() => setReplaying(null)}
         />
       )}
@@ -442,10 +458,10 @@ function Intro({
       )}
       <p className={`${styles.teaser} ${styles.rise}`} style={{ "--d": "700ms" } as React.CSSProperties}>
         {plain ? (
-          `${runs} runs, ${fmtNumber(km)} km, ${races} race${races === 1 ? "" : "s"}`
+          `${runs} runs, ${fmtNumber(km)} km${races ? `, ${races} race${races === 1 ? "" : "s"}` : ""}`
         ) : (
           <>
-            {runs} runs. {fmtNumber(km)} km. {races} races.
+            {runs} runs. {fmtNumber(km)} km.{races > 0 && ` ${races} races.`}
             <br />
             Let&apos;s run it back.
           </>
@@ -475,7 +491,7 @@ function Intro({
             Video mode: plays by itself, for screen recording
           </a>
           <div className={styles.introTools}>
-            <ShareButton year={data.year} hasMaps={data.top_cities.length > 0} />
+            <ShareButton year={data.year} />
             <ResyncButton onResynced={onResynced} />
           </div>
           {data.as_of && <p className={styles.asOf}>Synced through {fmtDate(data.as_of, false)} {data.as_of.slice(0, 4)}</p>}

@@ -860,6 +860,13 @@
 .bestStats dd small { margin-left: 3px; font-family: var(--body); font-size: var(--t-small); font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .bestStats .bestScore { color: var(--good); }
 .bestSplits { display: flex; align-items: flex-end; gap: 6px; height: clamp(70px, 14cqh, 120px); }
+.bestSplits { position: relative; }
+/* Heart rate, drawn over the bars: red, with an edge so it shows on any of them. */
+.bestHeart { position: absolute; left: 0; right: 0; top: 18px; width: 100%; height: calc(100% - 38px); z-index: 1; overflow: visible; pointer-events: none; }
+.bestHeart polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.heartEdge { stroke: var(--bg); stroke-width: 5; opacity: 0.75; }
+.heartTrace { stroke: #ff3b4e; stroke-width: 2.5; }
+.heartKey { display: inline-block; width: 12px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: 3px; background: #ff3b4e; }
 .bestSplits > div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; font-size: var(--t-small); }
 .bestSplits b { opacity: 0; transition: opacity 0.3s ease; }
 .bestSplits i { width: 100%; height: calc((100% - 38px) * var(--share)); background: var(--trace); transform: scaleY(0); transform-origin: bottom; transition: transform 0.45s ease; }
@@ -1585,6 +1592,11 @@
 .shareBody { font-size: var(--t-body); display: flex; flex-direction: column; gap: 14px; padding: 20px; line-height: 1.45; }
 .shareBody h2 { font-size: var(--t-name); font-weight: 700; margin: 0; }
 .shareBody p { margin: 0; color: var(--muted); }
+.share { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.shareParts { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; }
+.shareParts legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
+.shareParts input { flex: none; width: 18px; height: 18px; }
+.shareParts label:has(:disabled) { opacity: 0.5; cursor: default; }
 .shareBody label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .shareBody label input { margin: 3px 0 0; accent-color: var(--pink); }
 .shareBody label small { font-size: var(--t-small); display: block; color: var(--muted); }

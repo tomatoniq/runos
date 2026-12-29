@@ -3,18 +3,35 @@
 import { useRef, useState } from "react";
 import styles from "./wrapped.module.css";
 
-type Share = { token: string; include_maps: boolean };
+type Share = { token: string; hidden: string[] };
+
+/** What a link can leave out, by the names in share.py. */
+const PARTS: { key: string; label: string; note?: string }[] = [
+  { key: "races", label: "Races", note: "The list, times and PBs. Without them, races look like any other run." },
+  { key: "replays", label: "Run animations", note: "My best race and any run to watch. They show exact routes, so can hint at where I live." },
+  { key: "maps", label: "City route maps", note: "With routes from previous years. These can hint at where I live too." },
+  { key: "places", label: "Places", note: "The globe, flags and place names. Leaving these out takes the maps and animations with them." },
+  { key: "heart_rate", label: "Heart rate" },
+  { key: "times", label: "When I run", note: "Start times and weekdays." },
+  { key: "intensity", label: "Training split", note: "With my FTP." },
+  { key: "weather", label: "Weather" },
+  { key: "other", label: "Other training" },
+];
+// A new link starts without whatever shows exact routes.
+const AT_FIRST = ["replays", "maps"];
 
 /** Creates, copies and turns off the public link to one year. */
-export default function ShareButton({ year, hasMaps }: { year: number; hasMaps: boolean }) {
+export default function ShareButton({ year }: { year: number }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const linkInput = useRef<HTMLInputElement>(null);
   const [share, setShare] = useState<Share | null>(null);
-  const [maps, setMaps] = useState(false);
+  const [hidden, setHidden] = useState(AT_FIRST);
+  const latest = useRef(0); // so a slow answer doesn't undo a newer choice
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
 
-  async function call(method: "GET" | "PUT" | "DELETE", includeMaps = maps) {
+  async function call(method: "GET" | "PUT" | "DELETE", choice = hidden) {
+    const asked = ++latest.current;
     setBusy(true);
     setMessage("");
     try {
@@ -23,13 +40,14 @@ export default function ShareButton({ year, hasMaps }: { year: number; hasMaps: 
         credentials: "include",
         ...(method === "PUT" && {
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ include_maps: includeMaps }),
+          body: JSON.stringify({ hidden: choice }),
         }),
       });
       if (!response.ok) throw new Error();
       const next = ((await response.json()) as { share: Share | null }).share;
+      if (asked !== latest.current) return;
       setShare(next);
-      setMaps(next?.include_maps ?? false);
+      setHidden(next?.hidden ?? (method === "DELETE" ? choice : AT_FIRST));
     } catch {
       setMessage("That didn't work. Please try again.");
     } finally {
@@ -74,26 +92,33 @@ export default function ShareButton({ year, hasMaps }: { year: number; hasMaps: 
           <h2>Share {year}</h2>
           <p>
             {share
-              ? "Anyone with this link can watch it, without logging in. It updates as new runs sync."
+              ? "Anyone with this link can watch it, without logging in. It updates as new runs sync, and as soon as a box is changed."
               : "Create a link anyone can watch without logging in. It shows this year and how it compares with the last, and I can turn it off whenever I like."}
           </p>
-          {hasMaps && (
-            <label>
-              <input
-                type="checkbox"
-                checked={maps}
-                disabled={busy}
-                onChange={(e) => {
-                  setMaps(e.target.checked);
-                  if (share) call("PUT", e.target.checked);
-                }}
-              />
-              <span>
-                Include city route maps
-                <small>These also show routes from previous years, and can hint at where I live, so think about who will see it.</small>
-              </span>
-            </label>
-          )}
+          <fieldset className={styles.shareParts}>
+            <legend>What it shows</legend>
+            {PARTS.map(({ key, label, note }) => {
+              const goesWithPlaces = hidden.includes("places") && (key === "maps" || key === "replays");
+              return (
+                <label key={key}>
+                  <input
+                    type="checkbox"
+                    checked={!hidden.includes(key) && !goesWithPlaces}
+                    disabled={goesWithPlaces}
+                    onChange={(e) => {
+                      const choice = e.target.checked ? hidden.filter((k) => k !== key) : [...hidden, key];
+                      setHidden(choice);
+                      if (share) call("PUT", choice);
+                    }}
+                  />
+                  <span>
+                    {label}
+                    {note && <small>{note}</small>}
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
           {share && (
             <input ref={linkInput} readOnly value={url} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
           )}
