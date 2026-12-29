@@ -29,6 +29,7 @@ const MAX_STEP = 450;
 const CHEER_MS = 4100;
 const READY_MS = 1400;
 const LAND_MS = 100; // a beat between a race landing and its pause starting
+const CARD_SLOWDOWN = 2.5; // flowing: how much slower runs drop while a race's card is up
 const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
 
 /** `flowing`: races don't stop the runs from dropping. Each gets a card over the chart instead, pointing at its block. */
@@ -44,6 +45,8 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
   const [chartW, setChartW] = useState(360);
   const chartRef = useRef<HTMLDivElement>(null);
   const held = useRef(new Set<string>());
+  const [cards, setCards] = useState<RaceCard[]>([]); // flowing: the races' cards that are up
+  const slowed = cards.length > 0;
   const done = count >= runs.length;
   const step = Math.min(MAX_STEP, Math.max(MIN_STEP, TARGET_DROP_MS / Math.max(1, runs.length)));
 
@@ -100,10 +103,10 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
     } else if (done) {
       if (skipped) onDone(); // free to move on; otherwise the race against last year comes first
     } else {
-      timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : step);
+      timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : slowed ? step * CARD_SLOWDOWN : step);
     }
     return () => window.clearTimeout(timer);
-  }, [count, allDown, done, holding, skipped, flowing, runs, racesById, step, onDone]);
+  }, [count, allDown, done, holding, skipped, flowing, slowed, runs, racesById, step, onDone]);
 
   // Told by the blocks' own animations rather than a timer, so text can't get ahead on a slow device.
   const runIndex = useMemo(() => new Map(runs.map((r, i) => [r.id, i])), [runs]);
@@ -171,7 +174,6 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
   const raceLeaving = !!shownRace && !holding && held.current.has(shownRace.id);
 
   // Flowing: a card for each race as it lands, for as long as the pause would be.
-  const [cards, setCards] = useState<RaceCard[]>([]);
   const carded = useRef(0); // runs already looked at
   useEffect(() => {
     if (!flowing) return;
@@ -226,7 +228,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
     else if (skipped) onLeft(1100 + CHEER_MS + ready);
     else {
       const races = runs.slice(stretch * 10).filter((r) => r.is_race && !held.current.has(r.id)).length;
-      onLeft((stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + (flowing ? 0 : races * (HOLD_MS + LAND_MS + 500)) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
+      onLeft((stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (flowing ? (HOLD_MS + CARD_FADE_MS) * (1 - 1 / CARD_SLOWDOWN) : HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
     }
   }, [stretch, paused, ending, skipped, hasRace, flowing, runs, step, onLeft]);
 
