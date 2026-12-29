@@ -13,35 +13,31 @@ import { countryAt, type CountryInfo } from "./geo";
 import Globe, { loadDetailedCountries } from "./Globe";
 import { cellAt, CountUp, Fit, Plot, useMotionChoice, useTimeBar } from "./fx";
 import {
-  MONTHS,
-  MONTHS_LONG,
   WEEKDAYS,
   activityLabel,
   fmtDate,
   fmtDuration,
   fmtNumber,
   fmtPace,
-  fmtTimeOfDay,
   pct,
 } from "./format";
 import ShareButton from "./ShareButton";
 import Intensity, { intensityBy } from "./Intensity";
-import Weeks, { weekByWeek } from "./Weeks";
+import Weeks from "./Weeks";
 import Weather, { deg, Icon as WeatherIcon } from "./Weather";
 import Scale from "./Scale";
 import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from "./themes";
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "buildflow" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
+type SlideId = "intro" | "build" | "buildflow" | "races" | "map" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
 const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   intro: 3500,
-  totals: 7500,
+  totals: 9500,
   weekruns: 9500,
-  highlights: 9500,
   rhythm: 9500,
   weather: 9000,
   intensity: 8000,
@@ -85,7 +81,7 @@ export default function Story({
       // On trial, to compare with the slide before it: the same map zoomed out to fit every run.
       if (!sharedToken && data.places[place].label === "Melbourne") list.push(`cityall-${place}`);
     }
-    list.push("totals", "highlights");
+    list.push("totals");
     if (data.runs.length) list.push("weekruns");
     list.push("rhythm");
     if (intensityBy(data.intensity)) list.push("intensity");
@@ -307,11 +303,6 @@ export default function Story({
             <Weeks data={data} />
           </Fit>
         )}
-        {slide === "highlights" && (
-          <Fit>
-            <Highlights data={data} />
-          </Fit>
-        )}
         {slide === "rhythm" && (
           <Fit>
             <Rhythm data={data} />
@@ -362,7 +353,6 @@ const TITLES: Partial<Record<SlideId, string>> = {
   intensity: "Numbers for nerds",
   weather: "Rain or shine",
   beyond: "Beyond the run",
-  highlights: "My standouts",
 };
 
 const PLAIN_TITLES: typeof TITLES = {
@@ -374,7 +364,6 @@ const PLAIN_TITLES: typeof TITLES = {
   intensity: "Training intensity",
   weather: "Weather",
   beyond: "Other training",
-  highlights: "Highlights",
 };
 
 function Intro({
@@ -690,6 +679,8 @@ function Stat({
   big,
   versus,
   more,
+  detail,
+  about,
 }: {
   label: string;
   value: number;
@@ -702,102 +693,40 @@ function Stat({
   versus?: Versus | null;
   /** What a tap on it adds. */
   more?: [string, string][];
+  /** Where or when it was. */
+  detail?: React.ReactNode;
+  /** Or: the run or days a tap on it opens. */
+  about?: Record<string, string>;
 }) {
   return (
-    <div data-info={more && info(label, more)} className={`${styles.stat} ${big ? styles.statBig : ""} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+    <div data-info={more && info(label, more)} {...about} className={`${styles.stat} ${big ? styles.statBig : ""} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={styles.statLabel}>{label}</span>
       <span className={styles.statValue}>
         <CountUp value={value} digits={digits} delay={delay} format={format} />
         {unit && <small>{unit}</small>}
       </span>
+      {detail && <span className={styles.statDetail}>{detail}</span>}
       {versus && <VersusLine versus={versus} delay={delay + 900} />}
     </div>
   );
 }
 
-const shortCount = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : fmtNumber(v));
-
 function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | null }) {
   const t = data.totals;
   const p = data.previous_year;
-  const hours = t.moving_s / 3600;
-  const paceDelta = p && t.avg_pace_s && p.avg_pace_s ? Math.round(t.avg_pace_s - p.avg_pace_s) : null;
-  const versus = (now: number, was: number | null | undefined, show: (v: number) => string) => versusLast(now, was, data.year, show);
-  const weeks = data.highlights.weeks;
-  const per = (v: number, unit: string, digits = 0): string => `${fmtNumber(v, digits)} ${unit}`;
+  const h = data.highlights;
+  const ph = data.previous_highlights;
   const runs = Math.max(1, t.runs);
   const km = Math.max(1, t.km);
-  return (
-    <div className={styles.totals}>
-      <div className={styles.statGrid}>
-        <Stat more={[["Average run", per(t.km / runs, "km", 1)], ...(weeks ? [["Average week", per(weeks.average_km, "km", 1)] as [string, string]] : []), ["Per day run", per(t.km / Math.max(1, t.active_days), "km", 1)]]} big label="Distance" value={t.km} unit="km" delay={150} versus={versus(t.km, p?.km, (v) => `${fmtNumber(v)} km`)} />
-        <Stat more={[["Days with a run", String(t.active_days)], ...(weeks ? [["Runs a week", String(weeks.average_runs)] as [string, string]] : []), ["Races", String(t.races)]]} label="Runs" value={t.runs} delay={350} versus={versus(t.runs, p?.runs, fmtNumber)} />
-        <Stat more={[["Average run", per(t.moving_s / 60 / runs, "min")], ["In days", per(t.moving_s / 86400, "days", 1)]]} label="Time on feet" value={hours} unit="h" delay={500} versus={versus(hours, p && p.moving_s / 3600, (v) => `${fmtNumber(v)} h`)} />
-        <Stat more={[["Average run", per(t.elevation_m / runs, "m")], ["Per km", per(t.elevation_m / km, "m", 1)]]} label="Climbed" value={t.elevation_m} unit="m" delay={650} versus={versus(t.elevation_m, p?.elevation_m, (v) => `${fmtNumber(v)} m`)} />
-        <Stat
-          more={[["Speed", per(t.avg_pace_s ? 3600 / t.avg_pace_s : 0, "km/h", 1)], ...(t.avg_hr ? [["Avg heart rate", per(t.avg_hr, "bpm")] as [string, string]] : [])]}
-          label="Avg pace"
-          value={t.avg_pace_s ?? 0}
-          unit="/km"
-          delay={800}
-          format={fmtPace}
-          versus={
-            p?.avg_pace_s && paceDelta !== null
-              ? {
-                  change: paceDelta ? `${paceDelta < 0 ? "−" : "+"}${Math.abs(paceDelta)}s` : "Same",
-                  was: `${data.year - 1}: ${fmtPace(p.avg_pace_s)}/km`,
-                  better: paceDelta ? paceDelta < 0 : null,
-                }
-              : null
-          }
-        />
-        <Stat more={[["Total", per(t.calories, "kcal")], ["Average run", per(t.calories / runs, "kcal")], ["Per km", per(t.calories / km, "kcal")]]} label="Calories" value={t.calories} unit="kcal" delay={950} format={shortCount} versus={versus(t.calories, p?.calories, shortCount)} />
-        {newGround && (
-          <Stat more={[["Share of my distance", `${Math.round((100 * newGround.km) / km)}%`]]} label="On new routes" value={newGround.km} unit="km" delay={1100} versus={versus(newGround.km, newGround.previous_km, (v) => `${fmtNumber(v)} km`)} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Highlight({
-  label,
-  value,
-  detail,
-  about,
-  versus,
-  delay,
-}: {
-  label: string;
-  value: string;
-  detail: React.ReactNode;
-  about: Record<string, string>;
-  versus?: Versus | null;
-  delay: number;
-}) {
-  return (
-    <div {...about} className={`${styles.hl} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
-      <span className={styles.statLabel}>{label}</span>
-      <span className={styles.hlValue}>{value}</span>
-      <span className={styles.hlDetail}>
-        {detail}
-      </span>
-      {versus && <VersusLine versus={versus} delay={delay + 500} />}
-    </div>
-  );
-}
-
-function Highlights({ data }: { data: Wrapped }) {
-  const { plain } = useTheme();
-  const h = data.highlights;
-  const items: { label: string; value: string; detail: React.ReactNode; about: Record<string, string>; versus?: Versus | null }[] = [];
-  const p = data.previous_highlights;
-  const km = (v: number) => `${fmtNumber(v, 1)} km`;
+  const per = (v: number, unit: string, digits = 0): string => `${fmtNumber(v, digits)} ${unit}`;
   const versus = (now: number, was: number | null | undefined, show: (v: number) => string) => versusLast(now, was, data.year, show);
-  // For things that are neither better nor worse.
-  const lastYear = (was: string | undefined): Versus | null => (was ? { change: "", was: `${data.year - 1}: ${was}`, better: null } : null);
-  const faster = p?.fastest_pace_s && h.fastest_run?.pace_s ? Math.round(h.fastest_run.pace_s - p.fastest_pace_s) : null;
-  const weeksOff = weekByWeek(data).filter((w) => !w.runs.length);
+  const kms = (v: number) => per(v, "km", 1);
+  /** For pace, where less is better, in seconds. */
+  const pace = (now: number | null | undefined, was: number | null | undefined): Versus | null => {
+    if (!now || !was) return null;
+    const change = Math.round(now - was);
+    return { change: change ? `${change < 0 ? "−" : "+"}${Math.abs(change)}s` : "Same", was: `${data.year - 1}: ${fmtPace(was)}/km`, better: change ? change < 0 : null };
+  };
   const spot = (run: RunItem, extra: string) => {
     const name = spotName(run, data.places);
     return (
@@ -808,96 +737,24 @@ function Highlights({ data }: { data: Wrapped }) {
       </>
     );
   };
-  if (h.longest_run)
-    items.push({
-      label: "Longest run",
-      versus: versus(h.longest_run.km, p?.longest_km, km),
-      about: { "data-run": h.longest_run.id },
-      value: `${h.longest_run.km.toFixed(1)} km`,
-      detail: spot(h.longest_run, fmtDate(h.longest_run.date, false)),
-    });
-  if (h.fastest_run)
-    items.push({
-      label: "Fastest run",
-      versus: p && faster !== null ? { change: faster ? `${faster < 0 ? "−" : "+"}${Math.abs(faster)}s` : "Same", was: `${data.year - 1}: ${fmtPace(p.fastest_pace_s)}/km`, better: faster ? faster < 0 : null } : null,
-      about: { "data-run": h.fastest_run.id },
-      value: `${fmtPace(h.fastest_run.pace_s)} /km`,
-      detail: spot(h.fastest_run, `${h.fastest_run.km.toFixed(1)} km`),
-    });
-  if (h.weeks)
-    items.push({
-      label: "Average week",
-      versus: versus(h.weeks.average_km, p?.average_week_km, km),
-      about: { "data-info": info("Average week", [["Runs", h.weeks.average_runs], ["Distance", `${fmtNumber(h.weeks.average_km, 1)} km`], ["Average run", `${fmtNumber(data.totals.km / Math.max(1, data.totals.runs), 1)} km`]]) },
-      value: `${fmtNumber(h.weeks.average_km, 1)} km`,
-      detail: `${h.weeks.average_runs} runs a week`,
-    });
-  if (h.biggest_week)
-    items.push({
-      label: "Biggest week",
-      versus: versus(h.biggest_week.km, p?.biggest_week_km, km),
-      about: { "data-set": `dates:${h.biggest_week.start.slice(0, 10)}_${new Date(Date.parse(`${h.biggest_week.start.slice(0, 10)}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10)}` },
-      value: `${fmtNumber(h.biggest_week.km, 1)} km`,
-      detail: `${h.biggest_week.runs} runs, week of ${fmtDate(h.biggest_week.start, false)}`,
-    });
-  if (h.longest_streak)
-    items.push({
-      label: "Longest streak",
-      versus: versus(h.longest_streak.days, p?.streak_days, (v) => `${v} days`),
-      about: { "data-set": `dates:${h.longest_streak.start.slice(0, 10)}_${h.longest_streak.end.slice(0, 10)}` },
-      value: `${h.longest_streak.days} days`,
-      detail: `${fmtDate(h.longest_streak.start, false)} → ${fmtDate(h.longest_streak.end, false)}`,
-    });
-  if (h.weeks)
-    items.push({
-      label: "Active weeks",
-      versus: lastYear(p ? `${p.active_weeks} / ${p.total_weeks}` : undefined),
-      about: { "data-info": info("Weeks without a run", weeksOff.length ? weeksOff.map((w, i) => [String(i + 1), `Week of ${fmtDate(w.start, false)}`]) : [["None", "Every week had a run"]]) },
-      value: `${h.weeks.active} / ${h.weeks.total}`,
-      detail:
-        h.weeks.active === h.weeks.total
-          ? plain ? "Every week had a run" : "Never missed a week"
-          : `${h.weeks.total - h.weeks.active} week${h.weeks.total - h.weeks.active === 1 ? "" : "s"} off`,
-    });
-  if (h.busiest_month)
-    items.push({
-      label: "Busiest month",
-      versus: versus(h.busiest_month.km, p?.busiest_month_km, (v) => `${MONTHS[p!.busiest_month - 1]}, ${fmtNumber(v)} km`),
-      about: { "data-set": `month:${h.busiest_month.month}` },
-      value: MONTHS_LONG[h.busiest_month.month - 1],
-      detail: `${fmtNumber(h.busiest_month.km, 1)} km over ${h.busiest_month.runs} runs`,
-    });
-  if (h.hilliest_run)
-    items.push({
-      label: "Hilliest run",
-      versus: versus(h.hilliest_run.elevation_m, p?.hilliest_m, (v) => `${fmtNumber(v)} m`),
-      about: { "data-run": h.hilliest_run.id },
-      value: `${fmtNumber(h.hilliest_run.elevation_m)} m`,
-      detail: spot(h.hilliest_run, `${h.hilliest_run.km.toFixed(1)} km`),
-    });
-  if (h.earliest_run)
-    items.push({
-      label: "Earliest start",
-      versus: lastYear(p?.earliest),
-      about: { "data-run": h.earliest_run.id },
-      value: fmtTimeOfDay(h.earliest_run.date),
-      detail: spot(h.earliest_run, fmtDate(h.earliest_run.date, false)),
-    });
-  if (h.latest_run)
-    items.push({
-      label: "Latest start",
-      versus: lastYear(p?.latest),
-      about: { "data-run": h.latest_run.id },
-      value: fmtTimeOfDay(h.latest_run.date),
-      detail: spot(h.latest_run, fmtDate(h.latest_run.date, false)),
-    });
-
+  const day = (date: string) => fmtDate(date, false);
+  const { weeks, biggest_week: big, longest_streak: streak, longest_run: longest, fastest_run: fastest, hilliest_run: hilliest } = h;
+  const weekEnd = big && new Date(Date.parse(`${big.start.slice(0, 10)}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+  // In pairs, side by side on a phone and one above the other on a computer.
   return (
-    <div className={styles.highlights}>
-      <div className={styles.hlGrid}>
-        {items.map((item, i) => (
-          <Highlight key={item.label} {...item} delay={150 + i * 140} />
-        ))}
+    <div className={styles.totals}>
+      <div className={styles.statGrid}>
+        <Stat big label="Distance" value={t.km} unit="km" delay={150} versus={versus(t.km, p?.km, (v) => per(v, "km"))} more={[["Average run", kms(t.km / runs)], ["Per day run", kms(t.km / Math.max(1, t.active_days))], ["Time running", per(t.moving_s / 3600, "h")]]} />
+        <Stat label="Runs" value={t.runs} delay={300} versus={versus(t.runs, p?.runs, fmtNumber)} more={[["Days with a run", String(t.active_days)], ["Races", String(t.races)], ["Average run", per(t.moving_s / 60 / runs, "min")]]} />
+        {streak && <Stat label="Longest streak" value={streak.days} unit="days" delay={390} detail={`${day(streak.start)} → ${day(streak.end)}`} about={{ "data-set": `dates:${streak.start.slice(0, 10)}_${streak.end.slice(0, 10)}` }} versus={versus(streak.days, ph?.streak_days, (v) => `${v} days`)} />}
+        {weeks && <Stat label="Average week" value={weeks.average_km} digits={1} unit="km" delay={480} detail={`${weeks.average_runs} runs a week`} versus={versus(weeks.average_km, ph?.average_week_km, kms)} more={[["Runs", String(weeks.average_runs)], ["Weeks with a run", `${weeks.active} of ${weeks.total}`]]} />}
+        {big && <Stat label="Biggest week" value={big.km} digits={1} unit="km" delay={570} detail={`${big.runs} runs, week of ${day(big.start)}`} about={{ "data-set": `dates:${big.start.slice(0, 10)}_${weekEnd}` }} versus={versus(big.km, ph?.biggest_week_km, kms)} />}
+        {longest && <Stat label="Longest run" value={longest.km} digits={1} unit="km" delay={660} detail={spot(longest, day(longest.date))} about={{ "data-run": longest.id }} versus={versus(longest.km, ph?.longest_km, kms)} />}
+        {fastest && <Stat label="Fastest run" value={fastest.pace_s ?? 0} format={fmtPace} unit="/km" delay={750} detail={spot(fastest, `${fastest.km.toFixed(1)} km`)} about={{ "data-run": fastest.id }} versus={pace(fastest.pace_s, ph?.fastest_pace_s)} />}
+        <Stat label="Climbed" value={t.elevation_m} unit="m" delay={840} versus={versus(t.elevation_m, p?.elevation_m, (v) => per(v, "m"))} more={[["Average run", per(t.elevation_m / runs, "m")], ["Per km", per(t.elevation_m / km, "m", 1)]]} />
+        {hilliest && <Stat label="Hilliest run" value={hilliest.elevation_m} unit="m" delay={930} detail={spot(hilliest, `${hilliest.km.toFixed(1)} km`)} about={{ "data-run": hilliest.id }} versus={versus(hilliest.elevation_m, ph?.hilliest_m, (v) => per(v, "m"))} />}
+        <Stat label="Average pace" value={t.avg_pace_s ?? 0} format={fmtPace} unit="/km" delay={1020} versus={pace(t.avg_pace_s, p?.avg_pace_s)} more={[["Speed", per(t.avg_pace_s ? 3600 / t.avg_pace_s : 0, "km/h", 1)], ...(t.avg_hr ? [["Avg heart rate", per(t.avg_hr, "bpm")] as [string, string]] : [])]} />
+        {newGround && <Stat label="On new routes" value={newGround.km} unit="km" delay={1110} versus={versus(newGround.km, newGround.previous_km, (v) => per(v, "km"))} more={[["Share of my distance", `${Math.round((100 * newGround.km) / km)}%`]]} />}
       </div>
     </div>
   );

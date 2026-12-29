@@ -50,7 +50,7 @@ export function placeLabels(names: { name: string; width: number; route: Pt[][] 
           const top = at[1] + dy * away + (dy > 0 ? 0 : dy < 0 ? -HEIGHT : -HEIGHT / 2);
           if (left < x0 || top < y0 || left + width > x1 || top + HEIGHT > y1 || touches(left, top, width, 6)) continue;
           let cost = away / 20 + unclear;
-          for (let x = Math.floor(left / CELL); x <= (left + width) / CELL; x++) for (let y = Math.floor(top / CELL); y <= (top + HEIGHT) / CELL; y++) if (busy.has(`${x},${y}`)) cost += 1;
+          for (let x = Math.floor(left / CELL); x <= (left + width) / CELL; x++) for (let y = Math.floor(top / CELL); y <= (top + HEIGHT) / CELL; y++) if (busy.has(`${x},${y}`)) cost += 3;
           if (keepClear && keepClear[0] > left - 16 && keepClear[0] < left + width + 16 && keepClear[1] > top - 16 && keepClear[1] < top + HEIGHT + 16) cost += 30;
           if (best && cost >= best.cost) continue;
           const edge: Pt = [Math.min(left + width, Math.max(left, at[0])), Math.min(top + HEIGHT, Math.max(top, at[1]))];

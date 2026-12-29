@@ -400,7 +400,7 @@ type Point = [number, number];
 type RaceCard = { id: string; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;
 const CARD_FADE_MS = 500;
-const CARD_ABOVE = 30; // how far a card can reach into the free strip above the chart
+const CARD_ABOVE = 38; // how far a card can reach into the free strip above the chart
 
 /** Whether a line passes over a card. */
 function crosses(from: Point, to: Point, card: { left: number; top: number; width: number }) {
@@ -424,7 +424,7 @@ function placeCard(run: RunItem, block: { from: number; height: number }, tops: 
   let best = { cost: Infinity, left: 0, top: 0 };
   for (let left = 0; left <= W - gap - width; left += Math.max(4, column / 3))
     for (let top = -CARD_ABOVE; top <= H - CARD_H - 8; top += 7) {
-      let cost = left < x1 + 14 && left + width + 14 > x0 && top < y1 + 14 && top + CARD_H + 14 > y0 ? 40000 : 0;
+      let cost = left < x1 + 14 && left + width + 14 > x0 && top < y1 + 5 && top + CARD_H + 5 > y0 ? 40000 : 0;
       for (const o of others) {
         const wide = Math.min(left + width, o.left + o.width) - Math.max(left, o.left) + 8;
         const high = Math.min(top, o.top) + CARD_H - Math.max(top, o.top) + 8;
