@@ -77,7 +77,7 @@ export default function Story({
     return () => window.removeEventListener("resize", resized);
   }, []);
   const slides = useMemo<SlideId[]>(() => {
-    const list: SlideId[] = ["intro", "build"];
+    const list: SlideId[] = ["intro", "buildflow"];
     if (data.races.length) list.push("races");
     if (data.best_race && data.races.some((r) => r.id === data.best_race!.id)) list.push("bestrace");
     if (data.places.length) list.push("map");
@@ -91,8 +91,8 @@ export default function Story({
     if (data.weather) list.push("weather");
     if (intensityBy(data.intensity)) list.push("intensity");
     if (data.other_activities.length) list.push("beyond");
-    list.push("buildflow");
     if (data.runs.length) list.push("weekruns");
+    list.push("build");
     return list;
   }, [data, sharedToken]);
 
