@@ -861,16 +861,17 @@
 .bestStats .bestScore { color: var(--good); }
 .bestSplits { display: flex; align-items: flex-end; gap: 6px; height: clamp(70px, 14cqh, 120px); }
 .bestSplits { position: relative; }
+/* The paces are under the bars, where the heart rate line never crosses them. */
 /* Heart rate, drawn over the bars: red, with an edge so it shows on any of them. */
-.bestHeart { position: absolute; left: 0; right: 0; top: 18px; width: 100%; height: calc(100% - 38px); z-index: 1; overflow: visible; pointer-events: none; }
+.bestHeart { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: calc(100% - 40px); z-index: 1; overflow: visible; pointer-events: none; }
 .bestHeart polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .heartEdge { stroke: var(--bg); stroke-width: 5; opacity: 0.75; }
 .heartTrace { stroke: #ff3b4e; stroke-width: 2.5; }
 .heartKey { display: inline-block; width: 12px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: 3px; background: #ff3b4e; }
 .bestSplits > div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; font-size: var(--t-small); }
-.bestSplits b { opacity: 0; transition: opacity 0.3s ease; }
-.bestSplits i { width: 100%; height: calc((100% - 38px) * var(--share)); background: var(--trace); transform: scaleY(0); transform-origin: bottom; transition: transform 0.45s ease; }
-.bestSplits span { color: var(--muted); }
+.bestSplits b { line-height: 17px; opacity: 0; transition: opacity 0.3s ease; }
+.bestSplits i { width: 100%; height: calc((100% - 40px) * var(--share)); background: var(--trace); transform: scaleY(0); transform-origin: bottom; transition: transform 0.45s ease; }
+.bestSplits span { line-height: 17px; color: var(--muted); }
 .bestSplits .splitDone b { opacity: 1; }
 .bestSplits .splitDone i { transform: none; }
 .bestNote { margin: 0; font-size: var(--t-small); line-height: 1.35; color: var(--muted); text-wrap: balance; }

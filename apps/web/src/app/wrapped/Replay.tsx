@@ -23,9 +23,9 @@ function whereAt(points: Recording["points"], m: number) {
   return { index: i, t, seconds: a[3] + (b[3] - a[3]) * t, heart: b[4] ?? a[4] };
 }
 
-const splitKm = (km: number) => (km > 60 ? 10 : km > 13 ? 5 : 1);
+const splitKm = (km: number) => (km > 60 ? 10 : km > 20 ? 5 : km > 10.5 ? 2 : 1);
 
-/** Up to about a dozen bars: every kilometre of a short run, every five of a long one, every ten of an ultra. */
+/** About ten bars at most, so that each has room for its pace on a phone. */
 function groupSplits(best: Recording) {
   const size = splitKm(best.km) * 1000;
   const groups: { to: number; seconds: number; metres: number }[] = [];
@@ -52,18 +52,19 @@ function groupSplits(best: Recording) {
 
 /**
  * Heart rate as a line over the pace bars: [across, up] from 0 to 1 for each point. Bars are all as wide, so a short last
- * one is stretched like its bar. The slow climb from rest at the start would flatten the rest, so it's cut off below.
+ * one is stretched like its bar. Smoothed, and never over less than 45 beats, or a steady run would look wild.
  */
 function heartLine(points: Recording["points"], splits: { to: number }[]): [number, number, number][] {
   const beats = points.map((p) => p[4]).filter((h): h is number => !!h);
   if (beats.length < points.length / 2) return [];
   const sorted = [...beats].sort((a, b) => a - b);
-  const low = sorted[Math.floor(sorted.length * 0.06)];
-  const high = Math.max(low + 10, sorted[sorted.length - 1]);
+  const high = sorted[sorted.length - 1];
+  const low = Math.min(high - 45, Math.max(high - 75, sorted[Math.floor(sorted.length * 0.02)]));
+  const reach = Math.max(2, Math.round(points.length / 80));
   const line: [number, number, number][] = [];
   let bar = 0;
   for (let i = 0; i < points.length; i++) {
-    const near = points.slice(Math.max(0, i - 2), i + 3).map((p) => p[4]).filter((h): h is number => !!h);
+    const near = points.slice(Math.max(0, i - reach), i + reach + 1).map((p) => p[4]).filter((h): h is number => !!h);
     if (!near.length) continue;
     const m = points[i][2];
     while (bar < splits.length - 1 && m > splits[bar].to) bar++;
@@ -226,8 +227,8 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
           const share = slow > quick ? 0.45 + 0.55 * ((slow - s.pace) / (slow - quick)) : 1;
           return (
             <div key={s.to} className={done ? styles.splitDone : ""}>
-              <b>{fmtPace(s.pace)}</b>
               <i style={{ "--share": share } as React.CSSProperties} />
+              <b>{fmtPace(s.pace)}</b>
               <span>{Number((s.to / 1000).toFixed(1))}</span>
             </div>
           );
