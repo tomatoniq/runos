@@ -9,7 +9,7 @@ import { cellAt, Plot } from "./fx";
 import styles from "./wrapped.module.css";
 
 const KINDS = {
-  polarized: { name: "Polarized" },
+  polarized: { name: "Polarised" },
   pyramidal: { name: "Pyramidal" },
   threshold: { name: "Threshold-heavy" },
   hard: { name: "Hard-heavy" },
@@ -93,7 +93,7 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
       </h2>
       {m.index != null && (
         <p className={`${styles.zoneMeans} ${styles.rise}`} style={{ "--d": "180ms" } as React.CSSProperties}>
-          Polarization index <b>{m.index.toFixed(1)}</b> (2 or more is polarized)
+          Polarisation index <b>{m.index.toFixed(1)}</b> (2 or more is polarised)
         </p>
       )}
       <div className={styles.zoneRows}>
@@ -104,15 +104,15 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
                 <span className={styles.statLabel}>
                   <i className={styles[`zone${i}`]} /> {EFFORTS[i]}
                 </span>
-                <strong>{p}%</strong>
                 {ranges && <small>{ranges[i]}</small>}
+                <strong>{p}%</strong>
                 <small>{fmtNumber(m.seconds[i] / 3600)} h</small>
               </div>
             ))}
           </div>
           <Row name={year} kind={KINDS[m.kind].name} parts={parts} seconds={m.seconds} delay={200} />
           {m.previous && <Row name={year - 1} kind={KINDS[m.previous.kind].name} parts={shares(m.previous.seconds)} seconds={m.previous.seconds} delay={450} slim />}
-          <Row name="Textbook polarized" kind="Roughly" parts={TEXTBOOK} delay={700} slim />
+          <Row name="Textbook polarised" kind="Roughly" parts={TEXTBOOK} delay={700} slim />
           <Scale top={100} unit="%" across />
         </div>
         <div className={styles.panel}>
