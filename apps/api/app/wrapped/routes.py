@@ -148,10 +148,7 @@ def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends
 def shared_routes(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
     if not share.include_maps:
         return {"cities": [], "new_ground": None}
-    result = _year_routes(db, db.get(Athlete, share.athlete_id), share.year)[0]
-    for city in result["cities"]:
-        city["before"] = []  # a link shows one year only
-    return result
+    return _year_routes(db, db.get(Athlete, share.athlete_id), share.year)[0]
 
 
 class ShareSettings(BaseModel):

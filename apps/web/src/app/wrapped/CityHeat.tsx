@@ -416,15 +416,15 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         )}
       </div>
       <div className={styles.cityLegend}>
-        <span>
-          Once <i className={styles.legendBar} /> Often
-          <i className={`${styles.centreMark} ${styles.legendCentre}`} /> City centre
-        </span>
         {leadMs > 0 && (
           <span className={styles.cityBeforeKey}>
-            <i /> Runs from previous years
+            <i /> Routes from previous years
           </span>
         )}
+        {/* From streets run once to often. */}
+        <span className={styles.cityYearKey}>
+          <i /> Routes run in {year}
+        </span>
         {prepared?.races.map((r, i) => (
           <span
             key={`${place.lat} ${fitAll} ${i}`}

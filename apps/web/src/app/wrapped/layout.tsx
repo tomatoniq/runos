@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow, Barlow_Condensed, Unbounded } from "next/font/google";
 
-const display = Unbounded({ variable: "--font-display", subsets: ["latin"], weight: ["400", "600", "800", "900"] });
+const display = Unbounded({ variable: "--font-display", subsets: ["latin"], weight: ["400", "600", "800", "900"], preload: false }); // Midnight only
 
-// For the Road theme only, so not fetched until it's used.
-const road = Barlow({ variable: "--font-road", subsets: ["latin"], weight: ["400", "600", "700"], preload: false });
-const roadDisplay = Barlow_Condensed({ variable: "--font-road-display", subsets: ["latin"], weight: ["600"], preload: false });
+const road = Barlow({ variable: "--font-road", subsets: ["latin"], weight: ["400", "600", "700"] });
+const roadDisplay = Barlow_Condensed({ variable: "--font-road-display", subsets: ["latin"], weight: ["600"] });
 
 export const metadata: Metadata = {
   title: "Wrapped · Treximos",
@@ -15,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#07070d",
+  themeColor: "#232628",
   colorScheme: "dark", // stops browsers' own forced dark mode
 };
 

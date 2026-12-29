@@ -75,7 +75,7 @@ export default function ShareButton({ year, hasMaps }: { year: number; hasMaps: 
           <p>
             {share
               ? "Anyone with this link can watch it, without logging in. It updates as new runs sync."
-              : "Create a link anyone can watch without logging in. Only this year is shown, and I can turn it off whenever I like."}
+              : "Create a link anyone can watch without logging in. It shows this year and how it compares with the last, and I can turn it off whenever I like."}
           </p>
           {hasMaps && (
             <label>
@@ -90,7 +90,7 @@ export default function ShareButton({ year, hasMaps }: { year: number; hasMaps: 
               />
               <span>
                 Include city route maps
-                <small>These can hint at where I live, so think about who will see it.</small>
+                <small>These also show routes from previous years, and can hint at where I live, so think about who will see it.</small>
               </span>
             </label>
           )}

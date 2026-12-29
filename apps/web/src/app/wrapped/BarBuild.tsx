@@ -12,7 +12,7 @@ import {
   paceColor,
   paceRange,
 } from "./format";
-import { useTheme } from "./themes";
+import { pixel, useTheme } from "./themes";
 import PaceLegend from "./PaceLegend";
 import Scale from "./Scale";
 import { RACE_MS, YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace";
@@ -129,10 +129,22 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
     for (const run of landed) km[run.month - 1] += run.km;
     return km;
   }, [landed]);
-  const blockHeight = (run: RunItem) => Math.max(2, run.km * pxPerKm - 1);
+  // Both ends of a block sit on whole pixels, so the gaps between them are all the same.
+  const heights = useMemo(() => {
+    const px = pixel();
+    const upTo = Array<number>(12).fill(0);
+    return new Map(
+      runs.map((run) => {
+        const from = Math.round((upTo[run.month - 1] * pxPerKm) / px);
+        upTo[run.month - 1] += run.km;
+        return [run.id, Math.max(2, (Math.round((upTo[run.month - 1] * pxPerKm) / px) - from - 1) * px)];
+      }),
+    );
+  }, [runs, pxPerKm]);
+  const blockHeight = (run: RunItem) => heights.get(run.id) ?? 2;
   // Falling runs already take up their space, so hold each total down on top of what has landed.
   const airborne = Array<number>(12).fill(0);
-  if (!skipped) for (const run of falling.slice(settled)) airborne[run.month - 1] += blockHeight(run) + 1;
+  if (!skipped) for (const run of falling.slice(settled)) airborne[run.month - 1] += blockHeight(run) + pixel();
   const totalKm = monthKm.reduce((a, b) => a + b, 0);
   const busiest = data.highlights.busiest_month;
   const lastRun = runs[runs.length - 1];

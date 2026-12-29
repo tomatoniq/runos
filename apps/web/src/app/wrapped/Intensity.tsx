@@ -37,11 +37,18 @@ function threshold(m: IntensityMeasure) {
 export const intensityBy = (measures: IntensityMeasure[]) =>
   measures.find((m) => m.key === "power") ?? measures.find((m) => m.key === "pace");
 
+/** Where part `i` starts and ends, as shares of them all. */
+function between(parts: number[], i: number) {
+  const total = parts.reduce((a, b) => a + b, 0) || 1;
+  const upTo = (n: number) => `${(parts.slice(0, n).reduce((a, b) => a + b, 0) / total) * 100}%`;
+  return { "--from": upTo(i), "--to": upTo(i + 1) } as React.CSSProperties;
+}
+
 function SplitBar({ parts, delay, slim }: { parts: number[]; delay: number; slim?: boolean }) {
   return (
     <div className={`${styles.zoneBar} ${slim ? styles.zoneBarSlim : ""}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       {parts.map((p, i) => (
-        <span key={i} className={styles[`zone${i}`]} style={{ flexGrow: p }}>
+        <span key={i} className={styles[`zone${i}`]} style={between(parts, i)}>
           {p >= 7 && <b className={styles.reveal}>{p}%</b>}
         </span>
       ))}
@@ -119,7 +126,7 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
               return (
                 <div key={i} data-info={any ? split(MONTHS_LONG[i], month100, month) : undefined} title={any ? `${MONTHS[i]}: ${month100.map((p, e) => `${p}% ${EFFORTS[e].toLowerCase()}`).join(", ")}` : MONTHS[i]}>
                   <div style={{ "--d": `${500 + i * 60}ms` } as React.CSSProperties}>
-                    {any && [2, 1, 0].map((e) => <span key={e} className={styles[`zone${e}`]} style={{ flexGrow: month[e] }} />)}
+                    {any && [2, 1, 0].map((e) => <span key={e} className={styles[`zone${e}`]} style={between(month, e)} />)}
                   </div>
                   <small>{MONTHS[i][0]}</small>
                 </div>

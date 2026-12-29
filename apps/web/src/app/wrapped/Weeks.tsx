@@ -65,7 +65,7 @@ export default function Weeks({ data }: { data: Wrapped }) {
           <div className={styles.weekBars}>
             {weeks.map((w) => (
               <div key={w.start} className={styles.weekStack}>
-                {w.runs.map((run) => (
+                {w.runs.map((run, i) => (
                   <div
                     key={run.id}
                     data-run={run.id}
@@ -73,8 +73,9 @@ export default function Weeks({ data }: { data: Wrapped }) {
                     title={`${fmtDate(run.date)} · ${run.name} · ${run.km.toFixed(1)} km @ ${fmtPace(run.pace_s)}/km${run.indoor ? " · indoor" : ""}`}
                     style={
                       {
-                        height: `${(run.km / most) * 100}%`,
-                        background: run.is_race ? undefined : paceColor(run.pace_s, fast, slow, theme.pace),
+                        "--from": `${(w.runs.slice(0, i).reduce((sum, r) => sum + r.km, 0) / most) * 100}%`,
+                        "--to": `${(w.runs.slice(0, i + 1).reduce((sum, r) => sum + r.km, 0) / most) * 100}%`,
+                        backgroundColor: run.is_race ? undefined : paceColor(run.pace_s, fast, slow, theme.pace),
                         "--wait": `${wait(order.get(run.id)!)}ms`,
                       } as React.CSSProperties
                     }

@@ -6,7 +6,7 @@ export type Theme = {
   key: string;
   name: string;
   tagline: string;
-  /** Solid colours instead of gradients and glows (see "Flat theme" in wrapped.module.css). */
+  /** Solid colours instead of gradients and glows (see "Solid colours" in wrapped.module.css). */
   flat: boolean;
   /** Plain white and analytical, with a scale on every chart. Only offered on computers. */
   pro?: boolean;
@@ -22,9 +22,7 @@ export type Theme = {
   hours: "spectrum" | "ramp";
 };
 
-const ROAD_BLUE = "#4a93e6";
-
-/** Blue to orange, for temperatures. */
+/** Blue to orange: temperatures in every theme, and pace in Road. */
 export const COLD_TO_HOT: [string, string] = ["#3f7bff", "#ff8a3d"];
 
 const SANS = "var(--font-geist-sans), system-ui, sans-serif";
@@ -81,42 +79,6 @@ const BASE_VARS: Record<string, string> = {
 
 export const THEMES: Theme[] = [
   {
-    key: "flat",
-    name: "Flat",
-    tagline: "Solid colours: only the scales and the globe are shaded",
-    flat: true,
-    vars: {
-      "--glow": "0",
-      "--grain-opacity": "0",
-      "--heading-bg": "none",
-      "--heading-color": "var(--ink)",
-      "--year-bg": "none",
-      "--year-color": "#ff9ad6",
-      "--cta-bg": "#ff9ad6",
-    },
-    pace: ["#3a1fa8", "#ff9ad6"],
-    hours: "spectrum",
-  },
-  {
-    key: "midnight",
-    name: "Midnight",
-    tagline: "Flat on one background, with brighter purples and headings that stay put",
-    flat: true,
-    vars: {
-      "--bg": "#120e26",
-      "--glow": "0",
-      "--grain-opacity": "0",
-      "--heading-bg": "none",
-      "--heading-color": "var(--ink)",
-      "--year-bg": "none",
-      "--year-color": "#ff9ad6",
-      "--cta-bg": "#ff9ad6",
-    },
-    // At least 3:1 against the background at the slow end.
-    pace: ["#6d50ea", "#ffb8e2"],
-    hours: "spectrum",
-  },
-  {
     // Colours from a road race: asphalt, road paint, and the blue line marathons paint along the course.
     key: "road",
     name: "Road",
@@ -166,9 +128,28 @@ export const THEMES: Theme[] = [
       "--land": "#75877a",
       "--visited": "#9aa2a7",
     },
-    pace: [ROAD_BLUE, ROAD_BLUE], // one colour: these charts don't show pace
+    pace: COLD_TO_HOT,
     // No yellow (races) or blue (the sea).
     lands: ["#e5795c", "#3fb39d", "#a98be0", "#d9638f", "#9cc25b", "#d3ae86", "#c65b4b", "#6fcad1"],
+    hours: "spectrum",
+  },
+  {
+    key: "midnight",
+    name: "Midnight",
+    tagline: "Bright purples and pinks on one dark background",
+    flat: true,
+    vars: {
+      "--bg": "#120e26",
+      "--glow": "0",
+      "--grain-opacity": "0",
+      "--heading-bg": "none",
+      "--heading-color": "var(--ink)",
+      "--year-bg": "none",
+      "--year-color": "#ff9ad6",
+      "--cta-bg": "#ff9ad6",
+    },
+    // At least 3:1 against the background at the slow end.
+    pace: ["#6d50ea", "#ffb8e2"],
     hours: "spectrum",
   },
   {
@@ -245,7 +226,7 @@ function chosenTheme(): Theme {
 // Matches the width at which the theme's button appears (.proOnly).
 const wideScreen = () => window.matchMedia("(min-width: 900px)");
 
-/** The theme picked on this device. Pro gives way to Flat while the window is too narrow for it. */
+/** The theme picked on this device. Pro gives way to the default while the window is too narrow for it. */
 export function useThemeChoice(): Theme {
   return useSyncExternalStore(
     (onChange) => {
@@ -257,7 +238,7 @@ export function useThemeChoice(): Theme {
         wide.removeEventListener("change", onChange);
       };
     },
-    () => (chosenTheme().pro && !wideScreen().matches ? themeByKey("flat") : chosenTheme()),
+    () => (chosenTheme().pro && !wideScreen().matches ? DEFAULT_THEME : chosenTheme()),
     () => DEFAULT_THEME,
   );
 }
@@ -319,6 +300,9 @@ export function rampColor([dark, light]: [string, string], t: number) {
 export const routeColours = (theme: Theme): { heat: [string, string]; fresh: [string, string] } =>
   theme.pro ? { heat: ["#8fbcee", "#0d3b70"], fresh: ["#f5a56b", "#b8480c"] } : { heat: ["#2c78d4", "#dceeff"], fresh: ["#e0661c", "#ffb68a"] };
 
+/** The CSS size closest to 1px that is a whole number of screen pixels. Edges on multiples of it leave even gaps. */
+export const pixel = () => (typeof window === "undefined" ? 1 : Math.max(1, Math.round(window.devicePixelRatio)) / window.devicePixelRatio);
+
 /** Every CSS variable for a theme, ready to put on an element's style. */
 export function themeStyle(theme: Theme): React.CSSProperties {
   const vars: Record<string, string> = { ...BASE_VARS, ...theme.vars };
@@ -328,6 +312,7 @@ export function themeStyle(theme: Theme): React.CSSProperties {
     vars[`--${name}-legend-fallback`] = `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((k) => rampColor([from, to], k)).join(", ")})`;
   }
   vars["--fresh"] = rampColor(routeColours(theme).fresh, theme.pro ? 1 : 0.6);
+  vars["--px"] = `${pixel()}px`;
   vars["--pace-mid"] = rampColor(theme.pace, 0.5);
   return vars as React.CSSProperties;
 }
