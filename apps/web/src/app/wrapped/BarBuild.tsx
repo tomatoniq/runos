@@ -46,7 +46,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
   const chartRef = useRef<HTMLDivElement>(null);
   const held = useRef(new Set<string>());
   const [cards, setCards] = useState<RaceCard[]>([]); // flowing: the races' cards that are up
-  const slowed = cards.length > 0;
+  const slowed = cards.some((c) => !c.leaving);
   const done = count >= runs.length;
   const step = Math.min(MAX_STEP, Math.max(MIN_STEP, TARGET_DROP_MS / Math.max(1, runs.length)));
 
@@ -187,7 +187,11 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
       const block = stacked.get(run.id);
       if (!block) continue;
       setCards((shown) => [...shown, placeCard(run, block, shown, chartW, chartH)]);
-      window.setTimeout(() => setCards((shown) => shown.filter((c) => c.id !== run.id)), HOLD_MS + CARD_FADE_MS);
+      // Its time is up: the runs speed up again, unless another card is still showing, and it goes just after.
+      window.setTimeout(() => {
+        setCards((shown) => shown.map((c) => (c.id === run.id ? { ...c, leaving: true } : c)));
+        window.setTimeout(() => setCards((shown) => shown.filter((c) => c.id !== run.id)), CARD_LINGER_MS + CARD_FADE_MS);
+      }, CARD_HOLD_MS - CARD_LINGER_MS);
     }
   }, [flowing, skipped, settled, runs, racesById, stacked, chartW, chartH]);
 
@@ -228,7 +232,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
     else if (skipped) onLeft(1100 + CHEER_MS + ready);
     else {
       const races = runs.slice(stretch * 10).filter((r) => r.is_race && !held.current.has(r.id)).length;
-      onLeft((stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (flowing ? (HOLD_MS + CARD_FADE_MS) * (1 - 1 / CARD_SLOWDOWN) : HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
+      onLeft((stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (flowing ? CARD_HOLD_MS * (1 - 1 / CARD_SLOWDOWN) : HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
     }
   }, [stretch, paused, ending, skipped, hasRace, flowing, runs, step, onLeft]);
 
@@ -363,7 +367,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
           );
         })}
         {cards.map((c) => (
-          <div key={c.id} className={styles.raceFloat} style={{ "--hold": `${HOLD_MS}ms`, "--fade": `${CARD_FADE_MS}ms` } as React.CSSProperties}>
+          <div key={c.id} className={`${styles.raceFloat} ${c.leaving ? styles.raceFloatOut : ""}`} style={{ "--linger": `${CARD_LINGER_MS}ms`, "--fade": `${CARD_FADE_MS}ms` } as React.CSSProperties}>
             <svg aria-hidden>
               <line x1={c.block[0]} y1={c.block[1]} x2={c.edge[0]} y2={c.edge[1]} />
               <circle cx={c.block[0]} cy={c.block[1]} r={3.5} />
@@ -391,8 +395,10 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
 }
 
 type Point = [number, number];
-type RaceCard = { id: string; left: number; top: number; width: number; block: Point; edge: Point };
+type RaceCard = { id: string; leaving?: boolean; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;
+const CARD_HOLD_MS = 3000;
+const CARD_LINGER_MS = 300; // still up as the runs speed up again
 const CARD_FADE_MS = 500;
 
 /** Whether two lines cross. */

@@ -719,7 +719,8 @@
 @keyframes holdBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* A race's card over the chart while the runs keep dropping. */
-.raceFloat { position: absolute; inset: 0; z-index: 6; pointer-events: none; animation: reveal 0.25s ease, cardOut var(--fade) ease var(--hold) forwards; }
+.raceFloat { position: absolute; inset: 0; z-index: 6; pointer-events: none; animation: reveal 0.25s ease; }
+.raceFloatOut { opacity: 0; transition: opacity var(--fade) ease var(--linger); }
 .raceFloat svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .raceFloat line { stroke: var(--gold); stroke-width: 1.5; }
 .raceFloat circle { fill: var(--gold); stroke: var(--bg); stroke-width: 1; }
@@ -732,7 +733,6 @@
 [data-skin="midnight"] .raceFloat .raceTickerLine { gap: 6px; font-size: 12px; }
 .raceFloat .raceTickerLine { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; margin-top: 0; font-size: 13px; }
 [data-skin="pro"] .raceFloat .tickerTag { color: #855d00; }
-@keyframes cardOut { to { opacity: 0; } }
 
 /* ---------- Races ---------- */
 
