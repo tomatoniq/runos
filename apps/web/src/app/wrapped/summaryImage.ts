@@ -75,12 +75,6 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
     ctx.fillRect(left, yOf(km), right - left, 2);
     write(String(km), left - 14, yOf(km) + 9, body, 26, muted, { align: "right" });
   }
-  const usual = data.highlights.weeks;
-  const dots = (from: number, to: number, y: number) => {
-    ctx.fillStyle = ink;
-    for (let dot = from; dot < to; dot += 11) ctx.fillRect(dot, y - 2, 5, 5);
-  };
-  if (usual) dots(left, right, yOf(usual.average_km));
   const [fast, slow] = paceRange(data.runs);
   const stripes = (sx: number, sy: number, w: number, h: number) => {
     ctx.save();
@@ -140,10 +134,6 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
     ctx.fillRect(x, keyY - 18, 26, 18);
     stripes(x, keyY - 18, 26, 18);
     x += 38 + write("Indoor", x + 38, keyY, body, 26, muted) + 38;
-  }
-  if (usual) {
-    dots(x, x + 42, keyY - 9);
-    write("Average week", x + 54, keyY, body, 26, muted);
   }
 
   const column = (W - 2 * PAD) / text.stats.length;

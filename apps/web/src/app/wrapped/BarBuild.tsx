@@ -393,9 +393,15 @@ type RaceCard = { id: string; left: number; top: number; width: number; block: P
 const CARD_H = 84;
 const CARD_FADE_MS = 500;
 
+/** Whether two lines cross. */
+function crossing(a: Point, b: Point, c: Point, d: Point) {
+  const side = (p: Point, q: Point, r: Point) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+}
+
 /**
  * Where a race's card goes: on the far right until July, where no runs have dropped yet, and from July on the far left,
- * over the months already done. Cards up at the same time go one below the other. In pixels from the chart's top left.
+ * over the months already done. As level with its race as it can be, clear of the other cards and their lines. In pixels from the chart's top left.
  */
 function placeCard(run: RunItem, block: { from: number; height: number }, others: RaceCard[], W: number, H: number): RaceCard {
   const column = W / 12;
@@ -403,14 +409,25 @@ function placeCard(run: RunItem, block: { from: number; height: number }, others
   const [x0, x1] = [(run.month - 1) * column, run.month * column - gap];
   const onRight = run.month < 7;
   const room = (onRight ? W - gap - x1 : x0) - 12; // without covering its own block
-  const width = Math.round(Math.max(150, Math.min(236, W * 0.64, room)));
+  const width = Math.round(Math.max(150, Math.min(236, W * 0.58, room)));
   const left = onRight ? W - gap - width : 0;
-  const taken = others.filter((o) => o.left < left + width && left < o.left + o.width).map((o) => o.top);
-  let top = 4;
-  while (taken.includes(top) && top + 2 * (CARD_H + 8) < H) top += CARD_H + 8;
-  // A line from the middle of its near side to the near side of the block.
   const y = H - block.from - block.height / 2;
-  return { id: run.id, left, top, width, block: [onRight ? x1 : x0, y], edge: [onRight ? left : left + width, top + CARD_H / 2] };
+  const near = onRight ? left : left + width;
+  const at: Point = [onRight ? x1 : x0, y];
+  // Rows down the chart; the best is free, has a line that crosses no other, and is nearest the race's height.
+  const rows = Math.max(1, Math.floor((H - 4) / (CARD_H + 8)));
+  let best = { cost: Infinity, top: 4 };
+  for (let row = 0; row < rows; row++) {
+    const top = 4 + row * (CARD_H + 8);
+    const middle: Point = [near, top + CARD_H / 2];
+    let cost = Math.abs(middle[1] - y);
+    for (const o of others) {
+      if (o.top === top && o.left < left + width && left < o.left + o.width) cost += 10000;
+      if (crossing(at, middle, o.block, o.edge)) cost += 1000;
+    }
+    if (cost < best.cost) best = { cost, top };
+  }
+  return { id: run.id, left, top: best.top, width, block: at, edge: [near, best.top + CARD_H / 2] };
 }
 
 /** What a race's card says. Full details are on the Races slide. */
@@ -419,7 +436,8 @@ function RaceSummary({ race, where, number, total, short }: { race: Race; where:
   return (
     <>
       <span className={`${styles.tickerTag} ${styles.raceTickerTop}`}>
-        Race {number} of {total} · {short && race.category === "Half Marathon" ? "Half" : race.category}
+        Race {number}
+        {!short && ` of ${total}`} · {short && race.category === "Half Marathon" ? "Half" : race.category}
         {race.first_time ? (
           <span className={styles.pb}>{plain ? "First" : "Debut"}</span>
         ) : race.is_pb ? (

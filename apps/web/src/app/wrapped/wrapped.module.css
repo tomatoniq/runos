@@ -1235,7 +1235,6 @@
 .weekGrid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
 .weekGrid i { position: absolute; right: calc(100% + 6px); top: 0; transform: translateY(-50%); font-style: normal; font-size: var(--t-small); line-height: 1.2; color: var(--muted); }
 .weekBest { position: absolute; transform: translateX(-50%); font-size: var(--t-small); line-height: 1.5; }
-.weekAverage { position: absolute; left: 0; right: 0; border-top: 3px dotted var(--ink); transform: translateY(50%); }
 .weekMonths { position: relative; height: 1.4em; margin: 6px 0 0 28px; font-size: var(--t-small); color: var(--muted); }
 .weekMonths span { position: absolute; transform: translateX(-50%); }
 .weekKey { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; font-size: var(--t-small); color: var(--muted); }
@@ -1243,7 +1242,6 @@
 .weekKey .legend { white-space: nowrap; }
 .weekKey .legendBar { width: 56px; }
 .weekKey :is(.legendRace, .legendIndoor) { margin-left: 4px; }
-.weekKeyLine { width: 20px; border-top: 3px dotted var(--ink); }
 
 /* ---------- The summary card at the end ---------- */
 

@@ -50,7 +50,7 @@ function ShareImage({ make, name }: { make: () => Promise<Blob>; name: string })
   );
 }
 
-/** The year on one card: every run, week by week, as its own block, with the average week as a line behind them. */
+/** The year on one card: every run, week by week, as its own block. */
 export default function Weeks({ data, countries }: { data: Wrapped; countries: CountryInfo[] }) {
   const card = useRef<HTMLDivElement>(null);
   const theme = useTheme();
@@ -63,7 +63,6 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
   const step = niceStep(most);
   const lines = Array.from({ length: Math.floor(most / step) }, (_, i) => (i + 1) * step);
   const n = weeks.length;
-  const lineAt = `${DROP_MS + 1000}ms`; // once the last run has landed
   const start = dayOf(weeks[0].start);
   const usual = data.highlights.weeks;
   const lastOfBest = weeks[best].runs.at(-1);
@@ -103,8 +102,6 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
               <i>{km}</i>
             </span>
           ))}
-          {/* Before the bars, so that the blocks stand in front of it. */}
-          {usual && <span className={`${styles.weekAverage} ${styles.reveal}`} style={{ bottom: `${(usual.average_km / most) * 100}%`, "--d": lineAt } as React.CSSProperties} />}
           <div className={styles.weekBars}><Plot>
             {weeks.map((w, at) => (
               <div key={w.start} className={`${styles.weekStack} ${styles.cell}`} style={{ ...cellAt(at, n), "--total": `${(w.km / most) * 100}%` } as React.CSSProperties}>
@@ -144,11 +141,6 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
         </div>
         <div className={styles.weekKey}>
           <PaceLegend />
-          {usual && (
-            <span>
-              <i className={styles.weekKeyLine} /> Average week
-            </span>
-          )}
         </div>
         <dl className={styles.summaryStats}>
           {text.stats.map(([label, value]) => (
