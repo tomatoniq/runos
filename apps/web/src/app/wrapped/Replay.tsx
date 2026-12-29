@@ -54,7 +54,8 @@ function groupSplits(best: Recording) {
 export default function Replay({ data, best, run, note, onLeft }: { data: Wrapped; best: Recording; run: RunItem; note?: string; onLeft?: OnLeft }) {
   const race: Race | undefined = data.races.find((r) => r.id === run.id);
   const seconds = race?.time_s ?? run.moving_s;
-  const { plain } = useTheme();
+  const theme = useTheme();
+  const { plain } = theme;
   const reduced = usePrefersReducedMotion();
   const [progress, setProgress] = useState(0);
   const mapRef = useRef<HTMLDivElement>(null);
@@ -122,7 +123,8 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
   ];
 
   return (
-    <div className={styles.best}>
+    // Yellow is for races; other runs are the blue of the route maps.
+    <div className={styles.best} style={{ "--trace": race ? "var(--gold)" : theme.pro ? "#1f66b5" : "#4a93e6" } as React.CSSProperties}>
       <header className={styles.bestHead}>
         <h2 className={styles.h2}>{run.name}</h2>
         <p>
@@ -206,9 +208,9 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
 export function ReplayPanel({ data, run, url, onClose }: { data: Wrapped; run: RunItem; url: string; onClose: () => void }) {
   const [recording, setRecording] = useState<Recording | null | undefined>(undefined);
   const [plays, setPlays] = useState(0);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    closeRef.current?.focus({ preventScroll: true });
+    panel.current?.focus({ preventScroll: true }); // so that Tab starts in here
     let cancelled = false;
     fetch(url, { credentials: "include" })
       .then(async (response) => (response.ok ? ((await response.json()) as Recording) : null))
@@ -220,7 +222,7 @@ export function ReplayPanel({ data, run, url, onClose }: { data: Wrapped; run: R
   }, [url]);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation(); // taps in here aren't for the story
   return (
-    <div className={styles.replay} role="dialog" aria-label={`Replay of ${run.name}`} onClick={stop} onPointerDown={stop} onPointerUp={stop}>
+    <div ref={panel} tabIndex={-1} className={styles.replay} role="dialog" aria-label={`Replay of ${run.name}`} onClick={stop} onPointerDown={stop} onPointerUp={stop}>
       {recording ? (
         <Replay key={plays} data={data} best={recording} run={run} />
       ) : (
@@ -232,7 +234,7 @@ export function ReplayPanel({ data, run, url, onClose }: { data: Wrapped; run: R
             Play again
           </button>
         )}
-        <button ref={closeRef} className={styles.ghostBtn} onClick={onClose}>
+        <button className={styles.ghostBtn} onClick={onClose}>
           Close
         </button>
       </div>
