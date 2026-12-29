@@ -170,15 +170,11 @@
 /* Not "bolder", which turns 900 inside bold text. */
 :where(.story, .loader) :is(b, strong) { font-weight: 700; }
 
+/* Bigger to tap than it looks. */
+.homeLink { display: grid; place-items: center; width: 40px; height: 40px; margin: -10px; color: var(--muted); }
+.homeLink:hover { color: var(--ink); }
+.homeLink svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .brand { display: inline-flex; align-items: center; gap: 0.5em; }
-.topLink {
-  color: var(--muted);
-  text-decoration: none;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-}
-.topLink:hover { color: var(--ink); }
 
 .slide {
   position: absolute;
@@ -1015,16 +1011,16 @@
   color: var(--ink);
   text-shadow: 0 0 4px rgb(var(--bg-rgb)), 0 0 4px rgb(var(--bg-rgb));
 }
-/* Races' names on the map, each pointing at its route, until the race turns blue like the rest. */
-.raceNames { position: absolute; inset: 0; pointer-events: none; font-size: 13px; font-weight: 700; color: var(--gold); animation: nameOut 1s ease var(--out) forwards; }
-.raceNames > div { position: absolute; inset: 0; animation: reveal 0.4s ease var(--in) both; }
-.raceNames svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.raceNames line { stroke: var(--gold); stroke-width: 1.5; }
-.raceNames circle { fill: var(--gold); stroke: rgb(var(--bg-rgb)); stroke-width: 1.5; }
-.raceNames span { position: absolute; height: 24px; padding: 0 8px; line-height: 24px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgb(var(--bg-rgb) / 0.88); border-radius: var(--r-sm); }
+/* Names on the map: the races in yellow, what's new in orange. */
+.mapNames { position: absolute; inset: 0; pointer-events: none; font-size: 11px; font-weight: 600; animation: nameOut 1s ease var(--out) forwards; }
+.mapNames > div { position: absolute; inset: 0; animation: reveal 0.4s ease var(--in) both; }
+.mapNames svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mapNames line { stroke: currentColor; stroke-width: 1; }
+.mapNames circle { fill: currentColor; }
+.mapNames span { position: absolute; height: 16px; line-height: 16px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 3px rgb(var(--bg-rgb)), 0 0 3px rgb(var(--bg-rgb)); }
+.raceNames { color: var(--gold); }
+.freshNames { color: var(--fresh); }
 @keyframes nameOut { to { opacity: 0; } }
-.cityNew { font-weight: 700; color: var(--fresh); }
-.cityNew i { background: var(--fresh); }
 
 /* ---------- Totals ---------- */
 

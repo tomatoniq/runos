@@ -155,7 +155,7 @@ export default function Story({
     else if (cityPlace !== null) {
       const city = cities?.find((c) => c.place === cityPlace);
       const races = city?.routes.filter((r) => r.race).length ?? 0;
-      ms = 7200 + (city?.before.length ? 1300 : 0) + (races ? races * 1300 + 2800 : 0) + (city?.new_ground ? 2400 : 0);
+      ms = 7200 + (city?.before.length ? 1300 : 0) + (races ? races * 1300 + 2800 : 0) + (city?.new_ground ? 4700 : 0);
     } else ms = VIDEO_SLIDE_MS[slide];
     if (ms === undefined) return;
     barLeft(ms);
@@ -205,7 +205,7 @@ export default function Story({
   }
 
   // Every city keeps room for the longest key, so the map never changes size.
-  const keyRows = 2 + (cities?.some((c) => c.before.length) ? 1 : 0);
+  const keyRows = 1 + (cities?.some((c) => c.before.length) ? 1 : 0);
   const title =
     cityPlace !== null
       ? theme.plain ? "Routes in" : "My routes in"
@@ -257,11 +257,11 @@ export default function Story({
           <Logo /> · Wrapped
         </span>
         {!sharedToken && (
-          <div className={`${styles.topRight} ${styles.noVideo}`}>
-            <Link href="/account" className={styles.topLink}>
-              Account
-            </Link>
-          </div>
+          <Link href="/account" className={`${styles.homeLink} ${styles.noVideo}`} aria-label="Account" title="Account">
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5" />
+            </svg>
+          </Link>
         )}
       </div>
 

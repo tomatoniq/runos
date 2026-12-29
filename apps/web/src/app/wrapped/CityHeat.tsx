@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Flag } from "./Flag";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { fmtNumber } from "./format";
 import { countryAt } from "./geo";
 import { rampColor, routeColours, useTheme } from "./themes";
 import type { CityRoutes, Place } from "./types";
-import { placeLabels, type RaceLabel } from "./raceLabels";
+import { LABEL_FONT, placeLabels, type MapLabel } from "./mapLabels";
 import styles from "./wrapped.module.css";
 
 type Pt = [number, number]; // x, y in metres from the city centre (y down)
@@ -16,13 +16,14 @@ const BEFORE_MS = 1300; // earlier years' routes, in grey, before this year's st
 const DRAW_MS = 4200; // painting on all the everyday runs
 const TRACE_MS = 800; // each one, start to finish (many overlap)
 const RACE_MS = 1300; // tracing each race on top
-const RACE_HOLD_MS = 1800; // then a look at them, named
-const RACE_FADE_MS = 1000; // before they turn as blue as the rest
+const HOLD_MS = 1800; // a look at the races, or at what's new, with their names
+const FADE_MS = 1000; // before they turn as blue as the rest
 /** All of the races' part, for this many of them. */
-const racesMs = (races: number) => (races ? races * RACE_MS + RACE_HOLD_MS + RACE_FADE_MS : 0);
+const racesMs = (races: number) => (races ? races * RACE_MS + HOLD_MS + FADE_MS : 0);
 const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns orange
 const NEW_MS = 1400;
-const PULSE_MS = 3600; // then the orange fades out and back, to show the heat under it
+/** All of the new sections' part. */
+const FRESH_MS = NEW_PAUSE_MS + NEW_MS + HOLD_MS + FADE_MS;
 const HOT_AT = 14; // passes along the same street before it's at its brightest
 const BEFORE_WIDTH = 2;
 const HEAT_WIDTH = 3;
@@ -104,6 +105,7 @@ function paintBefore(canvas: HTMLCanvasElement, W: number, H: number, dpr: numbe
 }
 
 type Prepared = {
+  newKm: number;
   before: Pt[][]; // routes from earlier years
   fresh: Pt[][]; // stretches never run before this year
   water: Water;
@@ -147,6 +149,7 @@ function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
   const [y0, y1] = frame(ys.length ? ys : raceYs, fitAll ? 1 : 0.95);
   return {
     water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
+    newKm: city.new_ground?.new_km ?? 0,
     before: city.before.map(toXY),
     fresh: city.new_ground?.fresh.map(toXY) ?? [],
     centre,
@@ -163,6 +166,23 @@ function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
 
 type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; /** Zoom out to fit every run, however far-flung. */ fitAll?: boolean; legendRows: number; onLeft: OnLeft };
 
+/** Names on the map, each pointing at its route, until that turns blue like the rest. */
+function MapLabels({ labels, className, inMs, outMs }: { labels: MapLabel[]; className: string; inMs: (label: MapLabel) => number; outMs: number }) {
+  return (
+    <div className={`${styles.mapNames} ${className}`} style={{ "--out": `${outMs}ms` } as React.CSSProperties}>
+      {labels.map((l) => (
+        <div key={l.name} style={{ "--in": `${inMs(l)}ms` } as React.CSSProperties}>
+          <svg aria-hidden>
+            <line x1={l.at[0]} y1={l.at[1]} x2={l.edge[0]} y2={l.edge[1]} />
+            <circle cx={l.at[0]} cy={l.at[1]} r={3} />
+          </svg>
+          <span style={{ left: l.left, top: l.top, width: l.width }}>{l.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function CityHeat({ city, place, year, failed, fitAll = false, legendRows, onLeft }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
@@ -171,7 +191,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
   const waterRef = useRef<HTMLCanvasElement>(null);
   const beforeRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number] | null>(null);
-  const [names, setNames] = useState<{ labels: RaceLabel[]; key: number; startMs: number } | null>(null);
+  const [names, setNames] = useState<{ races: MapLabel[]; fresh: MapLabel[]; key: number; startMs: number } | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
   const prepared = useMemo(() => (city?.routes.length ? prepare(city, place, fitAll) : null), [city, place, fitAll]);
@@ -226,15 +246,23 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
       if (!reduced) beforeRef.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, delay: 200, fill: "backwards" });
     }
 
-    if (reduced || !prepared.races.length) setNames(null);
+    if (reduced || !(prepared.races.length || prepared.fresh.length)) setNames(null);
     else {
       const css = (p: Pt) => px(p).map((v) => v / dpr) as Pt;
-      ctx.font = `700 13px ${getComputedStyle(canvas).fontFamily}`;
-      const races = prepared.races.map((r) => ({ name: r.name, width: Math.ceil(ctx.measureText(r.name).width) + 18, route: r.lines.flat().map(css) }));
+      ctx.font = `${LABEL_FONT} ${getComputedStyle(canvas).fontFamily}`;
+      const label = (name: string, route: Pt[]) => ({ name, width: Math.ceil(ctx.measureText(name).width) + 8, route: route.map(css) });
       const routes = [...prepared.runs.flat(), ...prepared.races.flatMap((r) => r.lines)].map((l) => l.map(css));
       const area: [number, number, number, number] = [10, theme.plain ? 164 : 10, w - 10, h - foot / dpr];
+      const place = (labels: ReturnType<typeof label>[]) => placeLabels(labels, routes, prepared.centre && css(prepared.centre), area);
+      // Points at the longest new stretch that has room for it.
+      let fresh: MapLabel[] = [];
+      for (const stretch of [...prepared.fresh].sort((a, b) => lengthOf(b) - lengthOf(a))) {
+        fresh = place([label(`${fmtNumber(prepared.newKm)} km of new trails`, stretch)]);
+        if (fresh.length) break;
+      }
       setNames((last) => ({
-        labels: placeLabels(races, routes, prepared.centre && css(prepared.centre), area),
+        races: place(prepared.races.map((r) => label(r.name, r.lines.flat()))),
+        fresh,
         key: (last?.key ?? 0) + 1, // so they start again with the drawing
         startMs: 500 + (prepared.before.length ? BEFORE_MS : 0) + (prepared.runs.length ? DRAW_MS : 0),
       }));
@@ -336,36 +364,14 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     let painted = false;
     let racesIn = 0; // races that have joined the heat, under their yellow
     let newLayer: HTMLCanvasElement | null = null;
-    // Everything but the orange, kept once it's all drawn, so pulsing only has to copy pictures.
-    const base = document.createElement("canvas");
-    let settled = false;
     const racesEnd = drawMs + racesMs(prepared.races.length);
     const newAt = racesEnd + NEW_PAUSE_MS;
-    const endAt = prepared.fresh.length ? newAt + NEW_MS : newAt - NEW_PAUSE_MS;
+    const endAt = racesEnd + (prepared.fresh.length ? FRESH_MS : 0);
     let frame = 0;
     const start = performance.now() + 500 + lead;
     onLeft(reduced ? 0 : 500 + lead + endAt);
-    const pulse = (sinceNew: number) => {
-      const strength = 0.5 + 0.5 * Math.cos((2 * Math.PI * sinceNew) / PULSE_MS);
-      ctx.clearRect(0, 0, W, H);
-      ctx.drawImage(base, 0, 0);
-      ctx.globalAlpha = strength;
-      if (newLayer) ctx.drawImage(newLayer, 0, 0);
-      ctx.globalAlpha = 1;
-    };
-    const settle = () => {
-      base.width = W;
-      base.height = H;
-      base.getContext("2d")?.putImageData(heated, 0, 0);
-      settled = true;
-    };
     const tick = (now: number) => {
       const elapsed = reduced ? Infinity : now - start;
-      if (settled) {
-        pulse(elapsed - endAt);
-        frame = requestAnimationFrame(tick);
-        return;
-      }
       if (!painted) {
         const progress = (i: number) => (elapsed - i * gap) / TRACE_MS;
         // Runs start in order and take equally long, so they finish in order too. One stroke
@@ -390,20 +396,18 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         colourise();
       }
       ctx.putImageData(heated, 0, 0);
-      if (prepared.fresh.length && elapsed > newAt) {
+      if (prepared.fresh.length && elapsed > newAt && elapsed < endAt) {
         newLayer ??= paintNew();
-        ctx.globalAlpha = Math.min(1, (elapsed - newAt) / NEW_MS);
+        ctx.globalAlpha = Math.min(1, (elapsed - newAt) / NEW_MS, (endAt - elapsed) / FADE_MS);
         if (newLayer) ctx.drawImage(newLayer, 0, 0);
         ctx.globalAlpha = 1;
       }
-      const yellow = Math.min(1, (racesEnd - elapsed) / RACE_FADE_MS);
+      const yellow = Math.min(1, (racesEnd - elapsed) / FADE_MS);
       prepared.races.forEach((_, i) => {
         const t = Math.min(1, (raceTime - i * RACE_MS) / RACE_MS);
         if (t > 0 && yellow > 0) drawRace(i, t, yellow);
       });
-      const drawing = !painted || elapsed < endAt;
-      if (!drawing && !reduced && newLayer) settle();
-      if (drawing || settled) frame = requestAnimationFrame(tick);
+      if (!painted || elapsed < endAt) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -426,20 +430,10 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         <canvas ref={beforeRef} className={styles.cityBefore} aria-hidden />
         <canvas ref={canvasRef} role="img" aria-label={`Heatmap of my running routes in ${place.label ?? "this city"}`} />
         {prepared && names && (
-          <div key={names.key} className={styles.raceNames} style={{ "--out": `${names.startMs + racesMs(prepared.races.length) - RACE_FADE_MS}ms` } as React.CSSProperties}>
-            {names.labels.map((l) => {
-              const when = { "--in": `${names.startMs + prepared.races.findIndex((r) => r.name === l.name) * RACE_MS + 300}ms` } as React.CSSProperties;
-              return (
-                <div key={l.name} style={when}>
-                  <svg aria-hidden>
-                    <line x1={l.at[0]} y1={l.at[1]} x2={l.edge[0]} y2={l.edge[1]} />
-                    <circle cx={l.at[0]} cy={l.at[1]} r={4} />
-                  </svg>
-                  <span style={{ left: l.left, top: l.top, width: l.width }}>{l.name}</span>
-                </div>
-              );
-            })}
-          </div>
+          <Fragment key={names.key}>
+            <MapLabels labels={names.races} className={styles.raceNames} inMs={(l) => names.startMs + prepared.races.findIndex((r) => r.name === l.name) * RACE_MS + 300} outMs={names.startMs + racesMs(prepared.races.length) - FADE_MS} />
+            <MapLabels labels={names.fresh} className={styles.freshNames} inMs={() => names.startMs + racesMs(prepared.races.length) + NEW_PAUSE_MS + 400} outMs={names.startMs + racesMs(prepared.races.length) + FRESH_MS - FADE_MS} />
+          </Fragment>
         )}
         {prepared && centreAt && <i className={styles.centreMark} style={{ left: centreAt[0], top: centreAt[1] }} aria-hidden />}
         {prepared?.water && <small className={styles.cityCredit}>{prepared.centre ? "Water and city centre" : "Water"} © OpenStreetMap contributors</small>}
@@ -464,15 +458,6 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
         <span className={styles.cityYearKey}>
           <i /> Routes run in {year}
         </span>
-        {city?.new_ground && prepared && prepared.fresh.length > 0 && (
-          <span
-            key={`${place.lat} ${fitAll} new`}
-            className={`${styles.cityNew} ${styles.reveal}`}
-            style={{ "--d": `${leadMs + (prepared.runs.length ? DRAW_MS : 0) + racesMs(prepared.races.length) + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
-          >
-            <i /> {fmtNumber(city.new_ground.new_km)} km of new trails in {year}
-          </span>
-        )}
       </div>
     </div>
   );
