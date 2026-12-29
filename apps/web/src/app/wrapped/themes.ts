@@ -10,6 +10,8 @@ export type Theme = {
   flat: boolean;
   /** Plain white and analytical, with a scale on every chart. Only offered on computers. */
   pro?: boolean;
+  /** States facts instead of catchphrases, and only moves on the stacking, the globe and the routes. */
+  plain?: boolean;
   /** CSS variables applied to the story (see wrapped.module.css for what each controls). */
   vars: Record<string, string>;
   /** Pace colours: [slowest (dark), fastest (light)], blended evenly in OKLab. */
@@ -105,6 +107,59 @@ export const THEMES: Theme[] = [
     },
     // At least 3:1 against the background at the slow end.
     pace: ["#6d50ea", "#ffb8e2"],
+    hours: "spectrum",
+  },
+  {
+    // Colours from a road race: asphalt, road paint, and the blue line marathons paint along the course.
+    key: "road",
+    name: "Road",
+    tagline: "Asphalt, road paint and plain facts: no boxes, and little movement",
+    flat: true,
+    plain: true,
+    vars: {
+      "--bg": "#232628",
+      "--bg-rgb": "35 38 40",
+      "--surface": "#2d3134",
+      "--surface-rgb": "45 49 52",
+      "--ink": "#f1f0ec",
+      "--tint": "241 240 236",
+      "--muted": "#a9afb3",
+      "--card": "transparent",
+      "--line": "rgb(241 240 236 / 0.2)",
+      "--gold": "#ffc61a",
+      "--gold-2": "#ffc61a",
+      "--race-rgb": "255 198 26",
+      "--pink": "#4aa3ff",
+      "--hot-rgb": "74 163 255",
+      "--violet": "#4aa3ff",
+      "--cool-rgb": "150 160 168",
+      "--cyan": "#4aa3ff",
+      "--good": "#74c97a",
+      "--bad": "#e59f7a",
+      "--glow": "0",
+      "--grain-opacity": "0",
+      "--display": "var(--font-road-display), sans-serif",
+      "--body": "var(--font-road), system-ui, sans-serif",
+      "--display-weight": "600",
+      "--display-tracking": "0",
+      "--r-lg": "2px",
+      "--r-md": "2px",
+      "--r-sm": "2px",
+      "--r-pill": "2px",
+      "--heading-bg": "none",
+      "--heading-color": "var(--ink)",
+      "--year-bg": "none",
+      "--year-color": "var(--ink)",
+      "--cta-bg": "#4aa3ff",
+      "--cta-ink": "#0f1a24",
+      "--pin": "#4aa3ff",
+      "--ocean-1": "#3c4246",
+      "--ocean-2": "#2c3033",
+      "--ocean-3": "#1b1d1f",
+      "--land": "#565d62",
+      "--visited": "#9aa2a7",
+    },
+    pace: ["#6b7277", "#f3f1ec"],
     hours: "spectrum",
   },
   {

@@ -4,6 +4,7 @@ import { MONTHS, MONTHS_LONG, fmtNumber, fmtPace } from "./format";
 import type { IntensityMeasure } from "./types";
 import { info } from "./Details";
 import Scale from "./Scale";
+import { useTheme } from "./themes";
 import styles from "./wrapped.module.css";
 
 const KINDS = {
@@ -64,6 +65,7 @@ function Row({ name, kind, parts, seconds, delay, slim }: { name: string | numbe
 }
 
 export default function Intensity({ m, year }: { m: IntensityMeasure; year: number }) {
+  const { plain } = useTheme();
   const parts = shares(m.seconds);
   const facts = [
     [m.key === "power" ? "Threshold power" : "Threshold pace, from my races", threshold(m)],
@@ -73,8 +75,12 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
   return (
     <div className={styles.rhythm}>
       <h2 className={`${styles.h2} ${styles.zoneTitle} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
-        Training distribution:
-        <br />
+        {!plain && (
+          <>
+            Training distribution:
+            <br />
+          </>
+        )}
         {KINDS[m.kind].name}
       </h2>
       <p className={`${styles.zoneMeans} ${styles.rise}`} style={{ "--d": "180ms" } as React.CSSProperties}>

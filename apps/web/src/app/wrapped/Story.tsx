@@ -196,7 +196,12 @@ export default function Story({
 
   // Every city keeps room for the longest key, so the map never changes size.
   const mostRaces = Math.max(0, ...data.top_cities.map((i) => data.places[i].race_types.length));
-  const title = cityPlace !== null ? "My routes in" : slide === "build" ? `${data.year}, one run at a time` : TITLES[slide];
+  const title =
+    cityPlace !== null
+      ? theme.plain ? "Routes in" : "My routes in"
+      : slide === "build"
+        ? theme.plain ? `Every run in ${data.year}` : `${data.year}, one run at a time`
+        : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
 
   function replay() {
     setBuildDone(false);
@@ -351,6 +356,19 @@ const TITLES: Partial<Record<SlideId, string>> = {
   highlights: "My standouts",
 };
 
+const PLAIN_TITLES: typeof TITLES = {
+  races: "Races",
+  map: "Where I ran",
+  totals: "Totals",
+  weekruns: "Distance by week",
+  rhythm: "When I run",
+  intensity: "Training intensity",
+  weather: "Weather",
+  weatherkm: "Weather, by distance",
+  beyond: "Other training",
+  highlights: "Highlights",
+};
+
 function Intro({
   data,
   years,
@@ -365,26 +383,36 @@ function Intro({
   onResynced?: (summary: string) => void;
 }) {
   const motion = useMotionChoice();
+  const { plain } = useTheme();
+  const { runs, km, races } = data.totals;
   return (
     <div className={styles.intro}>
-      <p className={`${styles.kicker} ${styles.rise}`}>This was my</p>
+      <p className={`${styles.kicker} ${styles.rise}`}>{plain ? "Running" : "This was my"}</p>
       <h1 className={styles.bigYear} data-text={data.year}>
         {data.year}
       </h1>
-      <p className={`${styles.introSub} ${styles.rise}`} style={{ "--d": "400ms" } as React.CSSProperties}>
-        in running
-      </p>
+      {!plain && (
+        <p className={`${styles.introSub} ${styles.rise}`} style={{ "--d": "400ms" } as React.CSSProperties}>
+          in running
+        </p>
+      )}
       <p className={`${styles.teaser} ${styles.rise}`} style={{ "--d": "700ms" } as React.CSSProperties}>
-        {data.totals.runs} runs. {fmtNumber(data.totals.km)} km. {data.totals.races} races.
-        <br />
-        Let&apos;s run it back.
+        {plain ? (
+          `${runs} runs, ${fmtNumber(km)} km, ${races} race${races === 1 ? "" : "s"}`
+        ) : (
+          <>
+            {runs} runs. {fmtNumber(km)} km. {races} races.
+            <br />
+            Let&apos;s run it back.
+          </>
+        )}
       </p>
       <span className={styles.rise} style={{ "--d": "850ms" } as React.CSSProperties}>
         <FlagRow countries={yearCountries(data)} size="lg" />
       </span>
       <div className={styles.noVideo}>
         <button className={`${styles.cta} ${styles.rise}`} style={{ "--d": "950ms" } as React.CSSProperties} onClick={onStart}>
-          Start ▶
+          {plain ? "Start" : "Start ▶"}
         </button>
         {motion.off && (
           <p className={styles.motionAsk}>
@@ -551,9 +579,11 @@ const RACE_KM: Record<string, number> = { "5K": 5, "10K": 10, "Half Marathon": 2
 const raceKm = (r: Race) => RACE_KM[r.category] ?? r.km;
 
 function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) {
+  const { plain } = useTheme();
   const pbs = races.filter((r) => r.is_pb).length;
-  const headline =
-    pbs === races.length && races.length > 1
+  const headline = plain
+    ? `${races.length} race${races.length === 1 ? "" : "s"}${pbs ? `, ${pbs} personal best${pbs === 1 ? "" : "s"}` : ""}`
+    : pbs === races.length && races.length > 1
       ? `${races.length} races. ${pbs} PBs.`
       : `${races.length} race${races.length === 1 ? "" : "s"}${pbs ? `, ${pbs} PB${pbs === 1 ? "" : "s"}` : ""}.`;
   // Keep the whole list arriving within ~2s, however many races there are.
@@ -577,6 +607,7 @@ function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) 
 
 function RaceRow({ race, where, delay }: { race: Race; where: string | null; delay: number }) {
   const best = race.previous_best_s;
+  const { plain } = useTheme();
   return (
     <li data-run={race.id} className={`${styles.raceRow} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={`${styles.raceCat} ${race.category === "Marathon" ? styles.raceCatLong : ""}`}>{race.category === "Half Marathon" ? "Half" : race.category}</span>
@@ -604,7 +635,7 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
       <span className={styles.raceClock}>{fmtDuration(race.time_s)}</span>
       <span className={styles.raceResult}>
         {race.first_time ? (
-          <span className={styles.pb}>Debut</span>
+          <span className={styles.pb}>{plain ? "First" : "Debut"}</span>
         ) : race.is_pb && best ? (
           <>
             <b className={styles.raceSaved}>−{fmtDuration(best - race.time_s)}</b>
@@ -749,6 +780,7 @@ function Highlight({
 }
 
 function Highlights({ data }: { data: Wrapped }) {
+  const { plain } = useTheme();
   const h = data.highlights;
   const items: { label: string; value: string; detail: React.ReactNode; about: Record<string, string>; versus?: Versus | null }[] = [];
   const p = data.previous_highlights;
@@ -816,7 +848,7 @@ function Highlights({ data }: { data: Wrapped }) {
       value: `${h.weeks.active} / ${h.weeks.total}`,
       detail:
         h.weeks.active === h.weeks.total
-          ? "Never missed a week"
+          ? plain ? "Every week had a run" : "Never missed a week"
           : `${h.weeks.total - h.weeks.active} week${h.weeks.total - h.weeks.active === 1 ? "" : "s"} off`,
     });
   if (h.busiest_month)
@@ -942,7 +974,9 @@ function Rhythm({ data }: { data: Wrapped }) {
   return (
     <div className={styles.rhythm}>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
-        {favSlot?.runs ? SLOT_PERSONA[favSlot.slot] : "Runner"}, {favDay ? WEEKDAYS[favDay.day] : ""} devotee
+        {theme.plain
+          ? `${favDay ? `Most distance on ${WEEKDAYS[favDay.day]}s` : ""}${peak?.runs ? `, most starts around ${fmtHour(peak.hour)}` : ""}`
+          : `${favSlot?.runs ? SLOT_PERSONA[favSlot.slot] : "Runner"}, ${favDay ? WEEKDAYS[favDay.day] : ""} devotee`}
       </h2>
 
       <div className={styles.rhythmGrid}>
@@ -980,7 +1014,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                     {
                       "--h": `${(h.runs / maxHour) * 100}%`,
                       "--d": `${250 + i * 45}ms`,
-                      background: h.hour === peak.hour ? undefined : theme.pro ? "var(--a1)" : hourColor(h.hour, theme),
+                      background: h.hour === peak.hour ? undefined : theme.pro || theme.plain ? "var(--a1)" : hourColor(h.hour, theme),
                     } as React.CSSProperties
                   }
                 />
@@ -1036,10 +1070,12 @@ function Beyond({ data }: { data: Wrapped }) {
   const items = data.other_activities.slice(0, 6);
   const otherHours = data.other_activities.reduce((s, a) => s + a.moving_s, 0) / 3600;
   const runHours = data.totals.moving_s / 3600;
+  const { plain } = useTheme();
   return (
     <div className={styles.beyond}>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
-        Another <CountUp value={otherHours} delay={300} /> hours of training
+        {!plain && "Another "}
+        <CountUp value={otherHours} delay={300} /> hours{plain ? " besides running" : " of training"}
       </h2>
       <div className={styles.beyondList}>
         {items.map((a, i) => (
@@ -1053,7 +1089,7 @@ function Beyond({ data }: { data: Wrapped }) {
         ))}
       </div>
       <p className={`${styles.muted} ${styles.rise}`} style={{ "--d": "1900ms" } as React.CSSProperties}>
-        All in: {fmtNumber(runHours + otherHours)} hours of moving this year.
+        {plain ? `${fmtNumber(runHours + otherHours)} hours in total, with running` : `All in: ${fmtNumber(runHours + otherHours)} hours of moving this year.`}
       </p>
     </div>
   );
@@ -1070,6 +1106,7 @@ function Finale({
   onYear?: (y: number) => void;
   onReplay: () => void;
 }) {
+  const { plain } = useTheme();
   const t = data.totals;
   const maxKm = Math.max(1, ...data.months.map((m) => m.km));
   const pbs = data.races.filter((r) => r.is_pb).length;
@@ -1124,7 +1161,7 @@ function Finale({
       </div>
       <div className={`${styles.finaleActions} ${styles.noVideo}`}>
         <button className={styles.cta} onClick={onReplay}>
-          ↺ Replay
+          {plain ? "Watch again" : "↺ Replay"}
         </button>
         {onYear && <ShareButton year={data.year} hasMaps={data.top_cities.length > 0} />}
         {onYear && years.length > 1 && <YearChips years={years} current={data.year} onYear={onYear} />}

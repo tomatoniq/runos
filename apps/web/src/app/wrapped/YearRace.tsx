@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { fmtNumber } from "./format";
+import { useTheme } from "./themes";
 import type { Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -119,6 +120,7 @@ const amount = (km: number) => `${fmtNumber(Math.abs(km))} km`;
 /** The card above the chart: the result, or the live gap while the race is on. */
 export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; phase: YearRacePhase }) {
   const live = phase !== "end";
+  const { plain } = useTheme();
   const last = data.year - 1;
   const total = data.totals.km - (data.previous_year?.km ?? 0);
   const gap = race.now.km - race.before.km;
@@ -136,7 +138,7 @@ export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; pha
       <span className={styles.tickerTag}>Compared with {last}</span>
       <span className={styles.sized}>
         <strong className={`${styles.tickerName} ${styles.num} ${live ? "" : styles.resultPop}`}>
-          {!live ? result : phase === "ready" ? "Ready to race?" : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
+          {!live ? result : phase === "ready" ? (plain ? "From 1 January" : "Ready to race?") : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
         </strong>
         {live && (
           <strong className={`${styles.tickerName} ${styles.num}`} aria-hidden>

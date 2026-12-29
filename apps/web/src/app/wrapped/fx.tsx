@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTheme } from "./themes";
 import styles from "./wrapped.module.css";
 
 const MOTION_KEY = "treximos-play-animations";
@@ -116,7 +117,8 @@ export function CountUp({
   delay?: number;
   format?: (v: number) => string;
 }) {
-  const current = useCountUp(value, duration, delay);
+  const counted = useCountUp(value, duration, delay);
+  const current = useTheme().plain ? value : counted;
   const text = format
     ? format(current)
     : current.toLocaleString("en-AU", { minimumFractionDigits: digits, maximumFractionDigits: digits });

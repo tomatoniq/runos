@@ -19,9 +19,21 @@ type Athlete = {
   membership_status: string;
 };
 
+type Connection = { connected: boolean; last_successful_sync_at?: string | null; last_error?: string | null };
+
+function syncText(connection: Connection | null) {
+  if (!connection) return "Couldn't check the connection";
+  if (!connection.connected) return "Not connected";
+  if (connection.last_error) return "Connected, but the last sync failed";
+  const at = connection.last_successful_sync_at;
+  if (!at) return "Connected";
+  return `Connected, last synced ${new Date(at).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`;
+}
+
 export default function Account() {
   const [user, setUser] = useState<User | null>(null);
   const [athlete, setAthlete] = useState<Athlete | null>(null);
+  const [connection, setConnection] = useState<Connection | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
@@ -40,9 +52,11 @@ export default function Account() {
         const userData = await userResponse.json();
         setUser(userData);
 
-        const athleteResponse = await fetch("/api/auth/athlete", {
-          credentials: "include",
-        });
+        const [athleteResponse, connectionResponse] = await Promise.all([
+          fetch("/api/auth/athlete", { credentials: "include" }),
+          fetch("/api/intervals/connection", { credentials: "include" }),
+        ]);
+        if (connectionResponse.ok) setConnection(await connectionResponse.json());
 
         if (!athleteResponse.ok) {
           setMessage("No athlete profile is linked to this account.");
@@ -92,13 +106,8 @@ export default function Account() {
 
           <div>
             <h1><Logo /></h1>
-            <span>Training management</span>
           </div>
         </div>
-
-        <Link href="/wrapped" className="integration-link">
-          ✨ Your year in running
-        </Link>
 
         <button
           type="button"
@@ -109,65 +118,29 @@ export default function Account() {
         </button>
       </header>
 
-      <section className="dashboard-content">
-        <div className="dashboard-heading">
-          <div>
-            <p className="eyebrow">ATHLETE</p>
-            <h2>
-              {athlete
-                ? `${athlete.display_name}'s training`
-                : "Training overview"}
-            </h2>
-          </div>
-
-          <div className="user-email">{user.email}</div>
-        </div>
+      <section className="dashboard-content account">
+        <h2>{athlete?.display_name ?? "Account"}</h2>
+        <p className="user-email">{user.email}</p>
 
         {message && <p className="dashboard-message">{message}</p>}
 
-        <div className="dashboard-grid">
-          <article className="dashboard-card">
-            <p className="card-label">TODAY</p>
-            <h3>No workout scheduled</h3>
-            <p>
-              Your training calendar will appear here once your training plan
-              is connected.
-            </p>
-          </article>
-
-          <article className="dashboard-card">
-            <p className="card-label">THIS WEEK</p>
-            <h3>Training load</h3>
-            <div className="metric-placeholder">—</div>
-            <p>Connect Intervals.icu to populate training metrics.</p>
-            <Link href="/integrations/intervals" className="integration-link">
-              Manage Intervals.icu connection
-            </Link>
-          </article>
-
-          <article className="dashboard-card">
-            <p className="card-label">ATHLETE</p>
-            <h3>{athlete?.display_name ?? "Not linked"}</h3>
-            <p>
-              Timezone:{" "}
-              {athlete?.timezone ?? "Not available"}
-            </p>
-          </article>
-
-          <article className="dashboard-card">
-            <p className="card-label">STATUS</p>
-            <h3>
-              {athlete?.membership_status === "active"
-                ? "Account ready"
-                : "Profile unavailable"}
-            </h3>
-            <p>
-              {athlete
-                ? "Your athlete profile is connected and ready for training data."
-                : "Your account does not currently have an active athlete profile."}
-            </p>
-          </article>
-        </div>
+        <dl>
+          <div>
+            <dt>My year in running</dt>
+            <dd>
+              <Link href="/wrapped">Open</Link>
+            </dd>
+          </div>
+          <div>
+            <dt>
+              Intervals.icu
+              <small>{syncText(connection)}</small>
+            </dt>
+            <dd>
+              <Link href="/integrations/intervals">{connection?.connected === false ? "Connect" : "Manage"}</Link>
+            </dd>
+          </div>
+        </dl>
       </section>
     </main>
   );

@@ -23,6 +23,7 @@ const RACE_WIDTH = 3;
 const RACE_OPACITY = 0.8; // so well-run streets show through
 const NEW_RAMP_PRO: [string, string] = ["#6cc79b", "#0b6b3c"]; // on white, darker means more
 const NEW_RAMP: [string, string] = ["#0f7a4d", "#7dffb3"]; // new ground: dark to light green, like the heat
+const NEW_RAMP_ROAD: [string, string] = ["#2f8a3c", "#74c97a"];
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
@@ -187,9 +188,11 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
 
     const [x0, y0, x1, y1] = prepared.box;
     const pad = 18 * dpr;
-    const foot = 52 * dpr; // the scale and the credit
-    const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - pad - foot) / Math.max(500, y1 - y0));
-    const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, (H + pad - foot) / 2 + (p[1] - (y0 + y1) / 2) * scale];
+    // The scale and the credit; and, where the map fills the screen, the heading and the key too.
+    const top = theme.plain ? 176 * dpr : pad;
+    const foot = (theme.plain ? 72 + legendRows * 22 : 52) * dpr;
+    const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - top - foot) / Math.max(500, y1 - y0));
+    const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, (H + top - foot) / 2 + (p[1] - (y0 + y1) / 2) * scale];
     const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
     setScaleBar({ km: barKm, px: (barKm * 1000 * scale) / dpr });
 
@@ -263,7 +266,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
       if (!nctx) return null;
       const image = nctx.createImageData(W, H);
       const pixels = new Uint32Array(image.data.buffer);
-      const green = colours(theme.pro ? NEW_RAMP_PRO : NEW_RAMP);
+      const green = colours(theme.pro ? NEW_RAMP_PRO : theme.plain ? NEW_RAMP_ROAD : NEW_RAMP);
       const src = hctx.getImageData(0, 0, W, H).data;
       for (let i = 0; i < pixels.length; i++) pixels[i] = green[src[i * 4]];
       nctx.putImageData(image, 0, 0);
@@ -360,10 +363,10 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [prepared, size, reduced, theme, onLeft]);
+  }, [prepared, size, reduced, theme, legendRows, onLeft]);
 
   return (
-    <div className={styles.city}>
+    <div className={styles.city} style={{ "--rows": legendRows } as React.CSSProperties}>
       <div className={styles.cityHead}>
         <h2 className={styles.h2}>
           <Flag country={country} />
@@ -389,7 +392,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
           </p>
         )}
       </div>
-      <div className={styles.cityLegend} style={{ "--rows": legendRows } as React.CSSProperties}>
+      <div className={styles.cityLegend}>
         <span>
           Once <i className={styles.legendBar} /> Often
           <i className={`${styles.centreMark} ${styles.legendCentre}`} /> City centre

@@ -17,6 +17,12 @@ const PHASE_TEXT: Record<string, string> = {
   loading: "Lacing up my year…",
 };
 
+const PLAIN_PHASE_TEXT: typeof PHASE_TEXT = {
+  auth: "Loading…",
+  syncing: "Getting new runs from Intervals.icu…",
+  loading: "Loading runs…",
+};
+
 const NO_YEARS: number[] = [];
 const routesUrl = (year: number) => `/api/wrapped/${year}/routes`;
 
@@ -153,7 +159,7 @@ export default function WrappedPage() {
       ) : (
         <>
           <Mark size={64} motion="loop" />
-          <p className={styles.loaderText}>{PHASE_TEXT[phase]}</p>
+          <p className={styles.loaderText}>{(theme.plain ? PLAIN_PHASE_TEXT : PHASE_TEXT)[phase]}</p>
         </>
       )}
     </main>

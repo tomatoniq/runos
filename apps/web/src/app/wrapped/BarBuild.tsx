@@ -256,8 +256,8 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
           )
         ) : skipped || latest ? null : (
           <div className={styles.ticker}>
-            <span className={styles.tickerTag}>Get ready</span>
-            <strong className={styles.tickerName}>{runs.length} runs incoming</strong>
+            <span className={styles.tickerTag}>{theme.plain ? "Distance by month" : "Get ready"}</span>
+            <strong className={styles.tickerName}>{runs.length} runs{!theme.plain && " incoming"}</strong>
           </div>
         )}
       </div>
@@ -334,6 +334,7 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
 
 /** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
 function RaceTicker({ race, where, number, total, paused, leaving }: { race: Race; where: string | null; number: number; total: number; paused: boolean; leaving: boolean }) {
+  const { plain } = useTheme();
   return (
     <div
       className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${leaving ? styles.tickerLeaving : ""}`}
@@ -342,7 +343,7 @@ function RaceTicker({ race, where, number, total, paused, leaving }: { race: Rac
       <span className={`${styles.tickerTag} ${styles.raceTickerTop}`}>
         Race {number} of {total} · {race.category}
         {race.first_time ? (
-          <span className={styles.pb}>Debut</span>
+          <span className={styles.pb}>{plain ? "First" : "Debut"}</span>
         ) : race.is_pb ? (
           <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>
         ) : null}

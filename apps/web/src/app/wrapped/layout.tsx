@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Unbounded } from "next/font/google";
+import { Barlow, Barlow_Condensed, Unbounded } from "next/font/google";
 
 const display = Unbounded({ variable: "--font-display", subsets: ["latin"], weight: ["400", "600", "800", "900"] });
+
+// For the Road theme only, so not fetched until it's used.
+const road = Barlow({ variable: "--font-road", subsets: ["latin"], weight: ["400", "600", "700"], preload: false });
+const roadDisplay = Barlow_Condensed({ variable: "--font-road-display", subsets: ["latin"], weight: ["600"], preload: false });
 
 export const metadata: Metadata = {
   title: "Wrapped · Treximos",
@@ -16,5 +20,5 @@ export const viewport: Viewport = {
 };
 
 export default function WrappedLayout({ children }: { children: React.ReactNode }) {
-  return <div className={display.variable}>{children}</div>;
+  return <div className={`${display.variable} ${road.variable} ${roadDisplay.variable}`}>{children}</div>;
 }

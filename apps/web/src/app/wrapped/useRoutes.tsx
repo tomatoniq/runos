@@ -41,7 +41,7 @@ export function useRoutes(years: number[], current: number | undefined, url: (ye
 
 /** A thin bar along the bottom while the maps load, which fades once they all have. */
 export function RoutesBar({ done, total }: { done: number; total: number }) {
-  const { flat } = useTheme();
+  const { key, flat } = useTheme();
   const finished = done >= total;
   // Creep towards the next step, so it keeps moving while a year loads.
   const [target, setTarget] = useState(0);
@@ -52,6 +52,7 @@ export function RoutesBar({ done, total }: { done: number; total: number }) {
   return (
     <div
       className={`${styles.routesBar} ${finished ? styles.routesBarDone : ""}`}
+      data-skin={key}
       data-flat={flat ? "" : undefined}
       role="progressbar"
       aria-label="Loading maps"

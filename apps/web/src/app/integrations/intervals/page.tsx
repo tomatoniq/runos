@@ -232,7 +232,7 @@ export default function IntervalsIntegrationPage() {
           </div>
         </div>
         <Link href="/account" className="logout-button">
-          Back to dashboard
+          Back to account
         </Link>
       </header>
 

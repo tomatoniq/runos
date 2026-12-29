@@ -101,7 +101,7 @@ export default function ProfilePage() {
             {message || "No athlete profile found."}
           </p>
           <Link href="/account" className="verification-button">
-            Back to dashboard
+            Back to account
           </Link>
         </div>
       </main>
