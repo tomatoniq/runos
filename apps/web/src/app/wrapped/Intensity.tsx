@@ -9,10 +9,10 @@ import { cellAt, Plot } from "./fx";
 import styles from "./wrapped.module.css";
 
 const KINDS = {
-  polarized: { name: "Polarized", means: "Lots of easy, some hard, not much in between." },
-  pyramidal: { name: "Pyramidal", means: "Mostly easy, less moderate, a little hard." },
-  threshold: { name: "Threshold-heavy", means: "More time at moderate effort than easy." },
-  hard: { name: "Hard-heavy", means: "More time hard than easy." },
+  polarized: { name: "Polarized" },
+  pyramidal: { name: "Pyramidal" },
+  threshold: { name: "Threshold-heavy" },
+  hard: { name: "Hard-heavy" },
 };
 const EFFORTS = ["Easy", "Moderate", "Hard"];
 const TEXTBOOK = [80, 5, 15];
@@ -77,11 +77,9 @@ function Row({ name, kind, parts, seconds, delay, slim }: { name: string | numbe
 export default function Intensity({ m, year }: { m: IntensityMeasure; year: number }) {
   const { plain } = useTheme();
   const parts = shares(m.seconds);
-  const facts = [
-    [m.key === "power" ? "Threshold power" : "Threshold pace, from my races", threshold(m)],
-    [`Runs with ${m.key}`, m.runs],
-    ["Polarization index (2+ is polarized)", m.index?.toFixed(1)],
-  ].filter(([, value]) => value != null);
+  const limit = threshold(m);
+  const of = m.key === "power" ? "FTP" : "threshold";
+  const ranges = m.easy_to && [`<${m.easy_to}% ${of}`, `${m.easy_to}–100% ${of}`, `>100% ${of}`];
   return (
     <div className={styles.rhythm}>
       <h2 className={`${styles.h2} ${styles.zoneTitle} ${styles.rise}`} style={{ "--d": "100ms" } as React.CSSProperties}>
@@ -93,9 +91,11 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
         )}
         {KINDS[m.kind].name}
       </h2>
-      <p className={`${styles.zoneMeans} ${styles.rise}`} style={{ "--d": "180ms" } as React.CSSProperties}>
-        {KINDS[m.kind].means}
-      </p>
+      {m.index != null && (
+        <p className={`${styles.zoneMeans} ${styles.rise}`} style={{ "--d": "180ms" } as React.CSSProperties}>
+          Polarization index <b>{m.index.toFixed(1)}</b> (2 or more is polarized)
+        </p>
+      )}
       <div className={styles.zoneRows}>
         <div className={`${styles.panel} ${styles.zoneSplits}`}>
           <div className={styles.zoneTiles}>
@@ -105,6 +105,7 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
                   <i className={styles[`zone${i}`]} /> {EFFORTS[i]}
                 </span>
                 <strong>{p}%</strong>
+                {ranges && <small>{ranges[i]}</small>}
                 <small>{fmtNumber(m.seconds[i] / 3600)} h</small>
               </div>
             ))}
@@ -137,14 +138,12 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
             })}
           </Plot></div>
         </div>
-        <dl className={`${styles.zoneFacts} ${styles.reveal}`} style={{ "--d": "1100ms" } as React.CSSProperties}>
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        {limit && (
+          <p className={`${styles.zoneLimit} ${styles.reveal}`} style={{ "--d": "1100ms" } as React.CSSProperties}>
+            <span>{m.key === "power" ? "Functional Threshold Power (FTP)" : "Threshold pace, from my races"}</span>
+            <b>{limit}</b>
+          </p>
+        )}
       </div>
     </div>
   );

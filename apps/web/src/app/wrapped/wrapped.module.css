@@ -1089,6 +1089,7 @@
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: var(--box-gap);
 }
+@container (max-width: 760px) { .rhythmGrid { grid-template-columns: minmax(0, 1fr); } }
 .panel {
   padding: var(--box-pad);
   border-radius: var(--r-md);
@@ -1156,6 +1157,7 @@
   color: var(--ink);
 }
 .hourNote { margin: 8px 0 0; font-size: var(--t-small); line-height: 1.4; text-wrap: balance; }
+.hourNote b { font-size: inherit; margin: 0; }
 .hourNote span { display: block; white-space: nowrap; } /* a line each */
 .hourBar:has(.hourPeak) { z-index: 1; }
 .hourAxis {
@@ -1178,6 +1180,10 @@
 .zone2 { background: #ff9ad6; color: #2a0d1f; }
 .zoneTitle { margin-bottom: 6px; }
 .zoneMeans { font-size: var(--t-body); margin: 0 0 12px; color: var(--muted); }
+.zoneMeans b { color: var(--ink); }
+.zoneLimit { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin: 0; padding: 0 4px; font-size: var(--t-body); white-space: nowrap; }
+@container (max-width: 560px) { .zoneLimit { font-size: 12px; padding: 0; } } /* both on one line */
+.zoneLimit span { color: var(--muted); }
 .zoneTiles i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 3px; }
 .zoneRows { display: flex; flex-direction: column; gap: var(--box-gap); }
 .zoneRowHead { font-size: var(--t-small); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; color: var(--muted); }
@@ -1188,9 +1194,9 @@
 .zoneTiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .zoneTiles > div { display: flex; flex-direction: column; }
 .zoneTiles strong { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: var(--t-value); }
-.zoneTiles small { font-size: var(--t-small); color: var(--muted); }
+.zoneTiles small { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 .zoneSplits { display: flex; flex-direction: column; gap: 12px; }
-.zoneMonths { --space: 5px; height: calc(var(--months-h, 96px) + 22px); margin: 10px -5px 0 0; }
+.zoneMonths { --months-h: clamp(96px, 25cqh, 300px); --space: 5px; height: calc(var(--months-h, 96px) + 22px); margin: 10px -5px 0 0; }
 .zoneMonths .cell { text-align: center; }
 .zoneMonths .cell > div { height: calc(var(--months-h, 96px) * var(--shrink, 1)); height: round(calc(var(--months-h, 96px) * var(--shrink, 1)), var(--px, 1px)); position: relative; border-radius: 4px; overflow: hidden; transform-origin: bottom; animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
 /* Columns and the parts of a stack go from one whole screen pixel to another (--px is one), so the gaps between them
@@ -1214,11 +1220,6 @@
 .zoneMonthsHead { display: flex; justify-content: space-between; align-items: baseline; }
 .zoneTarget { font-size: var(--t-small); display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
 .zoneTarget i { width: 20px; border-top: 2px dotted #fff; }
-.zoneFacts { margin: 2px 0 0; padding: 0 4px; }
-.zoneFacts > div { font-size: var(--t-body); display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 6px 0; border-top: 1px solid var(--line); }
-.zoneFacts > div:first-child { border-top: 0; }
-.zoneFacts dt { color: var(--muted); }
-.zoneFacts dd { font-weight: 700; margin: 0; text-align: right; }
 
 /* ---------- Week by week ---------- */
 
@@ -1246,19 +1247,31 @@
 
 /* ---------- The summary card at the end ---------- */
 
-.summaryWrap { max-width: 900px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.summaryWrap { max-width: calc(900px / var(--shrink, 1)); width: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .summary { width: 100%; padding: clamp(18px, 3cqw, 32px); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); font-family: var(--body); }
+.summary header > span { white-space: nowrap; }
+.summary .flagRow { flex-wrap: nowrap; }
 .summary header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--t-name); font-weight: 600; color: var(--muted); }
 .summary h2 { margin: 4px 0 8px -0.03em; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(60px, 12cqw, 96px); line-height: 0.95; }
 .summaryFacts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 18px; font-size: var(--t-name); }
 .summaryLabel { font-size: var(--t-small); color: var(--muted); }
 .summary .weekStack::before { background: var(--surface); }
 .summary .weekChart { height: clamp(150px, 30cqh, 300px); }
-.summaryStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 10px; margin: 16px 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.summaryStats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 16px 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .summaryStats dt { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 .summaryStats dd { margin: 2px 0 0; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(15px, 4.6cqw, 26px); white-space: nowrap; }
 .summary footer { display: flex; align-items: center; gap: 8px; font-size: var(--t-body); }
 .summary footer > span:last-child { margin-left: auto; font-size: var(--t-small); color: var(--muted); }
+@container (max-width: 560px) {
+  /* Everything on one line each. */
+  .summary header { font-size: var(--t-body); }
+  .summary .flagRow { gap: 4px; }
+  .summary .flagRow .flag { width: 20px; height: 13px; }
+  .summaryFacts { flex-wrap: nowrap; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: var(--t-body); }
+  .summaryStats dt { font-size: 11px; }
+  .summaryStats dd { font-size: 16px; }
+  [data-skin="midnight"] .summaryStats dd { font-size: 12.5px; }
+}
 .summaryShare:disabled { opacity: 0.7; cursor: progress; }
 .story[data-theme="weekruns"] .slide { padding-bottom: 60px; } /* clear of "Start again" */
 
@@ -1392,13 +1405,12 @@
   min-height: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
 }
 .fitInner {
   position: relative;
   flex: none;
   width: 100%;
-  transform-origin: center center;
+  transform-origin: 0 center; /* as wide as the slide once shrunk */
   display: flex;
   flex-direction: column;
 }
@@ -1567,8 +1579,7 @@
   .zoneRowHead { margin-bottom: 3px; }
   .zoneBar { height: 24px; }
   .zoneBarSlim { height: 17px; }
-  .zoneMonths { --months-h: 54px; margin-top: 6px; }
-  .zoneFacts > div { padding: 3px 0; }
+  .zoneMonths { --months-h: clamp(70px, 18cqh, 130px); margin-top: 6px; }
 }
 
 /* ---------- Solid colours, except in the scales ---------- */
@@ -1650,10 +1661,10 @@
 [data-skin="midnight"] .zone0 { background: #6d50ea; }
 [data-skin="midnight"] .cityMap .cityWater { color: #15242f; }
 .story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) .title { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); }
-.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) :is(.races, .totals, .rhythm, .beyond, .mapSlide) { max-width: 1100px; margin: 0 auto; }
+.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) :is(.races, .totals, .rhythm, .beyond, .mapSlide) { max-width: calc(1100px / var(--shrink, 1)); margin: 0 auto; }
 /* Slides start under their title, and shrink towards it when the screen is short. */
 .story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"]) .fit { align-items: flex-start; }
-.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"]) .fitInner { transform-origin: max(0px, (100% - 1100px) / 2) 0; }
+.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"]) .fitInner { transform-origin: 0 0; }
 
 /* ---------- Pro: plain white and analytical, for computers ---------- */
 
@@ -1754,8 +1765,8 @@
 [data-skin="road"] .ticker { padding: 0; }
 [data-skin="road"] .tickerRaceBig { padding-bottom: 10px; }
 [data-skin="road"] .placeCard { background: var(--surface); backdrop-filter: none; padding: 12px 16px; }
-[data-skin="road"] .pin { stroke: #17191b; }
-[data-skin="road"] .landVisited { stroke: rgb(255 255 255 / 0.75); }
+:is([data-skin="road"], [data-skin="midnight"]) .pin { stroke: #17191b; }
+:is([data-skin="road"], [data-skin="midnight"]) .landVisited { stroke: rgb(255 255 255 / 0.75); }
 [data-skin="road"] .cta { box-shadow: none; }
 
 [data-skin="road"] :is(.dayFill, .hourFill, .slotFill, .slotTrack, .wxBars i, .block, .zoneBar, .zoneMonths .cell > div, .placeBar, .placeBar span) { border-radius: 0; }
@@ -1766,7 +1777,7 @@
 [data-skin="road"] .wxCondition svg { color: var(--muted); }
 
 /* Opening: the year, as big as it goes, from the left. */
-[data-skin="road"] .intro { width: 100%; max-width: 1100px; align-items: flex-start; text-align: left; }
+[data-skin="road"] .intro { width: 100%; max-width: calc(1100px / var(--shrink, 1)); align-items: flex-start; text-align: left; }
 [data-skin="road"] .bigYear { font-weight: 600; font-size: clamp(110px, 44cqw, min(340px, 36cqh)); line-height: 0.8; letter-spacing: -0.02em; margin: 8px 0 0 -0.03em; filter: none; }
 [data-skin="road"] .teaser { color: var(--ink); font-size: clamp(18px, 2cqw, 24px); }
 [data-skin="road"] .intro .flagRow { justify-content: flex-start; }
@@ -1797,7 +1808,7 @@
 [data-skin="road"] .raceRow .pb { border-radius: 5px; }
 
 [data-skin="road"] .wxConditions { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-[data-skin="road"] .wxCondition { align-items: flex-start; padding: 0; text-align: left; }
+[data-skin="road"] .wxCondition { padding: 0; }
 
 /* Routes: the map fills the screen, with the words on top of it. Midnight's are the same but for the colours. */
 [data-skin="midnight"][data-theme="city"] :is(.slide, .title) {
@@ -1808,7 +1819,7 @@
 }
 [data-skin="midnight"][data-theme="city"] .title { letter-spacing: 0; text-transform: none; color: var(--ink); }
 [data-skin="midnight"][data-theme="city"] .h2 { line-height: 1.1; }
-[data-skin="midnight"][data-theme="city"] .slide { animation: reveal 0.2s ease; }
+[data-skin="midnight"]:is([data-theme="city"], [data-theme="map"]) .slide { animation: reveal 0.2s ease; }
 :is([data-skin="road"], [data-skin="midnight"])[data-theme="city"] .slide { inset: 0; padding: 0; }
 :is([data-skin="road"], [data-skin="midnight"]) .city { max-width: none; gap: 0; }
 :is([data-skin="road"], [data-skin="midnight"]) .cityMap { border: 0; border-radius: 0; background: none; }

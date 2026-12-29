@@ -180,14 +180,28 @@ export function Fit({ children }: { children: React.ReactNode }) {
     const o = outer.current;
     const i = inner.current;
     if (!o || !i) return;
+    // Shrunk to `s`, it's laid out that much wider, so that it still fills the slide from side to side.
+    const layOut = (s: number) => {
+      i.style.width = `${100 / s}%`;
+      i.style.setProperty("--shrink", String(s));
+    };
+    // Heights and widths before the shrinking, which offsetHeight and scrollWidth ignore.
+    // A chart's box reaches past its last column by the space between columns, which is up to 12px and empty.
+    const fits = (s: number) => {
+      layOut(s);
+      return i.offsetHeight * s <= o.clientHeight + 0.5 && i.scrollWidth <= i.clientWidth + 13;
+    };
     const measure = () => {
-      // offsetHeight/scrollWidth ignore our own transform, so this is the natural size.
-      const s = Math.min(
-        1,
-        o.clientHeight / Math.max(1, i.offsetHeight),
-        o.clientWidth / Math.max(1, i.scrollWidth),
-      );
-      setScale((prev) => (Math.abs(prev - s) > 0.005 ? s : prev));
+      // The biggest that fits. Step by step, as being wider can change how things wrap.
+      let s = 1;
+      while (s > 0.5 && !fits(s)) s = Math.round((s - 0.04) * 100) / 100;
+      for (const more of [0.03, 0.02, 0.01])
+        if (s < 1 && s + more < 1 && fits(s + more)) {
+          s += more;
+          break;
+        }
+      layOut(s);
+      setScale(s);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -223,7 +237,7 @@ export function Fit({ children }: { children: React.ReactNode }) {
 
   return (
     <div ref={outer} className={styles.fit}>
-      <div ref={inner} className={styles.fitInner} data-shrunk={scale < 1 ? "" : undefined} style={scale < 1 ? ({ transform: `scale(${scale})`, "--shrink": scale } as React.CSSProperties) : undefined}>
+      <div ref={inner} className={styles.fitInner} data-shrunk={scale < 1 ? "" : undefined} style={scale < 1 ? { transform: `scale(${scale})` } : undefined}>
         {children}
       </div>
     </div>

@@ -118,6 +118,13 @@ def split_zones(zones: Any, tops: Any, threshold: float | None) -> Split | None:
     return split
 
 
+def _top_of_easy(tops: Any, threshold: float | None) -> int | None:
+    """The top of zone 2 as a percentage of ``threshold``."""
+    if not isinstance(tops, list) or len(tops) < 2 or not tops[1] or not threshold:
+        return None
+    return round(100 * tops[1] / threshold)
+
+
 def split_speeds(bins: dict[str, int] | None, threshold: float | None) -> Split | None:
     if not bins or not threshold:
         return None
@@ -170,7 +177,7 @@ def intensity_summary(
         runs = sorted((r for r in runs_all if r.local.year == which), key=lambda r: r.local)
         speed = threshold_speed(runs)
         found: dict[str, dict[str, Any]] = {
-            key: {"total": [0.0] * 3, "months": [[0.0] * 3 for _ in range(12)], "runs": 0, "threshold": [], "manual": False}
+            key: {"total": [0.0] * 3, "months": [[0.0] * 3 for _ in range(12)], "runs": 0, "threshold": [], "manual": False, "easy_to": None}
             for key in ("hr", "power", "pace")
         }
         for run in runs:
@@ -181,16 +188,24 @@ def intensity_summary(
                 "power": (split_zones(s.get("icu_zone_times"), s.get("icu_power_zones"), 100), s.get("icu_ftp")),
                 "pace": (split_speeds(speeds.get(run.id), speed), round(1000 / speed) if speed else None),
             }
+            # Where easy ends, as a percentage of threshold.
+            easy_to = {
+                "hr": _top_of_easy(s.get("icu_hr_zones"), s.get("lthr")),
+                "power": _top_of_easy(s.get("icu_power_zones"), 100),
+                "pace": round(EASY_PACE * 100),
+            }
             watts = manual_threshold(run.local.date(), power_thresholds or [])
             recounted = split_watts((powers or {}).get(run.id), watts)
             if recounted:
                 splits["power"] = (recounted, watts)
+                easy_to["power"] = round(EASY_POWER * 100)
                 found["power"]["manual"] = True
             for key, (split, threshold) in splits.items():
                 if split is None:
                     continue
                 entry = found[key]
                 entry["runs"] += 1
+                entry["easy_to"] = easy_to[key] or entry["easy_to"]
                 if threshold and threshold not in entry["threshold"][-1:]:
                     entry["threshold"].append(threshold)
                 for i in range(3):
@@ -203,6 +218,7 @@ def intensity_summary(
         {
             "key": key,
             "runs": entry["runs"],
+            "easy_to": entry["easy_to"],
             **describe(entry["total"]),
             "months": [[round(s) for s in month] for month in entry["months"]],
             # Hand-set values in full, otherwise the first and last of the year.

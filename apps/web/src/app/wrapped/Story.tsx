@@ -84,8 +84,8 @@ export default function Story({
     }
     list.push("totals");
     list.push("rhythm");
-    if (intensityBy(data.intensity)) list.push("intensity");
     if (data.weather) list.push("weather");
+    if (intensityBy(data.intensity)) list.push("intensity");
     if (data.other_activities.length) list.push("beyond");
     list.push("buildflow");
     if (data.runs.length) list.push("weekruns");
@@ -755,7 +755,7 @@ function Totals({ data, newGround }: { data: Wrapped; newGround: NewGround | nul
         <Stat label="Runs" value={t.runs} delay={300} versus={versus(t.runs, p?.runs, fmtNumber)} more={[["Days with a run", String(t.active_days)], ["Races", String(t.races)], ["Average run", per(t.moving_s / 60 / runs, "min")]]} />
         {streak && <Stat label="Longest streak" value={streak.days} unit="days" delay={390} detail={`${day(streak.start)} → ${day(streak.end)}`} about={{ "data-set": `dates:${streak.start.slice(0, 10)}_${streak.end.slice(0, 10)}` }} versus={versus(streak.days, ph?.streak_days, (v) => `${v} days`)} />}
         {weeks && <Stat label="Average week" value={weeks.average_km} digits={1} unit="km" delay={480} detail={`${weeks.average_runs} runs a week`} versus={versus(weeks.average_km, ph?.average_week_km, kms)} more={[["Runs", String(weeks.average_runs)], ["Weeks with a run", `${weeks.active} of ${weeks.total}`]]} />}
-        {big && <Stat label="Biggest week" value={big.km} digits={1} unit="km" delay={570} detail={`${big.runs} runs, week of ${day(big.start)}`} about={{ "data-set": `dates:${big.start.slice(0, 10)}_${weekEnd}` }} versus={versus(big.km, ph?.biggest_week_km, kms)} />}
+        {big && <Stat label="Biggest week" value={big.km} digits={1} unit="km" delay={570} detail={`${big.runs} runs, from ${day(big.start)}`} about={{ "data-set": `dates:${big.start.slice(0, 10)}_${weekEnd}` }} versus={versus(big.km, ph?.biggest_week_km, kms)} />}
         {longest && <Stat label="Longest run" value={longest.km} digits={1} unit="km" delay={660} detail={spot(longest, day(longest.date))} about={{ "data-run": longest.id }} versus={versus(longest.km, ph?.longest_km, kms)} />}
         {fastest && <Stat label="Fastest run" value={fastest.pace_s ?? 0} format={fmtPace} unit="/km" delay={750} detail={spot(fastest, `${fastest.km.toFixed(1)} km`)} about={{ "data-run": fastest.id }} versus={pace(fastest.pace_s, ph?.fastest_pace_s)} />}
         <Stat label="Climbed" value={t.elevation_m} unit="m" delay={840} versus={versus(t.elevation_m, p?.elevation_m, (v) => per(v, "m"))} more={[["Average run", per(t.elevation_m / runs, "m")], ["Per km", per(t.elevation_m / km, "m", 1)]]} />
@@ -822,7 +822,7 @@ function Rhythm({ data }: { data: Wrapped }) {
     return `${hour % 12 || 12}:${String(minute).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
   };
   const before = data.previous_highlights?.long_runs;
-  const compared = before === undefined ? "" : h.long_runs === before ? `, the same as ${data.year - 1}` : `, ${h.long_runs > before ? "up" : "down"} from ${before} in ${data.year - 1}`;
+  const longer = before ? Math.round((h.long_runs / before - 1) * 100) : 0;
   const maxHour = Math.max(1, ...hours.map((h) => h.runs));
   // Most runs wins; a tie goes to the band with more kilometres.
   const sweet = bands.reduce(
@@ -922,7 +922,13 @@ function Rhythm({ data }: { data: Wrapped }) {
             )}
           </ul>
           <p className={styles.hourNote}>
-            {h.long_runs} long run{h.long_runs === 1 ? "" : "s"} (over 20 km){compared}
+            {h.long_runs} long run{h.long_runs === 1 ? "" : "s"} (over 20 km)
+            {before !== undefined && (
+              <>
+                , {longer !== 0 && <b className={longer > 0 ? styles.faster : styles.slower}>{`${longer > 0 ? "+" : "−"}${Math.abs(longer)}% `}</b>}
+                {h.long_runs === before ? "the same as" : `from ${before} in`} {data.year - 1}
+              </>
+            )}
           </p>
         </div>
       </div>

@@ -170,6 +170,7 @@ type IntensitySplit = {
 export type IntensityMeasure = IntensitySplit & {
   key: "hr" | "power" | "pace";
   runs: number;
+  easy_to: number | null; // where easy ends, as a percentage of threshold
   months: number[][]; // January-December, each [easy, moderate, hard] seconds
   threshold: number[] | null; // in order through the year: bpm, watts or seconds per km
   previous: IntensitySplit | null;

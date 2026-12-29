@@ -170,7 +170,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
   const shownRace = !flowing && latest?.is_race ? (racesById.get(latest.id) ?? null) : null;
   const raceLeaving = !!shownRace && !holding && held.current.has(shownRace.id);
 
-  // Flowing: a card for each race as it lands, where the chart is emptiest, for as long as the pause would be.
+  // Flowing: a card for each race as it lands, for as long as the pause would be.
   const [cards, setCards] = useState<RaceCard[]>([]);
   const carded = useRef(0); // runs already looked at
   useEffect(() => {
@@ -184,18 +184,10 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false }: { da
     for (const run of fresh) {
       const block = stacked.get(run.id);
       if (!block) continue;
-      // How high each month will be by the time the card has gone, and which will have runs falling into them.
-      const coming = runs.slice(settled, settled + Math.ceil((HOLD_MS + CARD_FADE_MS) / step));
-      const tops = Array<number>(12).fill(0);
-      for (const r of [...runs.slice(0, settled), ...coming]) {
-        const b = stacked.get(r.id);
-        if (b) tops[r.month - 1] = b.from + b.height + 18; // and its total
-      }
-      const falling = new Set(coming.map((r) => r.month - 1));
-      setCards((shown) => [...shown, placeCard(run, block, tops, falling, shown, chartW, chartH)]);
+      setCards((shown) => [...shown, placeCard(run, block, shown, chartW, chartH)]);
       window.setTimeout(() => setCards((shown) => shown.filter((c) => c.id !== run.id)), HOLD_MS + CARD_FADE_MS);
     }
-  }, [flowing, skipped, settled, runs, racesById, stacked, step, chartW, chartH]);
+  }, [flowing, skipped, settled, runs, racesById, stacked, chartW, chartH]);
 
   // The ending: a celebration, then this year against last year, day by day.
   const [ending, setEnding] = useState<YearRacePhase>("wait");
@@ -400,50 +392,25 @@ type Point = [number, number];
 type RaceCard = { id: string; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;
 const CARD_FADE_MS = 500;
-const CARD_ABOVE = 38; // how far a card can reach into the free strip above the chart
 
-/** Whether a line passes over a card. */
-function crosses(from: Point, to: Point, card: { left: number; top: number; width: number }) {
-  return Array.from({ length: 15 }, (_, i) => (i + 0.5) / 15).some((t) => {
-    const x = from[0] + (to[0] - from[0]) * t;
-    const y = from[1] + (to[1] - from[1]) * t;
-    return x > card.left - 4 && x < card.left + card.width + 4 && y > card.top - 4 && y < card.top + CARD_H + 4;
-  });
-}
-
-/** Where a race's card covers as little of the chart as possible, near its block. In pixels from the chart's top left. */
-function placeCard(run: RunItem, block: { from: number; height: number }, tops: number[], falling: Set<number>, others: RaceCard[], W: number, H: number): RaceCard {
-  const width = Math.min(236, Math.round(W * 0.64));
+/**
+ * Where a race's card goes: on the far right until July, where no runs have dropped yet, and from July on the far left,
+ * over the months already done. Cards up at the same time go one below the other. In pixels from the chart's top left.
+ */
+function placeCard(run: RunItem, block: { from: number; height: number }, others: RaceCard[], W: number, H: number): RaceCard {
   const column = W / 12;
   const gap = Math.min(12, Math.max(3, W / 100)); // about the space between columns
-  // The race's own block, which the card must leave in view, and room for a line to it.
   const [x0, x1] = [(run.month - 1) * column, run.month * column - gap];
-  const [y0, y1] = [H - block.from - block.height, H - block.from];
-  const at: Point = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const nearest = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  let best = { cost: Infinity, left: 0, top: 0 };
-  for (let left = 0; left <= W - gap - width; left += Math.max(4, column / 3))
-    for (let top = -CARD_ABOVE; top <= H - CARD_H - 8; top += 7) {
-      let cost = left < x1 + 14 && left + width + 14 > x0 && top < y1 + 5 && top + CARD_H + 5 > y0 ? 40000 : 0;
-      for (const o of others) {
-        const wide = Math.min(left + width, o.left + o.width) - Math.max(left, o.left) + 8;
-        const high = Math.min(top, o.top) + CARD_H - Math.max(top, o.top) + 8;
-        if (wide > 0 && high > 0) cost += 50000 + wide * high * 10;
-        if (crosses(at, [nearest(at[0], left, left + width), nearest(at[1], top, top + CARD_H)], o) || crosses(o.block, o.edge, { left, top, width })) cost += 20000;
-      }
-      for (let m = 0; m < 12; m++) {
-        const across = Math.min(left + width, (m + 1) * column) - Math.max(left, m * column);
-        if (across <= 0) continue;
-        cost += across * Math.max(0, Math.min(CARD_H, top + CARD_H - (H - tops[m])));
-        if (falling.has(m)) cost += across * CARD_H * 0.35;
-      }
-      cost += 10 * Math.hypot(left + width / 2 - at[0], top + CARD_H / 2 - at[1]);
-      if (cost < best.cost) best = { cost, left, top };
-    }
-  const { left, top } = best;
-  // The line goes from the side of the block that faces the card.
-  const edge: Point = [nearest(at[0], left, left + width), nearest(at[1], top, top + CARD_H)];
-  return { id: run.id, left, top, width, block: [nearest(edge[0], x0, x1), nearest(edge[1], y0, y1)], edge };
+  const onRight = run.month < 7;
+  const room = (onRight ? W - gap - x1 : x0) - 12; // without covering its own block
+  const width = Math.round(Math.max(150, Math.min(236, W * 0.64, room)));
+  const left = onRight ? W - gap - width : 0;
+  const taken = others.filter((o) => o.left < left + width && left < o.left + o.width).map((o) => o.top);
+  let top = 4;
+  while (taken.includes(top) && top + 2 * (CARD_H + 8) < H) top += CARD_H + 8;
+  // A line from the middle of its near side to the near side of the block.
+  const y = H - block.from - block.height / 2;
+  return { id: run.id, left, top, width, block: [onRight ? x1 : x0, y], edge: [onRight ? left : left + width, top + CARD_H / 2] };
 }
 
 /** What a race's card says. Full details are on the Races slide. */

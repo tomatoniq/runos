@@ -84,7 +84,7 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
             <div>
               <Icon kind={c.key} />
               <strong>
-                <CountUp value={c.count} delay={250 + i * 120} duration={1100} />×
+                ×<CountUp value={c.count} delay={250 + i * 120} duration={1100} />
               </strong>
             </div>
             <span>{LABELS[c.key]}</span>

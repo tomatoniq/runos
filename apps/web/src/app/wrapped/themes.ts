@@ -79,6 +79,20 @@ const BASE_VARS: Record<string, string> = {
   "--visited": "#6a4cff",
 };
 
+/** The globe in colour: blue sea, green land, white pins. */
+const GLOBE = {
+  "--cool-rgb": "74 140 200",
+  "--pin": "#f1f0ec",
+  "--ocean-1": "#2f6390",
+  "--ocean-2": "#1d4163",
+  "--ocean-3": "#0f2438",
+  "--land": "#75877a",
+  "--visited": "#9aa2a7",
+};
+
+/** For the countries run in, in turn. No yellow (races) or blue (the sea). */
+const LANDS = ["#e5795c", "#3fb39d", "#a98be0", "#d9638f", "#9cc25b", "#d3ae86", "#c65b4b", "#6fcad1"];
+
 export const THEMES: Theme[] = [
   {
     // Colours from a road race: asphalt, road paint, and the blue line marathons paint along the course.
@@ -89,6 +103,7 @@ export const THEMES: Theme[] = [
     plain: true,
     fullMaps: true,
     vars: {
+      ...GLOBE,
       "--bg": "#232628",
       "--bg-rgb": "35 38 40",
       "--surface": "#2d3134",
@@ -104,7 +119,6 @@ export const THEMES: Theme[] = [
       "--pink": "#4aa3ff",
       "--hot-rgb": "74 163 255",
       "--violet": "#4aa3ff",
-      "--cool-rgb": "74 140 200",
       "--cyan": "#4aa3ff",
       "--good": "#74c97a",
       "--bad": "#e59f7a",
@@ -124,16 +138,9 @@ export const THEMES: Theme[] = [
       "--year-color": "var(--ink)",
       "--cta-bg": "#4aa3ff",
       "--cta-ink": "#0f1a24",
-      "--pin": "#f1f0ec",
-      "--ocean-1": "#2f6390",
-      "--ocean-2": "#1d4163",
-      "--ocean-3": "#0f2438",
-      "--land": "#75877a",
-      "--visited": "#9aa2a7",
     },
     pace: COLD_TO_HOT,
-    // No yellow (races) or blue (the sea).
-    lands: ["#e5795c", "#3fb39d", "#a98be0", "#d9638f", "#9cc25b", "#d3ae86", "#c65b4b", "#6fcad1"],
+    lands: LANDS,
     hours: "spectrum",
   },
   {
@@ -142,7 +149,9 @@ export const THEMES: Theme[] = [
     tagline: "Bright purples and pinks on dark grey",
     flat: true,
     fullMaps: true,
+    lands: LANDS,
     vars: {
+      ...GLOBE,
       "--bg": "#16181a", // a darker grey than Road's
       "--bg-rgb": "22 24 26",
       "--surface": "#212427",
