@@ -3,6 +3,7 @@ import PaceLegend from "./PaceLegend";
 import { niceStep } from "./Scale";
 import { useTheme } from "./themes";
 import type { RunItem, Wrapped } from "./types";
+import { cellAt, Plot } from "./fx";
 import styles from "./wrapped.module.css";
 
 const DAY = 86_400_000;
@@ -62,9 +63,9 @@ export default function Weeks({ data }: { data: Wrapped }) {
           ))}
           {/* Before the bars, so that the blocks stand in front of it. */}
           {usual && <span className={`${styles.weekAverage} ${styles.reveal}`} style={{ bottom: `${(usual.average_km / most) * 100}%`, "--d": lineAt } as React.CSSProperties} />}
-          <div className={styles.weekBars}>
-            {weeks.map((w) => (
-              <div key={w.start} className={styles.weekStack}>
+          <div className={styles.weekBars}><Plot>
+            {weeks.map((w, at) => (
+              <div key={w.start} className={`${styles.weekStack} ${styles.cell}`} style={{ ...cellAt(at, n), "--total": `${(w.km / most) * 100}%` } as React.CSSProperties}>
                 {w.runs.map((run, i) => (
                   <div
                     key={run.id}
@@ -85,7 +86,7 @@ export default function Weeks({ data }: { data: Wrapped }) {
                 ))}
               </div>
             ))}
-          </div>
+          </Plot></div>
           <b
             className={`${styles.weekBest} ${styles.reveal}`}
             style={{ left: `${((best + 0.5) / n) * 100}%`, bottom: "100%", "--d": `${bestAt}ms` } as React.CSSProperties}

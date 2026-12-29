@@ -11,7 +11,7 @@ import { FlagRow } from "./Flag";
 import { Spot, spotName } from "./Spot";
 import { countryAt, type CountryInfo } from "./geo";
 import Globe, { loadDetailedCountries } from "./Globe";
-import { CountUp, Fit, useMotionChoice, useTimeBar } from "./fx";
+import { cellAt, CountUp, Fit, Plot, useMotionChoice, useTimeBar } from "./fx";
 import {
   MONTHS,
   MONTHS_LONG,
@@ -977,10 +977,10 @@ function Rhythm({ data }: { data: Wrapped }) {
       <div className={styles.rhythmGrid}>
         <div className={styles.panel}>
           <span className={styles.statLabel}>Kilometres by weekday</span>
-          <div className={styles.dayBars}>
+          <div className={styles.dayBars}><Plot>
             <Scale top={maxDayKm} className={styles.scaleDays} />
             {h.weekdays.map((d, i) => (
-              <div key={d.day} data-set={`weekday:${d.day}`} className={styles.dayBar}>
+              <div key={d.day} data-set={`weekday:${d.day}`} className={`${styles.dayBar} ${styles.cell}`} style={cellAt(i, 7) as React.CSSProperties}>
                 <span className={`${styles.dayKm} ${styles.reveal}`} style={{ "--d": `${300 + i * 90}ms` } as React.CSSProperties}>{Math.round(d.km)}</span>
                 <span
                   className={`${styles.dayFill} ${d.day === favDay?.day ? styles.dayFav : ""}`}
@@ -989,15 +989,15 @@ function Rhythm({ data }: { data: Wrapped }) {
                 <span className={styles.dayLabel}>{WEEKDAYS[d.day].slice(0, 3)}</span>
               </div>
             ))}
-          </div>
+          </Plot></div>
         </div>
 
         <div className={styles.panel}>
           <span className={styles.statLabel}>Start time</span>
-          <div className={styles.hourBars}>
+          <div className={styles.hourBars}><Plot>
             <Scale top={maxHour} />
             {hours.map((h, i) => (
-              <div key={h.hour} data-set={h.runs ? `hour:${h.hour}` : undefined} className={styles.hourBar} title={`${fmtHour(h.hour)}: ${h.runs} runs`}>
+              <div key={h.hour} data-set={h.runs ? `hour:${h.hour}` : undefined} className={`${styles.hourBar} ${styles.cell}`} style={cellAt(i, hours.length) as React.CSSProperties} title={`${fmtHour(h.hour)}: ${h.runs} runs`}>
                 {h.hour === peak.hour && h.runs > 0 && (
                   <span className={`${styles.hourPeak} ${styles.reveal}`} style={{ "--d": `${250 + i * 45}ms` } as React.CSSProperties}>
                     {h.runs}
@@ -1015,7 +1015,7 @@ function Rhythm({ data }: { data: Wrapped }) {
                 />
               </div>
             ))}
-          </div>
+          </Plot></div>
           <div className={styles.hourAxis} aria-hidden>
             <span>12am</span>
             <span>6am</span>

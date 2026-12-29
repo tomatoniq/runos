@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Spot, spotName } from "./Spot";
-import { usePrefersReducedMotion, type OnLeft } from "./fx";
+import { usePrefersReducedMotion, type OnLeft, alignToPixels, cellAt } from "./fx";
 import {
   MONTHS,
   fmtDate,
@@ -59,13 +59,18 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
     const el = chartRef.current;
     if (!el) return;
     const measure = () => {
+      alignToPixels(el);
       setChartH(el.clientHeight || 360);
       setChartW(el.clientWidth || 360);
     };
     measure();
+    const settled = window.setTimeout(measure, 700); // once the slide has finished arriving
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(settled);
+      observer.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -129,15 +134,22 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
     for (const run of landed) km[run.month - 1] += run.km;
     return km;
   }, [landed]);
-  // Both ends of a block sit on whole pixels, so the gaps between them are all the same.
+  // Both ends of a block sit on whole pixels, so the gaps between them are all the same. Worked out in the
+  // browser's own units (1/64px), or a tall stack's rounding would add up to a pixel.
   const heights = useMemo(() => {
     const px = pixel();
-    const upTo = Array<number>(12).fill(0);
+    const unit = (v: number) => Math.round(v * 64) / 64;
+    const gap = Math.floor(px * 64) / 64;
+    const km = Array<number>(12).fill(0);
+    const edge = Array<number>(12).fill(0);
     return new Map(
       runs.map((run) => {
-        const from = Math.round((upTo[run.month - 1] * pxPerKm) / px);
-        upTo[run.month - 1] += run.km;
-        return [run.id, Math.max(2, (Math.round((upTo[run.month - 1] * pxPerKm) / px) - from - 1) * px)];
+        const m = run.month - 1;
+        km[m] += run.km;
+        const top = Math.max(edge[m] + gap + gap, unit(Math.round((km[m] * pxPerKm) / px) * px));
+        const height = top - edge[m] - gap;
+        edge[m] = top;
+        return [run.id, height];
       }),
     );
   }, [runs, pxPerKm]);
@@ -288,8 +300,8 @@ export default function BarBuild({ data, onDone, onLeft }: { data: Wrapped; onDo
           return (
             <div
               key={i}
-              className={`${styles.col} ${isBusiest ? styles.colBest : ""}`}
-              style={{ "--month": i } as React.CSSProperties}
+              className={`${styles.col} ${styles.cell} ${isBusiest ? styles.colBest : ""}`}
+              style={{ "--month": i, ...cellAt(i, 12) } as React.CSSProperties}
             >
               <span
                 data-set={monthKm[i] ? `month:${i + 1}` : undefined}

@@ -5,6 +5,7 @@ import type { IntensityMeasure } from "./types";
 import { info } from "./Details";
 import Scale from "./Scale";
 import { useTheme } from "./themes";
+import { cellAt, Plot } from "./fx";
 import styles from "./wrapped.module.css";
 
 const KINDS = {
@@ -47,11 +48,13 @@ function between(parts: number[], i: number) {
 function SplitBar({ parts, delay, slim }: { parts: number[]; delay: number; slim?: boolean }) {
   return (
     <div className={`${styles.zoneBar} ${slim ? styles.zoneBarSlim : ""}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+<Plot>
       {parts.map((p, i) => (
         <span key={i} className={styles[`zone${i}`]} style={between(parts, i)}>
           {p >= 7 && <b className={styles.reveal}>{p}%</b>}
         </span>
       ))}
+</Plot>
     </div>
   );
 }
@@ -118,13 +121,13 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
               <i /> 80% easy
             </span>
           </div>
-          <div className={styles.zoneMonths}>
+          <div className={styles.zoneMonths}><Plot>
             <Scale top={100} unit="%" className={styles.scaleMonths} />
             {m.months.map((month, i) => {
               const month100 = shares(month);
               const any = month.some((s) => s > 0);
               return (
-                <div key={i} data-info={any ? split(MONTHS_LONG[i], month100, month) : undefined} title={any ? `${MONTHS[i]}: ${month100.map((p, e) => `${p}% ${EFFORTS[e].toLowerCase()}`).join(", ")}` : MONTHS[i]}>
+                <div key={i} className={styles.cell} style={cellAt(i, 12) as React.CSSProperties} data-info={any ? split(MONTHS_LONG[i], month100, month) : undefined} title={any ? `${MONTHS[i]}: ${month100.map((p, e) => `${p}% ${EFFORTS[e].toLowerCase()}`).join(", ")}` : MONTHS[i]}>
                   <div style={{ "--d": `${500 + i * 60}ms` } as React.CSSProperties}>
                     {any && [2, 1, 0].map((e) => <span key={e} className={styles[`zone${e}`]} style={between(month, e)} />)}
                   </div>
@@ -132,7 +135,7 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
                 </div>
               );
             })}
-          </div>
+          </Plot></div>
         </div>
         <dl className={`${styles.zoneFacts} ${styles.reveal}`} style={{ "--d": "1100ms" } as React.CSSProperties}>
           {facts.map(([label, value]) => (

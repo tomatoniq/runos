@@ -125,6 +125,50 @@ export function CountUp({
   return <span className={styles.num}>{text}</span>;
 }
 
+/** Moves an element by the part of a screen pixel that puts its left and top (or bottom) edges on whole ones. */
+function seat(el: HTMLElement, edges: Element = el, from: "top" | "bottom" = "top") {
+  const dpr = window.devicePixelRatio;
+  el.style.left = el.style.top = "0px";
+  const box = edges.getBoundingClientRect();
+  el.style.left = `${Math.round(box.left * dpr) / dpr - box.left}px`;
+  el.style.top = `${Math.round(box[from] * dpr) / dpr - box[from]}px`;
+}
+
+const columnOf = (chart: HTMLElement) => chart.querySelector(`.${styles.cell}`) ?? chart;
+
+/** Puts a chart's columns on whole screen pixels. */
+export const alignToPixels = (chart: HTMLElement) => seat(chart, columnOf(chart), "bottom");
+
+/** The same for every chart on a slide that has been shrunk by `scale`. */
+function alignShrunk(slide: HTMLElement, charts: HTMLElement[], scale: number) {
+  const dpr = window.devicePixelRatio;
+  // Browsers round where something starts before they shrink it, so that has to be a whole pixel too.
+  const transform = slide.style.transform;
+  slide.style.transform = "none";
+  seat(slide);
+  for (const chart of charts) {
+    chart.style.translate = "";
+    seat(chart);
+  }
+  slide.style.transform = transform;
+  for (const chart of charts) {
+    const { left, bottom } = columnOf(chart).getBoundingClientRect();
+    chart.style.translate = `${(Math.round(left * dpr) / dpr - left) / scale}px ${(Math.round(bottom * dpr) / dpr - bottom) / scale}px`;
+  }
+}
+
+/** Where column `i` of `n` goes (see .cell): its edges land on whole pixels, so the gaps between columns are all alike. */
+export const cellAt = (i: number, n: number) => ({ "--at": `${(i / n) * 100}%`, "--end": `${((i + 1) / n) * 100}%` });
+
+/** The plot of a chart, drawn at true screen size even where its slide has been shrunk, as browsers round to whole pixels before shrinking. */
+export function Plot({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={styles.plot} data-align>
+      {children}
+    </div>
+  );
+}
+
 /** Shrinks its content (never grows it) so it always fits the slide without scrolling. */
 export function Fit({ children }: { children: React.ReactNode }) {
   const outer = useRef<HTMLDivElement>(null);
@@ -151,9 +195,34 @@ export function Fit({ children }: { children: React.ReactNode }) {
     return () => observer.disconnect();
   }, []);
 
+  // Charts marked data-align: again once the slide has finished arriving, and whenever sizes change.
+  useLayoutEffect(() => {
+    const i = inner.current;
+    if (!i) return;
+    const align = () => {
+      const charts = [...i.querySelectorAll<HTMLElement>("[data-align]")];
+      if (!charts.length) return;
+      if (scale < 1) return alignShrunk(i, charts, scale);
+      for (const chart of charts) {
+        chart.style.translate = "";
+        alignToPixels(chart);
+      }
+    };
+    align();
+    const timer = window.setTimeout(align, 700);
+    const observer = new ResizeObserver(align);
+    observer.observe(i);
+    window.addEventListener("resize", align);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("resize", align);
+    };
+  }, [scale]);
+
   return (
     <div ref={outer} className={styles.fit}>
-      <div ref={inner} className={styles.fitInner} style={scale < 1 ? { transform: `scale(${scale})` } : undefined}>
+      <div ref={inner} className={styles.fitInner} data-shrunk={scale < 1 ? "" : undefined} style={scale < 1 ? ({ transform: `scale(${scale})`, "--shrink": scale } as React.CSSProperties) : undefined}>
         {children}
       </div>
     </div>

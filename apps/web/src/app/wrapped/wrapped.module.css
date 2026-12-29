@@ -458,11 +458,8 @@
 .chart {
   flex: 1;
   min-height: 240px;
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: clamp(3px, 1cqw, 12px);
-  align-items: end;
-  padding-top: 26px;
+  --space: clamp(3px, 1cqw, 12px);
+  margin-right: calc(-1 * var(--space));
   position: relative;
   border-bottom: 1px solid var(--line);
 }
@@ -1101,12 +1098,11 @@
 .dayBars {
   margin-top: 14px;
   height: 180px;
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 8px;
-  align-items: end;
+  --space: 8px;
+  margin-right: -8px;
+  position: relative;
 }
-.dayBar { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.dayBar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
 .dayKm { font-size: var(--t-small); color: var(--muted); }
 .dayFill {
   flex: none;
@@ -1137,12 +1133,11 @@
 .hourBars {
   margin-top: 14px;
   height: 160px;
-  display: grid;
-  grid-template-columns: repeat(24, 1fr);
-  gap: 3px;
-  align-items: end;
+  --space: 3px;
+  margin-right: -3px;
+  position: relative;
 }
-.hourBar { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.hourBar { display: flex; flex-direction: column; justify-content: flex-end; }
 .hourFill {
   width: 100%;
   height: max(var(--h), 2px);
@@ -1186,7 +1181,7 @@
 .zoneRows { display: flex; flex-direction: column; gap: var(--box-gap); }
 .zoneRowHead { font-size: var(--t-small); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; color: var(--muted); }
 .zoneRowHead strong { font-size: var(--t-name); font-weight: 700; color: var(--ink); }
-.zoneBar { display: flex; height: 34px; border-radius: var(--r-sm); overflow: hidden; transform-origin: left; animation: growX 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
+.zoneBar { position: relative; height: 34px; border-radius: var(--r-sm); overflow: hidden; transform-origin: left; animation: growX 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
 .zoneBarSlim { height: 20px; }
 .zoneBar span { font-size: var(--t-small); font-weight: 700; display: grid; place-items: center; overflow: hidden; }
 .zoneTiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -1194,22 +1189,27 @@
 .zoneTiles strong { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: var(--t-value); }
 .zoneTiles small { font-size: var(--t-small); color: var(--muted); }
 .zoneSplits { display: flex; flex-direction: column; gap: 12px; }
-.zoneMonths { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; margin-top: 10px; }
-.zoneMonths > div { text-align: center; }
-.zoneMonths > div > div { height: var(--months-h, 96px); display: flex; flex-direction: column; justify-content: flex-end; border-radius: 4px; overflow: hidden; transform-origin: bottom; animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
-/* Parts of a stack, from --from to --to. Both ends sit on whole pixels, and the gap comes out of the part, so gaps are all alike. */
-.weekBlock, .zoneMonths [class*="zone"] { height: calc(var(--to) - var(--from)); border-top: var(--px, 1px) solid transparent; background-clip: padding-box !important; }
-.zoneBar > span { width: calc(var(--to) - var(--from)); border-right: calc(2 * var(--px, 1px)) solid transparent; background-clip: padding-box !important; }
-.zoneBar > span:last-child { border-right: 0; }
-.zoneMonths [class*="zone"] { flex: none; }
+.zoneMonths { --space: 5px; height: calc(var(--months-h, 96px) + 22px); margin: 10px -5px 0 0; }
+.zoneMonths .cell { text-align: center; }
+.zoneMonths .cell > div { height: calc(var(--months-h, 96px) * var(--shrink, 1)); height: round(calc(var(--months-h, 96px) * var(--shrink, 1)), var(--px, 1px)); position: relative; border-radius: 4px; overflow: hidden; transform-origin: bottom; animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--d); }
+/* Columns and the parts of a stack go from one whole screen pixel to another (--px is one), so the gaps between them
+   are all alike. The gap comes out of the column or part before it. */
+.plot { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+/* Undoes the slide's shrinking (--shrink) for what's inside. */
+[data-shrunk] .plot { width: calc(100% * var(--shrink)); height: calc(100% * var(--shrink)); transform: scale(calc(1 / var(--shrink))); transform-origin: 0 0; }
+.story .cell { position: absolute; top: 0; bottom: 0; left: var(--at); width: calc(var(--end) - var(--at) - var(--space)); }
+.weekBlock, .zoneMonths [class*="zone"] { position: absolute; left: 0; right: 0; bottom: var(--from); height: calc(var(--to) - var(--from) - var(--px, 1px)); }
+.zoneBar .plot > span { position: absolute; top: 0; bottom: 0; left: var(--from); width: calc(var(--to) - var(--from) - 2px); }
 @supports (height: round(1px, 1px)) {
-  .weekBlock, .zoneMonths [class*="zone"] { height: calc(round(var(--to), var(--px, 1px)) - round(var(--from), var(--px, 1px))); }
-  .zoneBar > span { width: calc(round(var(--to), var(--px, 1px)) - round(var(--from), var(--px, 1px))); }
+  .plot, [data-shrunk] .plot { height: round(calc(100% * var(--shrink, 1)), var(--px, 1px)); }
+  .story .cell { left: round(var(--at), var(--px, 1px)); width: calc(round(var(--end), var(--px, 1px)) - round(var(--at), var(--px, 1px)) - max(var(--px, 1px), round(var(--space), var(--px, 1px)))); }
+  .weekBlock, .zoneMonths [class*="zone"] { bottom: round(var(--from), var(--px, 1px)); height: calc(round(var(--to), var(--px, 1px)) - round(var(--from), var(--px, 1px)) - var(--px, 1px)); }
+  .zoneBar .plot > span { left: round(var(--from), var(--px, 1px)); width: calc(round(var(--to), var(--px, 1px)) - round(var(--from), var(--px, 1px)) - round(2px, var(--px, 1px))); }
 }
 .zoneMonths small { font-size: var(--t-small); color: var(--muted); }
 .zoneMonths { position: relative; }
 /* Easy running is at the bottom of each bar, so it reaches this line at 80%. */
-.zoneMonths::after { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--months-h, 96px) * 0.2 - 1px); border-top: 2px dotted #fff; animation: reveal 0.5s ease-out 2s both; /* once the last month has landed */ }
+.zoneMonths::after { content: ""; position: absolute; left: 0; right: 5px; top: calc(var(--months-h, 96px) * 0.2 - 1px); border-top: 2px dotted #fff; animation: reveal 0.5s ease-out 2s both; /* once the last month has landed */ }
 .zoneMonthsHead { display: flex; justify-content: space-between; align-items: baseline; }
 .zoneTarget { font-size: var(--t-small); display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
 .zoneTarget i { width: 20px; border-top: 2px dotted #fff; }
@@ -1222,9 +1222,12 @@
 /* ---------- Week by week ---------- */
 
 .weekChart { position: relative; height: clamp(190px, 44cqh, 420px); margin: 26px 0 0 28px; border-bottom: 1px solid var(--line); }
-.weekBars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: clamp(1px, 0.35cqw, 5px); }
-.weekStack { --chart-h: 110px; /* a short fall, clear of the heading */ flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; }
+.weekBars { --space: clamp(1px, 0.35cqw, 5px); position: absolute; inset: 0 calc(-1 * var(--space)) 0 0; }
+.weekStack { --chart-h: 110px; /* a short fall, clear of the heading */ }
 /* The gap between runs comes out of each block, so a stack is exactly as tall as its week. */
+/* The page's own colour behind each column, so the chart's lines don't show through the gaps. */
+.weekStack::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--total) - var(--px, 1px)); background: color-mix(in srgb, rgb(var(--tint)) 6%, var(--bg)); animation: reveal 0.3s ease-out 1.9s both; }
+:is([data-skin="road"], [data-skin="pro"]) .weekStack::before { background: var(--bg); }
 .weekBlock { flex: none; min-height: 2px; border-radius: 2px; box-shadow: none; }
 @container (max-width: 760px) { .weekBlock { border-radius: 1px; } }
 .weekGrid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
@@ -1267,10 +1270,10 @@
 .wx_rain { color: #5b9bff; }
 .wx_snow { color: #e4f1ff; }
 .wx_dark { color: #a08bff; }
-.wxBars { display: grid; gap: 4px; height: 120px; margin-top: 10px; }
-.wxBars > div { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }
+.wxBars { --space: 4px; position: relative; height: 120px; margin: 10px -4px 0 0; }
+.wxBars .cell { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }
 .wxBars b { font-size: var(--t-small); font-weight: 700; }
-.wxBars > div > i {
+.wxBars .cell > i {
   flex: none;
   height: calc((100% - 18px) * var(--share)); /* 18px: its number */
   border-radius: 4px 4px 0 0;
@@ -1375,6 +1378,7 @@
   justify-content: center;
 }
 .fitInner {
+  position: relative;
   flex: none;
   width: 100%;
   transform-origin: center center;
@@ -1457,7 +1461,7 @@
   .dayBars { height: 84px; margin-top: 6px; }
 
 
-  .hourBars { height: 84px; margin-top: 10px; gap: 2px; }
+  .hourBars { height: 84px; margin-top: 10px; --space: 2px; }
   .bands { gap: 2px; margin-top: 6px; }
   .bands li { grid-template-columns: 84px 1fr 30px; }
 
@@ -1652,8 +1656,9 @@
 [data-skin="pro"] .info { background: var(--card); }
 [data-skin="pro"] .cta { box-shadow: none; }
 [data-skin="pro"] .hlGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-[data-skin="pro"] :is(.dayFill, .hourFill, .slotFill, .wxBars i, .block, .slotTrack, .zoneBar, .zoneMonths > div > div) { border-radius: 0; }
+[data-skin="pro"] :is(.dayFill, .hourFill, .slotFill, .wxBars i, .block, .slotTrack, .zoneBar, .zoneMonths .cell > div) { border-radius: 0; }
 [data-skin="pro"] .block { box-shadow: none; }
+[data-skin="pro"] .stack { background: var(--bg); } /* the scale's lines don't show through the gaps */
 /* Yellow is too pale to read as text on white. */
 [data-skin="pro"] :is(.tickerRace .tickerTag, .legendRace, .cityRace) { color: #855d00; }
 [data-skin="pro"] .pbGood { color: #fff; }
@@ -1689,12 +1694,11 @@
 .scaleAcross span { right: auto; left: 0; top: 9px; transform: translateX(-50%); }
 .scaleUnderLabel { height: calc(100% - 18px); }
 .scaleDays { bottom: 20px; height: calc(100% - 44px); }
-.scaleMonths { top: 0; bottom: auto; height: var(--months-h, 96px); }
+.scaleMonths { top: 0; bottom: auto; height: calc(var(--months-h, 96px) * var(--shrink, 1)); }
 /* Room for the values, with the bars in front of the lines. */
 [data-skin="pro"] .chart { margin-left: 48px; border-bottom-color: var(--axis); }
 [data-skin="pro"] :is(.dayBars, .hourBars, .wxBars, .zoneMonths) { position: relative; margin-left: 38px; }
 [data-skin="pro"] :is(.hourAxis, .wxAxis) { margin-left: 38px; }
-[data-skin="pro"] :is(.dayBar, .wxBars > div:not(.scale), .zoneMonths > div:not(.scale), .weekStack) { position: relative; }
 [data-skin="pro"] .dayBar { gap: 4px; }
 [data-skin="pro"] :is(.dayLabel, .dayKm) { height: 16px; line-height: 16px; }
 [data-skin="pro"] .dayKm { padding: 0 3px; background: var(--card); } /* clear of the scale's lines */
@@ -1740,7 +1744,7 @@
 [data-skin="road"] .landVisited { stroke: rgb(255 255 255 / 0.75); }
 [data-skin="road"] .cta { box-shadow: none; }
 
-[data-skin="road"] :is(.dayFill, .hourFill, .slotFill, .slotTrack, .wxBars i, .block, .zoneBar, .zoneMonths > div > div, .placeBar, .placeBar span) { border-radius: 0; }
+[data-skin="road"] :is(.dayFill, .hourFill, .slotFill, .slotTrack, .wxBars i, .block, .zoneBar, .zoneMonths .cell > div, .placeBar, .placeBar span) { border-radius: 0; }
 [data-skin="road"] .block { box-shadow: none; }
 [data-skin="road"] .zone0 { background: #3f7bff; color: #0f1a24; }
 [data-skin="road"] .zone1 { background: #b18bab; color: #0f1a24; }

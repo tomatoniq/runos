@@ -1,5 +1,5 @@
 import { Spot } from "./Spot";
-import { CountUp } from "./fx";
+import { cellAt, CountUp, Plot } from "./fx";
 import { fmtDate, fmtNumber } from "./format";
 import { countryAt } from "./geo";
 import { info } from "./Details";
@@ -94,10 +94,10 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
 
       <div className={styles.panel}>
         <span className={styles.statLabel}>Runs by temperature</span>
-        <div className={styles.wxBars} style={{ gridTemplateColumns: `repeat(${bands.length}, 1fr)` }}>
+        <div className={styles.wxBars}><Plot>
           <Scale top={most} className={styles.scaleUnderLabel} />
           {bands.map((b, i) => (
-            <div key={b.min_c} data-info={about(`${deg(b.min_c)} to ${deg(b.max_c)}`, b)} title={`${deg(b.min_c)} to ${deg(b.max_c)}: ${runs(b.count)}`}>
+            <div key={b.min_c} className={styles.cell} style={cellAt(i, bands.length) as React.CSSProperties} data-info={about(`${deg(b.min_c)} to ${deg(b.max_c)}`, b)} title={`${deg(b.min_c)} to ${deg(b.max_c)}: ${runs(b.count)}`}>
               <b className={styles.reveal} style={{ "--d": `${900 + i * 70}ms` } as React.CSSProperties}>
                 {b.count || ""}
               </b>
@@ -112,7 +112,7 @@ export default function Weather({ weather }: { weather: WeatherYear }) {
               />
             </div>
           ))}
-        </div>
+        </Plot></div>
         {/* Labels sit on the lines between bars: each bar covers the 5 degrees between two of them. */}
         <div className={styles.wxAxis} aria-hidden>
           {[...bands.map((b) => b.min_c), bands[bands.length - 1].max_c].map((c, i) => (
