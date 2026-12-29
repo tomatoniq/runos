@@ -472,6 +472,18 @@ class RunSpeed(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class RaceRecording(Base):
+    """The recording of a year's best race, condensed (see app/wrapped/best_race.py). Empty = no route recorded."""
+
+    __tablename__ = "race_recordings"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class RunPower(Base):
     """Seconds spent at each watt during a run. Empty = no power recorded."""
 

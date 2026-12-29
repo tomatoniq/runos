@@ -1,0 +1,241 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { fmtDate, fmtDuration, fmtPace } from "./format";
+import { usePrefersReducedMotion, type OnLeft } from "./fx";
+import { Spot, spotName } from "./Spot";
+import { useTheme } from "./themes";
+import type { Race, Recording, RunItem, Wrapped } from "./types";
+import { deg, Icon as WeatherIcon } from "./Weather";
+import styles from "./wrapped.module.css";
+
+const WAIT_MS = 700; // the course on its own first
+export const REPLAY_MS = 12000; // start to finish, however long the race was
+const PACE_OVER_M = 300; // the pace shown is over the last stretch, or it would jitter
+const PAD = 18;
+
+/** Where the runner was `m` metres in: [x, y, seconds, heart rate]. */
+function whereAt(points: Recording["points"], m: number) {
+  let i = 1;
+  while (i < points.length - 1 && points[i][2] < m) i++;
+  const [a, b] = [points[i - 1], points[i]];
+  const t = b[2] > a[2] ? Math.min(1, Math.max(0, (m - a[2]) / (b[2] - a[2]))) : 1;
+  return { index: i, t, seconds: a[3] + (b[3] - a[3]) * t, heart: b[4] ?? a[4] };
+}
+
+const splitKm = (km: number) => (km > 60 ? 10 : km > 13 ? 5 : 1);
+
+/** Up to about a dozen bars: every kilometre of a short run, every five of a long one, every ten of an ultra. */
+function groupSplits(best: Recording) {
+  const size = splitKm(best.km) * 1000;
+  const groups: { to: number; seconds: number; metres: number }[] = [];
+  let from = 0;
+  for (const split of best.splits) {
+    const metres = split.to_m - from;
+    from = split.to_m;
+    const open = groups[groups.length - 1];
+    if (open && open.metres + metres <= size + 1) {
+      open.to = split.to_m;
+      open.seconds += split.s;
+      open.metres += metres;
+    } else groups.push({ to: split.to_m, seconds: split.s, metres });
+  }
+  // Too short to stand alone: the few hundred metres after the last full one.
+  const tail = groups[groups.length - 1];
+  if (groups.length > 1 && tail.metres < size * 0.15) {
+    const last = groups[groups.length - 2];
+    Object.assign(last, { to: tail.to, seconds: last.seconds + tail.seconds, metres: last.metres + tail.metres });
+    groups.pop();
+  }
+  return groups.map((g) => ({ ...g, pace: g.seconds / (g.metres / 1000) }));
+}
+
+/** A run played again along its route, with its numbers as they were at each point. */
+export default function Replay({ data, best, run, note, onLeft }: { data: Wrapped; best: Recording; run: RunItem; note?: string; onLeft?: OnLeft }) {
+  const race: Race | undefined = data.races.find((r) => r.id === run.id);
+  const seconds = race?.time_s ?? run.moving_s;
+  const { plain } = useTheme();
+  const reduced = usePrefersReducedMotion();
+  const [progress, setProgress] = useState(0);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<[number, number]>([320, 240]);
+  const over = progress >= 1;
+
+  useLayoutEffect(() => {
+    const el = mapRef.current;
+    if (!el) return;
+    const measure = () => setSize([el.clientWidth, el.clientHeight]);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (reduced) {
+      setProgress(1);
+      onLeft?.(0);
+      return;
+    }
+    onLeft?.(WAIT_MS + REPLAY_MS + 600);
+    let frame = 0;
+    const start = performance.now() + WAIT_MS;
+    const tick = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - start) / REPLAY_MS));
+      setProgress(p);
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [reduced, onLeft]);
+
+  // The course, as large as it goes.
+  const at = useMemo(() => {
+    const k = Math.cos((best.points[0][0] * Math.PI) / 180);
+    const xy = best.points.map(([lat, lng]) => [lng * k, -lat]);
+    const [xs, ys] = [xy.map((p) => p[0]), xy.map((p) => p[1])];
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const scale = Math.min((size[0] - 2 * PAD) / Math.max(1e-6, x1 - x0), (size[1] - 2 * PAD) / Math.max(1e-6, y1 - y0));
+    return xy.map(([x, y]) => [size[0] / 2 + (x - (x0 + x1) / 2) * scale, size[1] / 2 + (y - (y0 + y1) / 2) * scale]);
+  }, [best.points, size]);
+  const splits = useMemo(() => groupSplits(best), [best]);
+
+  const metres = progress * best.km * 1000;
+  const now = whereAt(best.points, metres);
+  const before = whereAt(best.points, Math.max(0, metres - PACE_OVER_M));
+  const [ax, ay] = at[now.index - 1];
+  const [bx, by] = at[now.index];
+  const runner = [ax + (bx - ax) * now.t, ay + (by - ay) * now.t];
+  const path = (pts: number[][]) => pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("");
+  const ran = metres - Math.max(0, metres - PACE_OVER_M);
+  const pace = over ? seconds / best.km : ran > 60 ? ((now.seconds - before.seconds) / ran) * 1000 : null;
+  const heart = over ? run.hr_avg : now.heart;
+  const paces = splits.map((s) => s.pace);
+  const [quick, slow] = [Math.min(...paces), Math.max(...paces)];
+  const where = spotName(run, data.places);
+
+  const stats: [string, string, string][] = [
+    ["Distance", (metres / 1000).toFixed(2), "km"],
+    [over ? "Average pace" : "Pace", pace ? fmtPace(pace) : "–", "/km"],
+    ...(run.hr_avg ? ([[over ? "Average HR" : "Heart rate", heart ? String(Math.round(heart)) : "–", "bpm"]] as [string, string, string][]) : []),
+    ...(best.vdot ? ([["VDOT", over ? best.vdot.toFixed(1) : "–", ""]] as [string, string, string][]) : []),
+  ];
+
+  return (
+    <div className={styles.best}>
+      <header className={styles.bestHead}>
+        <h2 className={styles.h2}>{run.name}</h2>
+        <p>
+          {fmtDate(run.date, false)}
+          {where && " · "}
+          <Spot at={run} name={where} />
+          {race?.start_temp_c != null && (
+            <span className={styles.raceWeather}>
+              {" · "}
+              {race.weather && <WeatherIcon kind={race.weather} />}
+              {deg(race.start_temp_c)}
+            </span>
+          )}
+        </p>
+      </header>
+
+      <div className={styles.bestMap} ref={mapRef}>
+        <svg width={size[0]} height={size[1]} role="img" aria-label={`The route of ${run.name}`}>
+          <path d={path(at)} className={styles.bestCourse} />
+          <path d={path([...at.slice(0, now.index), runner])} className={styles.bestRan} />
+          {best.splits.map((s) => {
+            const p = whereAt(best.points, s.to_m);
+            const [[cx, cy], [dx, dy]] = [at[p.index - 1], at[p.index]];
+            return s.to_m <= metres + 1 && <circle key={s.to_m} cx={cx + (dx - cx) * p.t} cy={cy + (dy - cy) * p.t} r={2.5} className={styles.bestKm} />;
+          })}
+          <circle cx={runner[0]} cy={runner[1]} r={7} className={styles.bestRunner} />
+        </svg>
+      </div>
+
+      <div className={styles.bestClock} data-run={run.id}>
+        <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(now.seconds))}</strong>
+        {race && <span>{race.category === "Half Marathon" ? "Half" : race.category}</span>}
+        {over && race && (race.first_time || race.is_pb) && (
+          <span className={styles.bestResult}>
+            {race.first_time ? (
+              <span className={styles.pb}>{plain ? "First" : "Debut"}</span>
+            ) : (
+              <>
+                {race.previous_best_s && <b className={styles.raceSaved}>−{fmtDuration(race.previous_best_s - race.time_s)}</b>}
+                <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>
+              </>
+            )}
+          </span>
+        )}
+      </div>
+
+      <dl className={styles.bestStats}>
+        {stats.map(([label, value, unit]) => (
+          <div key={unit || label}>
+            <dt>{label}</dt>
+            <dd className={label === "VDOT" && over ? styles.bestScore : ""}>
+              {value}
+              {unit && <small>{unit}</small>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {/* Each split rises as it's finished: the taller, the faster. */}
+      <div className={styles.bestSplits}>
+        {splits.map((s) => {
+          const done = s.to <= metres + 1;
+          const share = slow > quick ? 0.45 + 0.55 * ((slow - s.pace) / (slow - quick)) : 1;
+          return (
+            <div key={s.to} className={done ? styles.splitDone : ""}>
+              <b>{fmtPace(s.pace)}</b>
+              <i style={{ "--share": share } as React.CSSProperties} />
+              <span>{Number((s.to / 1000).toFixed(1))}</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className={styles.bestNote}>
+        Pace for every {splitKm(best.km) === 1 ? "kilometre" : `${splitKm(best.km)} km`}. {note}
+      </p>
+    </div>
+  );
+}
+
+/** The replay of any run, over the slide it was chosen on. */
+export function ReplayPanel({ data, run, url, onClose }: { data: Wrapped; run: RunItem; url: string; onClose: () => void }) {
+  const [recording, setRecording] = useState<Recording | null | undefined>(undefined);
+  const [plays, setPlays] = useState(0);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus({ preventScroll: true });
+    let cancelled = false;
+    fetch(url, { credentials: "include" })
+      .then(async (response) => (response.ok ? ((await response.json()) as Recording) : null))
+      .catch(() => null)
+      .then((found) => !cancelled && setRecording(found));
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation(); // taps in here aren't for the story
+  return (
+    <div className={styles.replay} role="dialog" aria-label={`Replay of ${run.name}`} onClick={stop} onPointerDown={stop} onPointerUp={stop}>
+      {recording ? (
+        <Replay key={plays} data={data} best={recording} run={run} />
+      ) : (
+        <p className={styles.replayWait}>{recording === null ? "There's no recording of this one to play." : "Getting the recording…"}</p>
+      )}
+      <div className={styles.replayButtons}>
+        {recording && (
+          <button className={styles.ghostBtn} onClick={() => setPlays((n) => n + 1)}>
+            Play again
+          </button>
+        )}
+        <button ref={closeRef} className={styles.ghostBtn} onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}

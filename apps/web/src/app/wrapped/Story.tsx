@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
 import BarBuild from "./BarBuild";
+import Replay, { ReplayPanel } from "./Replay";
 import CityHeat from "./CityHeat";
 import Details, { info, pickAt, type Picked } from "./Details";
 import { FlagRow } from "./Flag";
@@ -20,6 +21,7 @@ import {
   fmtNumber,
   fmtPace,
   pct,
+  vdot,
 } from "./format";
 import ShareButton from "./ShareButton";
 import Intensity, { intensityBy } from "./Intensity";
@@ -30,7 +32,7 @@ import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "buildflow" | "races" | "map" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
+type SlideId = "intro" | "build" | "buildflow" | "races" | "bestrace" | "map" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -42,6 +44,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   weather: 9000,
   intensity: 8000,
   beyond: 6000,
+  bestrace: 17000,
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
 const HOLD_FOR_DETAILS_MS = 400;
@@ -76,6 +79,7 @@ export default function Story({
   const slides = useMemo<SlideId[]>(() => {
     const list: SlideId[] = ["intro", "build"];
     if (data.races.length) list.push("races");
+    if (data.best_race && data.races.some((r) => r.id === data.best_race!.id)) list.push("bestrace");
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) {
       list.push(`city-${place}`);
@@ -107,6 +111,16 @@ export default function Story({
   const building = slide === "build" || slide === "buildflow";
   const animating = (slide === "build" && !buildDone) || (slide === "buildflow" && !flowDone) || (slide === "map" && !mapDone);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [replaying, setReplaying] = useState<RunItem | null>(null); // the run being watched again
+  // Runs with a route, or on a shared link only the races, as only theirs are kept.
+  const watchable = (run: RunItem) => !!data.replays && !run.indoor && (!sharedToken || run.is_race);
+  const watch = (id: string) => {
+    setPicked(null);
+    setReplaying(data.runs.find((r) => r.id === id) ?? data.races.find((r) => r.id === id) ?? null);
+  };
+
+  // In a video, the list picks out the best race, which leads into its replay.
+  const choosesBest = video && slides.includes("bestrace") && data.races.filter((r) => vdot(r.category, r.time_s)).length > 1;
 
   const next = useCallback(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), [slides.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
@@ -116,7 +130,10 @@ export default function Story({
 
   // Get the globe's detailed map ready before it's needed.
   useEffect(() => void loadDetailedCountries().catch(() => {}), []);
-  useEffect(() => setPicked(null), [index, data]);
+  useEffect(() => {
+    setPicked(null);
+    setReplaying(null);
+  }, [index, data]);
   // Mark what the open card is about.
   useEffect(() => {
     const el = picked?.kind === "run" ? (document.querySelector(`section [data-run="${CSS.escape(picked.key)}"]`) ?? picked.el) : picked?.el;
@@ -138,7 +155,7 @@ export default function Story({
   );
   useEffect(() => {
     // The city maps, the build and the globe report theirs; the rest is read off the animations.
-    if (waits || cityPlace !== null || video) return;
+    if (waits || cityPlace !== null || slide === "bestrace" || video) return;
     const frame = requestAnimationFrame(() => {
       const ends = (sectionRef.current?.getAnimations({ subtree: true }) ?? []).map((a) => Number(a.effect?.getComputedTiming().endTime)).filter(Number.isFinite);
       barLeft(Math.max(0, ...ends));
@@ -153,7 +170,7 @@ export default function Story({
     if (slide === "build") ms = buildDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
     else if (slide === "buildflow") ms = flowDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
     else if (slide === "map") ms = mapDone ? VIDEO_AFTER_ANIMATION_MS + 500 : undefined;
-    else if (slide === "races") ms = 4500 + Math.min(data.races.length, 8) * 500;
+    else if (slide === "races") ms = racesMs(data.races) + (choosesBest ? chooseMs(data.races) : 0);
     else if (cityPlace !== null) {
       const city = cities?.find((c) => c.place === cityPlace);
       const races = city?.routes.filter((r) => r.race).length ?? 0;
@@ -163,10 +180,14 @@ export default function Story({
     barLeft(ms);
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, cityPlace, cities, buildDone, flowDone, mapDone, data.races.length, slides.length, barLeft]);
+  }, [video, slide, cityPlace, cities, buildDone, flowDone, mapDone, data.races, choosesBest, slides.length, barLeft]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (replaying) {
+        if (e.key === "Escape") setReplaying(null);
+        return;
+      }
       // Enter and Space belong to a focused button or link.
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && (e.target as HTMLElement).closest?.("button, a")) return;
       if (e.key === "ArrowRight" || e.key === " " || e.key === "Enter") {
@@ -178,7 +199,7 @@ export default function Story({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev]);
+  }, [next, prev, replaying]);
 
   // A finger taps the right of the screen to go on and the left to go back, and presses for the details of something.
   // A mouse clicks things for their details, as it has buttons for the rest.
@@ -206,6 +227,9 @@ export default function Story({
     const target = e.target as Element;
     if (video || target.closest("button, a")) return;
     const press = finger.current;
+    // A race on the list plays it.
+    const toWatch = target.closest<HTMLElement>("[data-watch]")?.dataset.watch;
+    if (toWatch && !press?.held && !picked) return watch(toWatch);
     if (!press) {
       const found = pickAt(target, e.clientX, e.clientY);
       setPicked(found && found.el !== picked?.el ? found : null);
@@ -295,9 +319,10 @@ export default function Story({
         {slide === "buildflow" && <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} flowing />}
         {slide === "races" && (
           <Fit>
-            <Races races={data.races} places={data.places} />
+            <Races races={data.races} places={data.places} watchable={watchable} best={choosesBest ? data.best_race!.id : undefined} />
           </Fit>
         )}
+        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} note={data.races.length > 1 ? "My highest VDOT of the year, which scores any distance on one scale." : "VDOT scores any distance on one scale."} onLeft={onLeft} />}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
           <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={keyRows} onLeft={onLeft} />
@@ -339,15 +364,25 @@ export default function Story({
         <button className={`${styles.ghostBtn} ${styles.startAgain}`} onClick={replay}>Start again</button>
       )}
       {slide !== "intro" && !last && !animating && !picked && (
-        <div className={`${styles.hint} ${styles.noVideo}`}>{building ? "Hold a run for details · tap →" : "Tap →"}</div>
+        <div className={`${styles.hint} ${styles.noVideo}`}>{building ? "Hold a run for details · tap →" : slide === "races" && data.replays ? "Tap a race to watch it · elsewhere →" : "Tap →"}</div>
       )}
       {/* With a mouse: buttons, which the arrow keys also work. */}
       <nav className={`${styles.arrows} ${styles.noVideo}`} aria-label="Slides">
         {building && !animating && <span>Click a run for details</span>}
+        {slide === "races" && data.replays && <span>Click a race to watch it</span>}
         <button onClick={prev} disabled={index === 0}>← Back</button>
         <button onClick={next} disabled={last}>Next →</button>
       </nav>
-      {picked && <Details data={data} picked={picked} onRun={(id) => setPicked({ ...picked, kind: "run", key: id })} onClose={() => setPicked(null)} />}
+      {picked && <Details data={data} picked={picked} onRun={(id) => setPicked({ ...picked, kind: "run", key: id })} onWatch={(run) => (watchable(run) ? watch : undefined)} onClose={() => setPicked(null)} />}
+      {replaying && (
+        <ReplayPanel
+          key={replaying.id}
+          data={data}
+          run={replaying}
+          url={sharedToken ? `/api/wrapped/shared/${encodeURIComponent(sharedToken)}/runs/${replaying.id}/recording` : `/api/wrapped/runs/${replaying.id}/recording`}
+          onClose={() => setReplaying(null)}
+        />
+      )}
     </div>
   );
 }
@@ -355,6 +390,7 @@ export default function Story({
 /** The small title at the top of each slide, always in the same spot. */
 const TITLES: Partial<Record<SlideId, string>> = {
   races: "Race day",
+  bestrace: "My best race",
   map: "Where I ran",
   totals: "The year in numbers",
   rhythm: "My rhythm",
@@ -365,6 +401,7 @@ const TITLES: Partial<Record<SlideId, string>> = {
 
 const PLAIN_TITLES: typeof TITLES = {
   races: "Races",
+  bestrace: "Best race",
   map: "Where I ran",
   totals: "Totals",
   rhythm: "When I run",
@@ -582,7 +619,40 @@ function YearChips({ years, current, onYear }: { years: number[]; current: numbe
 const RACE_KM: Record<string, number> = { "5K": 5, "10K": 10, "Half Marathon": 21.1, Marathon: 42.2 };
 const raceKm = (r: Race) => RACE_KM[r.category] ?? r.km;
 
-function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) {
+// Video mode's time on the list, then on choosing the best of them: a score at a time, a look at the winner, and its way up.
+const racesMs = (races: Race[]) => 4500 + Math.min(races.length, 8) * 500;
+const SCORE_MS = 380;
+const WINNER_MS = 1700;
+const RISE_MS = 750;
+const chooseMs = (races: Race[]) => races.filter((r) => vdot(r.category, r.time_s)).length * SCORE_MS + WINNER_MS + RISE_MS;
+
+/** Steps through the races' scores, then picks the best and lifts it to the top, where the next slide's title will be. */
+function useChoosing(order: Race[], best: string | undefined, list: React.RefObject<HTMLOListElement | null>) {
+  const [step, setStep] = useState(-1); // how many have been scored; one more than there are once it's chosen
+  const scored = order.filter((r) => vdot(r.category, r.time_s)).map((r) => r.id);
+  const count = scored.length;
+  const startMs = racesMs(order);
+  useEffect(() => {
+    if (!best) return;
+    const timers = Array.from({ length: count + 1 }, (_, i) => window.setTimeout(() => setStep(i + 1), startMs + i * SCORE_MS));
+    timers.push(
+      window.setTimeout(
+        () => {
+          const row = list.current?.querySelector<HTMLElement>(`[data-run="${CSS.escape(best)}"]`);
+          const top = list.current?.parentElement?.getBoundingClientRect().top;
+          if (!row || top === undefined) return;
+          const box = row.getBoundingClientRect();
+          row.style.transform = `translateY(${(top - box.top) / (box.width / row.offsetWidth)}px)`;
+        },
+        startMs + count * SCORE_MS + WINNER_MS,
+      ),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [best, count, startMs, list]);
+  return { on: step > 0, chosen: step > count, now: scored[step - 1], done: new Set(scored.slice(0, Math.max(0, step))) };
+}
+
+function Races({ races, places, watchable, best }: { races: Race[]; places: Wrapped["places"]; watchable: (run: RunItem) => boolean; best?: string }) {
   const { plain } = useTheme();
   const pbs = races.filter((r) => r.is_pb).length;
   const headline = plain
@@ -592,28 +662,40 @@ function Races({ races, places }: { races: Race[]; places: Wrapped["places"] }) 
       : `${races.length} race${races.length === 1 ? "" : "s"}${pbs ? `, ${pbs} PB${pbs === 1 ? "" : "s"}` : ""}.`;
   // Keep the whole list arriving within ~2s, however many races there are.
   const step = Math.min(220, 2000 / Math.max(1, races.length));
+  // Shortest first; the same distance in date order.
+  const order = [...races].sort((a, b) => raceKm(a) - raceKm(b) || a.date.localeCompare(b.date));
+  const list = useRef<HTMLOListElement>(null);
+  const choosing = useChoosing(order, best, list);
   return (
-    <div className={styles.races}>
+    <div className={`${styles.races} ${choosing.on ? styles.choosing : ""} ${choosing.chosen ? styles.chosen : ""}`}>
       <h2 className={`${styles.h2} ${styles.rise}`} style={{ "--d": "120ms" } as React.CSSProperties}>
         {headline}
       </h2>
       <ol
+        ref={list}
         className={`${styles.raceList} ${races.length > 6 ? styles.raceListTwoCol : ""} ${races.length > 8 ? styles.raceListDense : ""}`}
       >
-        {/* Shortest first; the same distance in date order. */}
-        {[...races].sort((a, b) => raceKm(a) - raceKm(b) || a.date.localeCompare(b.date)).map((race, i) => (
-          <RaceRow key={race.id} race={race} where={spotName(race, places)} delay={350 + i * step} />
+        {order.map((race, i) => (
+          <RaceRow
+            key={race.id}
+            race={race}
+            watch={watchable(race)}
+            where={spotName(race, places)}
+            delay={350 + i * step}
+            score={choosing.done.has(race.id) ? vdot(race.category, race.time_s) : null}
+            lit={choosing.chosen ? race.id === best : race.id === choosing.now}
+          />
         ))}
       </ol>
     </div>
   );
 }
 
-function RaceRow({ race, where, delay }: { race: Race; where: string | null; delay: number }) {
+function RaceRow({ race, where, watch, delay, score, lit }: { race: Race; where: string | null; watch: boolean; delay: number; /** Its VDOT, once it's been scored. */ score?: number | null; lit?: boolean }) {
   const best = race.previous_best_s;
   const { plain } = useTheme();
   return (
-    <li data-run={race.id} className={`${styles.raceRow} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+    <li data-run={race.id} data-watch={watch ? race.id : undefined} className={`${styles.raceRow} ${styles.pop} ${lit ? styles.raceLit : ""}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={`${styles.raceCat} ${race.category === "Marathon" ? styles.raceCatLong : ""}`}>{race.category === "Half Marathon" ? "Half" : race.category}</span>
       <span className={styles.raceMain}>
         <strong>
@@ -632,8 +714,14 @@ function RaceRow({ race, where, delay }: { race: Race; where: string | null; del
           )}
         </span>
         <span className={styles.raceEffort}>
-          {fmtPace(race.time_s / race.km)}/km
-          {race.hr_avg ? ` · ${race.hr_avg} bpm` : ""}
+          {score ? (
+            <b className={styles.raceScore}>VDOT {score.toFixed(1)}</b>
+          ) : (
+            <>
+              {fmtPace(race.time_s / race.km)}/km
+              {race.hr_avg ? ` · ${race.hr_avg} bpm` : ""}
+            </>
+          )}
         </span>
       </span>
       <span className={styles.raceClock}>{fmtDuration(race.time_s)}</span>

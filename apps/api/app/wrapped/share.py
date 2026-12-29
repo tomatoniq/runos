@@ -31,6 +31,14 @@ def save_share(db: Session, athlete_id: Any, year: int, include_maps: bool) -> W
     return share
 
 
+def without_heart_rate(recording: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **recording,
+        "points": [[*p[:4], None] for p in recording["points"]],
+        "splits": [{**s, "hr": None} for s in recording["splits"]],
+    }
+
+
 def public_payload(payload: dict[str, Any], include_maps: bool) -> dict[str, Any]:
     """The wrapped without private values: no heart rate, and runs placed at their
     city's centre instead of their own location."""
@@ -57,4 +65,8 @@ def public_payload(payload: dict[str, Any], include_maps: bool) -> dict[str, Any
     result["intensity"] = [m for m in result.get("intensity", []) if m["key"] != "hr"]
     if not include_maps:
         result["top_cities"] = []
+        result["best_race"] = None  # it's drawn along its route
+    result["replays"] = include_maps
+    if result.get("best_race"):
+        result["best_race"] = without_heart_rate(result["best_race"])
     return result

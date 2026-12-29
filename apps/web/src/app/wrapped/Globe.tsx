@@ -62,6 +62,9 @@ function useDetailedCountries() {
   return countries;
 }
 
+// How long a stop's caption stays up.
+const MIN_HOLD_MS = 2000;
+const MAX_HOLD_MS = 3500;
 // Extra time on a stop for each additional stay listed in its caption.
 const HOLD_PER_STAY_MS = 600;
 const MAX_STAYS = 5; // lines on a stop's card, so it stays clear of the button under it
@@ -217,11 +220,10 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
       });
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    const many = legs.length > 12;
     const holdMs = (leg: JourneyLeg) => {
-      const big = leg.runs >= 5 || leg.races > 0;
+      const usual = leg.runs >= 5 || leg.races > 0 ? 2300 : MIN_HOLD_MS;
       const stays = Math.min(MAX_STAYS, Math.max(1, staysByPlace[leg.place]?.length ?? 1));
-      return (big ? (many ? 1800 : 2300) : many ? 1000 : 1400) + (stays - 1) * HOLD_PER_STAY_MS;
+      return Math.min(MAX_HOLD_MS, usual + (stays - 1) * HOLD_PER_STAY_MS);
     };
     const flyMs = (angle: number) => Math.min(1800, Math.max(700, angle * 10));
     const panMs = (angle: number) => Math.max(1000, angle * 60);

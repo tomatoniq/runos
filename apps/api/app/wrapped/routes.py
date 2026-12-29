@@ -3,6 +3,7 @@ from calendar import monthrange
 from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 from threading import Lock
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
@@ -15,7 +16,7 @@ from app.db.session import get_db
 from app.intervals.activity_sync import IntervalsActivitySyncError, sync_intervals_activities
 from app.wrapped.locations import fetch_missing_locations
 from app.wrapped.water import start_water_fetch, water_near
-from app.wrapped.share import get_share, public_payload, save_share
+from app.wrapped.share import get_share, public_payload, without_heart_rate, save_share
 from app.wrapped.resync import is_running, resync_status, start_resync
 from app.wrapped.service import (
     Run,
@@ -28,6 +29,8 @@ from app.wrapped.service import (
     run_years,
 )
 from app.wrapped.ground import new_ground
+from app.intervals.client import IntervalsAPIError
+from app.wrapped.best_race import fetch_missing_recordings, load_best_race, load_recording
 from app.wrapped.intensity import fetch_missing_powers, fetch_missing_speeds, load_intensity
 from app.wrapped.weather import condition, fetch_missing_weather, load_weather, weather_summary
 
@@ -75,6 +78,8 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     payload = build_wrapped(year, runs, other, latest, place_names)
     payload["display_name"] = athlete.display_name
     payload["intensity"] = load_intensity(db, year, runs)
+    payload["best_race"] = load_best_race(db, year, runs)
+    payload["replays"] = True  # whether runs can be replayed along their route
     located = infer_missing_locations(runs)
     weather = load_weather(db, athlete.id)
     for race in payload["races"]:
@@ -149,6 +154,27 @@ def shared_routes(share: WrappedShare = Depends(_shared), db: Session = Depends(
     if not share.include_maps:
         return {"cities": [], "new_ground": None}
     return _year_routes(db, db.get(Athlete, share.athlete_id), share.year)[0]
+
+
+@router.get("/shared/{token}/runs/{activity_id}/recording")
+def shared_recording(activity_id: UUID, share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
+    """Only that year's, with maps on, and only what's already stored: strangers don't get to call Intervals."""
+    found = load_recording(db, share.athlete_id, activity_id, year=share.year, fetch=False) if share.include_maps else None
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No recording.")
+    return without_heart_rate(found)
+
+
+@router.get("/runs/{activity_id}/recording")
+def recording(activity_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """A run's route with its time and heart rate along the way, for replaying."""
+    try:
+        found = load_recording(db, _current_athlete(db, user).id, activity_id)
+    except IntervalsAPIError:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Couldn't reach Intervals.icu.") from None
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No recording.")
+    return found
 
 
 class ShareSettings(BaseModel):
@@ -254,6 +280,7 @@ def _locate(db: Session, athlete: Athlete) -> dict[str, int] | None:
         fetch_missing_weather(db, athlete.id)  # needs the location
         fetch_missing_speeds(db, athlete)
         fetch_missing_powers(db, athlete)
+        fetch_missing_recordings(db, athlete)
         return located
     except Exception:
         db.rollback()

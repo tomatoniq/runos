@@ -824,6 +824,52 @@
 .faster { color: var(--good); }
 .slower { color: var(--bad); }
 
+/* Video mode: scoring the races, choosing the best, and lifting it to where the next slide's title is. */
+.choosing .raceRow { opacity: 1; animation: none; transition: opacity 0.5s ease, transform 0.75s cubic-bezier(0.5, 0, 0.2, 1), border-color 0.2s ease, box-shadow 0.2s ease; }
+.choosing .raceLit { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); z-index: 1; }
+.choosing .h2 { opacity: 1; animation: none; transition: opacity 0.5s ease; }
+.raceScore { color: var(--gold); animation: reveal 0.2s ease; }
+.chosen .raceRow:not(.raceLit), .chosen .h2 { opacity: 0; }
+[data-skin="pro"] .raceScore { color: #855d00; }
+
+/* ---------- The best race, run again ---------- */
+
+.best { flex: 1; min-height: 0; width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.bestHead .h2 { margin: 0 0 4px; font-size: clamp(22px, 4cqw, 40px); }
+.bestHead p { margin: 0; font-size: var(--t-body); color: var(--muted); }
+.bestMap { position: relative; flex: 1; min-height: 120px; }
+.bestMap svg { position: absolute; inset: 0; }
+.bestCourse { fill: none; stroke: rgb(var(--tint) / 0.22); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.bestRan { fill: none; stroke: var(--gold); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.bestKm { fill: var(--bg); stroke: var(--gold); stroke-width: 1.5; }
+.bestRunner { fill: var(--ink); stroke: var(--bg); stroke-width: 2.5; }
+.bestClock { display: flex; align-items: center; gap: 12px; }
+.bestClock strong { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(38px, 9cqw, 68px); line-height: 1; }
+.bestClock > span { font-size: var(--t-name); font-weight: 600; color: var(--gold); }
+.bestClock .bestResult { margin-left: auto; display: flex; align-items: center; gap: 8px; animation: reveal 0.4s ease; }
+.bestClock > * { white-space: nowrap; }
+@container (max-width: 560px) { [data-skin="midnight"] .bestClock strong { font-size: 34px; } }
+.bestStats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin: 0; }
+.bestStats dt { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
+.bestStats dd { margin: 2px 0 0; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(17px, 4cqw, 28px); white-space: nowrap; }
+.bestStats dd small { margin-left: 3px; font-family: var(--body); font-size: var(--t-small); font-weight: 600; letter-spacing: 0; color: var(--muted); }
+.bestStats .bestScore { color: var(--good); }
+.bestSplits { display: flex; align-items: flex-end; gap: 6px; height: clamp(70px, 14cqh, 120px); }
+.bestSplits > div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; font-size: var(--t-small); }
+.bestSplits b { opacity: 0; transition: opacity 0.3s ease; }
+.bestSplits i { width: 100%; height: calc((100% - 38px) * var(--share)); background: var(--gold); transform: scaleY(0); transform-origin: bottom; transition: transform 0.45s ease; }
+.bestSplits span { color: var(--muted); }
+.bestSplits .splitDone b { opacity: 1; }
+.bestSplits .splitDone i { transform: none; }
+.bestNote { margin: 0; font-size: var(--t-small); line-height: 1.35; color: var(--muted); text-wrap: balance; }
+.story[data-theme="bestrace"] { --a1: var(--gold); --a2: var(--gold); --a3: var(--gold); }
+[data-skin="pro"] .bestClock > span { color: #855d00; }
+
+.replay { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; gap: 12px; padding: 24px clamp(16px, 4cqw, 48px) 16px; background: var(--bg); animation: reveal 0.2s ease; }
+.replayWait { margin: auto; font-size: var(--t-name); color: var(--muted); }
+.replayButtons { display: flex; justify-content: flex-end; gap: 8px; width: 100%; max-width: 1100px; margin: 0 auto; }
+.infoWatch { font: inherit; font-size: var(--t-body); font-weight: 700; margin-top: 4px; padding: 10px 12px; color: var(--cta-ink); background: var(--cta-bg); border: 0; border-radius: var(--r-sm); cursor: pointer; }
+
 /* ---------- Map / globe ---------- */
 
 .mapSlide {

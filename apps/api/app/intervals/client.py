@@ -71,4 +71,8 @@ class IntervalsClient:
         result = self._get(f"/activity/{quote(activity_id, safe='')}/streams.json", {"types": types})
         if not isinstance(result, list):
             raise ValueError("Intervals.icu returned an invalid streams response.")
-        return {s["type"]: s.get("data") or [] for s in result if isinstance(s, dict) and "type" in s}
+        found = {s["type"]: s for s in result if isinstance(s, dict) and "type" in s}
+        streams = {kind: s.get("data") or [] for kind, s in found.items()}
+        if "latlng" in found:  # latitudes and longitudes come apart
+            streams["latlng"] = [list(p) for p in zip(streams["latlng"], found["latlng"].get("data2") or [])]
+        return streams

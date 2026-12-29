@@ -1,3 +1,12 @@
+/** A run's recording, for replaying it. Races are stretched to their official distance and time. */
+export type Recording = {
+  id: string;
+  vdot: number | null; // races up to the marathon
+  km: number;
+  points: [number, number, number, number, number | null][]; // lat, lng, metres, seconds, heart rate
+  splits: { to_m: number; s: number; hr: number | null }[];
+};
+
 export type RunItem = {
   id: string;
   date: string; // local, "YYYY-MM-DDTHH:MM"
@@ -68,6 +77,8 @@ export type Wrapped = {
   previous_days: [string, number][]; // date and km of each of last year's runs
   races: Race[];
   /** Last year's standouts, to compare with. */
+  best_race?: Recording | null; // the highest VDOT of the year's personal bests
+  replays?: boolean; // whether runs can be replayed
   previous_highlights: {
     longest_km: number;
     fastest_pace_s: number | null;

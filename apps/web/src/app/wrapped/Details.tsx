@@ -66,7 +66,7 @@ function Rows({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-function RunDetails({ data, run, onRun }: { data: Wrapped; run: RunItem; onRun: (id: string) => void }) {
+function RunDetails({ data, run, onRun, onWatch }: { data: Wrapped; run: RunItem; onRun: (id: string) => void; onWatch?: (id: string) => void }) {
   const race = data.races.find((r) => r.id === run.id);
   const at = data.runs.indexOf(run);
   const place = spotName(run, data.places);
@@ -86,6 +86,11 @@ function RunDetails({ data, run, onRun }: { data: Wrapped; run: RunItem; onRun: 
         {run.indoor ? " · indoor" : place && <> · <Spot at={run} name={place} /></>}
       </span>
       <Rows rows={rows} />
+      {onWatch && (
+        <button className={styles.infoWatch} onClick={() => onWatch(run.id)}>
+          Watch this {race ? "race" : "run"}
+        </button>
+      )}
       <span className={styles.infoSteps}>
         <button disabled={at <= 0} onClick={() => onRun(data.runs[at - 1].id)}>‹ Earlier run</button>
         <button disabled={at >= data.runs.length - 1} onClick={() => onRun(data.runs[at + 1].id)}>Later run ›</button>
@@ -126,7 +131,7 @@ function SetDetails({ data, set, onRun }: { data: Wrapped; set: string; onRun: (
   );
 }
 
-export default function Details({ data, picked, onRun, onClose }: { data: Wrapped; picked: Picked; onRun: (id: string) => void; onClose: () => void }) {
+export default function Details({ data, picked, onRun, onWatch, onClose }: { data: Wrapped; picked: Picked; onRun: (id: string) => void; onWatch?: (run: RunItem) => ((id: string) => void) | undefined; onClose: () => void }) {
   const run = picked.kind === "run" ? findRun(data, picked.key) : undefined;
   if (picked.kind === "run" && !run) return null;
   const [title, ...lines] = picked.key.split("\n");
@@ -142,7 +147,7 @@ export default function Details({ data, picked, onRun, onClose }: { data: Wrappe
     >
       <button className={styles.infoClose} aria-label="Close" onClick={onClose}>×</button>
       {run ? (
-        <RunDetails data={data} run={run} onRun={onRun} />
+        <RunDetails data={data} run={run} onRun={onRun} onWatch={onWatch?.(run)} />
       ) : picked.kind === "set" ? (
         <SetDetails data={data} set={picked.key} onRun={onRun} />
       ) : (
