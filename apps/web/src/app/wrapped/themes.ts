@@ -12,6 +12,8 @@ export type Theme = {
   pro?: boolean;
   /** States facts instead of catchphrases, and only moves on the stacking, the globe and the routes. */
   plain?: boolean;
+  /** The route maps fill the screen, with the words on top (see "Routes" in wrapped.module.css). */
+  fullMaps?: boolean;
   /** CSS variables applied to the story (see wrapped.module.css for what each controls). */
   vars: Record<string, string>;
   /** Pace colours: [slowest (dark), fastest (light)], blended evenly in OKLab. */
@@ -85,6 +87,7 @@ export const THEMES: Theme[] = [
     tagline: "Asphalt, road paint and plain facts: no boxes, and little movement",
     flat: true,
     plain: true,
+    fullMaps: true,
     vars: {
       "--bg": "#232628",
       "--bg-rgb": "35 38 40",
@@ -138,6 +141,7 @@ export const THEMES: Theme[] = [
     name: "Midnight",
     tagline: "Bright purples and pinks on dark grey",
     flat: true,
+    fullMaps: true,
     vars: {
       "--bg": "#16181a", // a darker grey than Road's
       "--bg-rgb": "22 24 26",

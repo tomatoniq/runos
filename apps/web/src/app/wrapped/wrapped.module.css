@@ -1796,16 +1796,16 @@
 [data-skin="road"] .wxCondition { align-items: flex-start; padding: 0; text-align: left; }
 
 /* Routes: the map fills the screen, with the words on top of it. */
-[data-skin="road"][data-theme="city"] .slide { inset: 0; padding: 0; }
-[data-skin="road"] .city { max-width: none; gap: 0; }
-[data-skin="road"] .cityMap { border: 0; border-radius: 0; background: none; }
+:is([data-skin="road"], [data-skin="midnight"])[data-theme="city"] .slide { inset: 0; padding: 0; }
+:is([data-skin="road"], [data-skin="midnight"]) .city { max-width: none; gap: 0; }
+:is([data-skin="road"], [data-skin="midnight"]) .cityMap { border: 0; border-radius: 0; background: none; }
 [data-skin="road"] .cityMap .cityWater { color: #1a2a35; }
-[data-skin="road"] :is(.cityHead, .cityLegend) { position: absolute; z-index: 2; left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); pointer-events: none; text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
-[data-skin="road"] .cityHead { top: 93px; }
+:is([data-skin="road"], [data-skin="midnight"]) :is(.cityHead, .cityLegend) { position: absolute; z-index: 2; left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); pointer-events: none; text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
+:is([data-skin="road"], [data-skin="midnight"]) .cityHead { top: 93px; }
 [data-skin="road"] .cityHead .h2 { font-size: clamp(36px, 6cqw, 64px); }
-[data-skin="road"] .cityLegend { bottom: 16px; }
-[data-skin="road"] .cityMap .scaleBar { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: calc(var(--rows) * 22px + 28px); }
-[data-skin="road"] .cityCredit { left: auto; right: 16px; bottom: 0; line-height: 12px; opacity: 1; }
+:is([data-skin="road"], [data-skin="midnight"]) .cityLegend { bottom: 16px; }
+:is([data-skin="road"], [data-skin="midnight"]) .cityMap .scaleBar { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: calc(var(--rows) * 22px + 28px); }
+:is([data-skin="road"], [data-skin="midnight"]) .cityCredit { left: auto; right: 16px; bottom: 0; line-height: 12px; opacity: 1; }
 
 /* Movement is kept for the runs stacking up, the globe and the routes. */
 [data-skin="road"] .slide { animation: reveal 0.2s ease; }

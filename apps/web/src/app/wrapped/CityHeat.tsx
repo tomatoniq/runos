@@ -230,8 +230,8 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     const [x0, y0, x1, y1] = prepared.box;
     const pad = 18 * dpr;
     // The scale and the credit; and, where the map fills the screen, the heading and the key too.
-    const top = theme.plain ? 176 * dpr : pad;
-    const foot = (theme.plain ? 72 + legendRows * 22 : 52) * dpr;
+    const top = theme.fullMaps ? 176 * dpr : pad;
+    const foot = (theme.fullMaps ? 72 + legendRows * 22 : 52) * dpr;
     const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - top - foot) / Math.max(500, y1 - y0));
     const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, (H + top - foot) / 2 + (p[1] - (y0 + y1) / 2) * scale];
     const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
@@ -252,7 +252,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
       ctx.font = `${LABEL_FONT} ${getComputedStyle(canvas).fontFamily}`;
       const label = (name: string, route: Pt[]) => ({ name, width: Math.ceil(ctx.measureText(name).width) + 8, route: route.map(css) });
       const routes = [...prepared.runs.flat(), ...prepared.races.flatMap((r) => r.lines)].map((l) => l.map(css));
-      const area: [number, number, number, number] = [10, theme.plain ? 164 : 10, w - 10, h - foot / dpr];
+      const area: [number, number, number, number] = [10, theme.fullMaps ? 164 : 10, w - 10, h - foot / dpr];
       const place = (labels: ReturnType<typeof label>[]) => placeLabels(labels, routes, prepared.centre && css(prepared.centre), area);
       // Points at the longest new stretch that has room for it.
       let fresh: MapLabel[] = [];
