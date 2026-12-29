@@ -18,10 +18,6 @@ export type Theme = {
   pace: [string, string];
   /** Visited countries on the globe are painted in their flag's colours. */
   flagLand?: boolean;
-  /** Colours for the streets that are new this year, once to often. Without it, green. */
-  fresh?: [string, string];
-  /** Colours for the route maps, from streets run once to often. Without it, the pace colours. */
-  heat?: [string, string];
   /** Colours each bar by its size: [smallest, biggest]. Without it, the biggest stands out from the rest. */
   bars?: [string, string];
   /** Hour-of-day bars: the original spectrum, or the pace ramp following the sun. */
@@ -172,8 +168,6 @@ export const THEMES: Theme[] = [
     },
     pace: COLD_TO_HOT,
     bars: COLD_TO_HOT,
-    heat: ["#2c78d4", "#dceeff"],
-    fresh: ["#e0661c", "#ffb68a"],
     flagLand: true,
     hours: "spectrum",
   },
@@ -324,14 +318,19 @@ export function rampColor([dark, light]: [string, string], t: number) {
 /** A bar's colour in themes that colour bars by size. `share` is its size against the biggest. */
 export const barColor = (theme: Theme, share: number) => (theme.bars ? rampColor(theme.bars, share) : undefined);
 
+/** The route maps' colours, from streets run once to often, and the same for this year's new ones. On white, darker means more. */
+export const routeColours = (theme: Theme): { heat: [string, string]; fresh: [string, string] } =>
+  theme.pro ? { heat: ["#8fbcee", "#0d3b70"], fresh: ["#f5a56b", "#b8480c"] } : { heat: ["#2c78d4", "#dceeff"], fresh: ["#e0661c", "#ffb68a"] };
+
 /** Every CSS variable for a theme, ready to put on an element's style. */
 export function themeStyle(theme: Theme): React.CSSProperties {
   const vars: Record<string, string> = { ...BASE_VARS, ...theme.vars };
   // Same OKLab blend as the bars; the fallback is for browsers without "in oklab".
-  for (const [name, [from, to]] of [["pace", theme.pace], ["heat", theme.heat ?? theme.pace]] as const) {
+  for (const [name, [from, to]] of [["pace", theme.pace], ["heat", routeColours(theme).heat]] as const) {
     vars[`--${name}-legend`] = `linear-gradient(90deg in oklab, ${from}, ${to})`;
     vars[`--${name}-legend-fallback`] = `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((k) => rampColor([from, to], k)).join(", ")})`;
   }
+  vars["--fresh"] = rampColor(routeColours(theme).fresh, theme.pro ? 1 : 0.6);
   vars["--pace-mid"] = rampColor(theme.pace, 0.5);
   return vars as React.CSSProperties;
 }

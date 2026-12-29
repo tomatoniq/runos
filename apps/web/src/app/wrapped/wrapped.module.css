@@ -1017,8 +1017,8 @@
   text-shadow: 0 0 4px rgb(var(--bg-rgb)), 0 0 4px rgb(var(--bg-rgb));
 }
 .cityRace { font-weight: 700; color: var(--gold); }
-.cityNew { font-weight: 700; color: var(--good); }
-.cityNew i { width: 18px; height: 3px; border-radius: 3px; background: var(--good); }
+.cityNew { font-weight: 700; color: var(--fresh); }
+.cityNew i { width: 18px; height: 3px; border-radius: 3px; background: var(--fresh); }
 .cityRace i { width: 18px; height: 3px; border-radius: 3px; background: var(--gold); }
 
 /* ---------- Totals ---------- */
@@ -1786,8 +1786,6 @@
 [data-skin="road"] .cityHead { top: 93px; }
 [data-skin="road"] .cityHead .h2 { font-size: clamp(36px, 6cqw, 64px); }
 [data-skin="road"] .cityLegend { bottom: 16px; }
-[data-skin="road"] .cityNew { color: #ff9a5c; }
-[data-skin="road"] .cityNew i { background: #ff9a5c; }
 [data-skin="road"] .cityMap .scaleBar { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: calc(var(--rows) * 22px + 28px); }
 [data-skin="road"] .cityCredit { left: auto; right: 16px; bottom: 0; line-height: 12px; opacity: 1; }
 

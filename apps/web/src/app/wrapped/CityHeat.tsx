@@ -5,7 +5,7 @@ import { Flag } from "./Flag";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { fmtNumber } from "./format";
 import { countryAt } from "./geo";
-import { rampColor, useTheme } from "./themes";
+import { rampColor, routeColours, useTheme } from "./themes";
 import type { CityRoutes, Place } from "./types";
 import styles from "./wrapped.module.css";
 
@@ -14,15 +14,13 @@ type Pt = [number, number]; // x, y in metres from the city centre (y down)
 const DRAW_MS = 4200; // painting on all the everyday runs
 const TRACE_MS = 800; // each one, start to finish (many overlap)
 const RACE_MS = 1300; // tracing each race on top
-const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns green
+const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns orange
 const NEW_MS = 1400;
-const PULSE_MS = 3600; // then the green fades out and back, to show the heat under it
+const PULSE_MS = 3600; // then the orange fades out and back, to show the heat under it
 const HOT_AT = 14; // passes along the same street before it's at its brightest
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
 const RACE_OPACITY = 0.8; // so well-run streets show through
-const NEW_RAMP_PRO: [string, string] = ["#6cc79b", "#0b6b3c"]; // on white, darker means more
-const NEW_RAMP: [string, string] = ["#0f7a4d", "#7dffb3"]; // new ground: dark to light green, like the heat
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
@@ -91,7 +89,7 @@ type Prepared = {
   centre: Pt | null; // the city centre
   runs: Pt[][][]; races: { name: string; lines: Pt[][] }[]; box: [number, number, number, number] };
 
-function prepare(city: CityRoutes, place: Place): Prepared {
+function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
   const k = Math.cos((place.lat * Math.PI) / 180) * 111_195;
   const project = ([lat, lng]: Pt): Pt => [(lng - place.lng) * k, (place.lat - lat) * 111_195];
   const toXY = (line: string): Pt[] => decodeLine(line).map(project);
@@ -124,8 +122,8 @@ function prepare(city: CityRoutes, place: Place): Prepared {
     raceXs.push(centre[0]);
     raceYs.push(centre[1]);
   }
-  const [x0, x1] = frame(xs.length ? xs : raceXs, 0.95);
-  const [y0, y1] = frame(ys.length ? ys : raceYs, 0.95);
+  const [x0, x1] = frame(xs.length ? xs : raceXs, fitAll ? 1 : 0.95);
+  const [y0, y1] = frame(ys.length ? ys : raceYs, fitAll ? 1 : 0.95);
   return {
     water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
     fresh: city.new_ground?.fresh.map(toXY) ?? [],
@@ -141,9 +139,9 @@ function prepare(city: CityRoutes, place: Place): Prepared {
   };
 }
 
-type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; legendRows: number; onLeft: OnLeft };
+type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; /** Zoom out to fit every run, however far-flung. */ fitAll?: boolean; legendRows: number; onLeft: OnLeft };
 
-export default function CityHeat({ city, place, year, failed, legendRows, onLeft }: Props) {
+export default function CityHeat({ city, place, year, failed, fitAll = false, legendRows, onLeft }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -152,7 +150,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
   const [size, setSize] = useState<[number, number] | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
-  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place) : null), [city, place]);
+  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place, fitAll) : null), [city, place, fitAll]);
   const country = countryAt(place.lat, place.lng);
 
   useEffect(() => {
@@ -250,13 +248,13 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
     hctx.globalCompositeOperation = "lighter";
     const heated = ctx.createImageData(W, H);
     // Whole pixels at a time: this runs every frame while the routes paint on.
-    const lut32 = colours(theme.heat ?? theme.pace);
+    const lut32 = colours(routeColours(theme).heat);
     const heated32 = new Uint32Array(heated.data.buffer);
     const colourise = () => {
       const src = fctx.getImageData(0, 0, W, H).data;
       for (let i = 0; i < heated32.length; i++) heated32[i] = lut32[src[i * 4]];
     };
-    /** The finished heat again, in green, only along the new ground. */
+    /** The finished heat again, in orange, only along the new ground. */
     const paintNew = () => {
       const layer = document.createElement("canvas");
       layer.width = W;
@@ -265,9 +263,9 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
       if (!nctx) return null;
       const image = nctx.createImageData(W, H);
       const pixels = new Uint32Array(image.data.buffer);
-      const green = colours(theme.fresh ?? (theme.pro ? NEW_RAMP_PRO : NEW_RAMP));
+      const orange = colours(routeColours(theme).fresh);
       const src = hctx.getImageData(0, 0, W, H).data;
-      for (let i = 0; i < pixels.length; i++) pixels[i] = green[src[i * 4]];
+      for (let i = 0; i < pixels.length; i++) pixels[i] = orange[src[i * 4]];
       nctx.putImageData(image, 0, 0);
       // Keep it only along the new stretches; a little wider than the lines, to cover their edges.
       nctx.globalCompositeOperation = "destination-in";
@@ -294,7 +292,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
     let finished = 0; // runs fully drawn onto the heat layer
     let painted = false;
     let newLayer: HTMLCanvasElement | null = null;
-    // Everything but the green, kept once it's all drawn, so pulsing only has to copy pictures.
+    // Everything but the orange, kept once it's all drawn, so pulsing only has to copy pictures.
     const base = document.createElement("canvas");
     const raceLayer = document.createElement("canvas");
     let settled = false;
@@ -304,10 +302,10 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
     const start = performance.now() + 500;
     onLeft(reduced ? 0 : 500 + endAt);
     const pulse = (sinceNew: number) => {
-      const green = 0.5 + 0.5 * Math.cos((2 * Math.PI * sinceNew) / PULSE_MS);
+      const strength = 0.5 + 0.5 * Math.cos((2 * Math.PI * sinceNew) / PULSE_MS);
       ctx.clearRect(0, 0, W, H);
       ctx.drawImage(base, 0, 0);
-      ctx.globalAlpha = green;
+      ctx.globalAlpha = strength;
       if (newLayer) ctx.drawImage(newLayer, 0, 0);
       ctx.globalAlpha = 1;
       ctx.drawImage(raceLayer, 0, 0);
@@ -372,7 +370,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
           {place.label ?? country?.name ?? "This city"}
         </h2>
         <p className={styles.cityStats}>
-          <b>{place.runs}</b> runs · <b>{fmtNumber(place.km)}</b> km
+          <b>{place.runs}</b> runs · <b>{fmtNumber(place.km)}</b> km{fitAll && " · every run in view"}
         </p>
       </div>
       <div className={styles.cityMap} ref={wrapRef}>
@@ -398,7 +396,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
         </span>
         {prepared?.races.map((r, i) => (
           <span
-            key={`${place.lat} ${i}`}
+            key={`${place.lat} ${fitAll} ${i}`}
             className={`${styles.cityRace} ${styles.reveal}`}
             style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + i * RACE_MS}ms` } as React.CSSProperties}
           >
@@ -407,7 +405,7 @@ export default function CityHeat({ city, place, year, failed, legendRows, onLeft
         ))}
         {city?.new_ground && prepared && prepared.fresh.length > 0 && (
           <span
-            key={`${place.lat} new`}
+            key={`${place.lat} ${fitAll} new`}
             className={`${styles.cityNew} ${styles.reveal}`}
             style={{ "--d": `${(prepared.runs.length ? DRAW_MS : 0) + prepared.races.length * RACE_MS + NEW_PAUSE_MS + 500}ms` } as React.CSSProperties}
           >

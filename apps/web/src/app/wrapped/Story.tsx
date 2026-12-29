@@ -33,7 +33,7 @@ import { barColor, chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Th
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}`;
+type SlideId = "intro" | "build" | "races" | "map" | "totals" | "weekruns" | "highlights" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -74,7 +74,11 @@ export default function Story({
     const list: SlideId[] = ["intro", "build"];
     if (data.races.length) list.push("races");
     if (data.places.length) list.push("map");
-    for (const place of data.top_cities) list.push(`city-${place}`);
+    for (const place of data.top_cities) {
+      list.push(`city-${place}`);
+      // On trial, to compare with the slide before it: the same map zoomed out to fit every run.
+      if (!sharedToken && data.places[place].label === "Melbourne") list.push(`cityall-${place}`);
+    }
     list.push("totals", "highlights");
     if (data.runs.length) list.push("weekruns");
     list.push("rhythm");
@@ -82,14 +86,15 @@ export default function Story({
     if (data.weather) list.push("weather");
     if (data.other_activities.length) list.push("beyond");
     return list;
-  }, [data]);
+  }, [data, sharedToken]);
 
   const [index, setIndex] = useState(0);
   const [buildDone, setBuildDone] = useState(false);
   const [mapDone, setMapDone] = useState(false);
   const slide = slides[index];
   const last = index === slides.length - 1;
-  const cityPlace = slide.startsWith("city-") ? Number(slide.slice(5)) : null;
+  const cityPlace = slide.startsWith("city") ? Number(slide.split("-")[1]) : null;
+  const fitAll = slide.startsWith("cityall-");
 
   const cities = routes?.cities ?? null;
   const newGround = routes?.new_ground ?? null;
@@ -277,7 +282,7 @@ export default function Story({
         )}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} legendRows={2 + mostRaces} onLeft={onLeft} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={2 + mostRaces} onLeft={onLeft} />
         )}
         {slide === "totals" && (
           <Fit>
