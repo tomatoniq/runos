@@ -4,17 +4,17 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
-import BarBuild from "./BarBuild";
+import BarBuild, { buildMs } from "./BarBuild";
 import Opening, { type Placed } from "./Opening";
 import Landing, { LANDING_MS } from "./Landing";
 import type { Shot } from "./frame";
 import Replay, { getRecording, ReplayPanel } from "./Replay";
-import CityHeat from "./CityHeat";
+import CityHeat, { cityMs } from "./CityHeat";
 import Details, { info, pickAt, type Picked } from "./Details";
 import { FlagRow } from "./Flag";
 import { Spot, spotName } from "./Spot";
 import { countryAt, type CountryInfo } from "./geo";
-import Globe, { loadDetailedCountries } from "./Globe";
+import Globe, { globeMs, loadDetailedCountries } from "./Globe";
 import { cellAt, CountUp, Fit, Plot, StillContext, useMotionChoice, useTimeBar, type OnLeft } from "./fx";
 import Reorder from "./Reorder";
 import { playing, savedArrangement } from "./videoSlides";
@@ -53,6 +53,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   bestrace: 19000,
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
+const VIDEO_AFTER_GLOBE_MS = 3000;
 const HOLD_FOR_DETAILS_MS = 400;
 const SIDE = 0.22; // of the screen's width, at each side, where a tap on a race only moves through the story
 
@@ -115,7 +116,6 @@ export default function Story({
   const last = index === slides.length - 1;
   const cityPlace = placeOf(slide);
 
-  const cities = routes?.cities ?? null;
   const building = slide === "buildflow";
   const animating = (slide === "buildflow" && !flowDone) || (slide === "map" && !mapDone);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -225,20 +225,16 @@ export default function Story({
   // Video mode plays itself, so a screen recording needs no taps.
   useEffect(() => {
     if (!video) return;
+    // The first chart and the globe say when they're done; the rest are timed.
     let ms: number | undefined;
     if (slide === "buildflow") ms = flowDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
-    else if (slide === "map") ms = mapDone ? VIDEO_AFTER_ANIMATION_MS + 500 : undefined;
-    else if (slide === "races") ms = racesMs(data.races) + (landing ? LANDING_MS : 0);
-    else if (cityPlace !== null) {
-      const city = cities?.find((c) => c.place === cityPlace);
-      const races = city?.routes.filter((r) => r.race).length ?? 0;
-      ms = 7200 + (city?.before.length ? 1300 : 0) + (races ? races * 1300 + 2800 : 0) + (city?.new_ground ? 4700 : 0);
-    } else ms = VIDEO_SLIDE_MS[slide];
+    else if (slide === "map") ms = mapDone ? VIDEO_AFTER_GLOBE_MS : undefined;
+    else ms = slideMs(slide, data, routes, landing);
     if (ms === undefined) return;
     barLeft(ms);
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, cityPlace, cities, flowDone, mapDone, data.races, landing, slides.length, barLeft]);
+  }, [video, slide, data, routes, flowDone, mapDone, landing, slides.length, barLeft]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -305,7 +301,8 @@ export default function Story({
 
   const drawStill = useCallback((id: SlideId) => <Still id={id} data={data} routes={routes} years={years} />, [data, routes, years]);
   const nameOf = useCallback((id: SlideId) => slideName(id, data), [data]);
-  if (arranging) return <Reorder year={data.year} slides={everySlide} name={nameOf} preview={drawStill} onClose={closeArranging} />;
+  const timeOf = useCallback((id: SlideId, before?: SlideId) => slideMs(id, data, routes, before === "bestrace"), [data, routes]);
+  if (arranging) return <Reorder year={data.year} slides={everySlide} name={nameOf} time={timeOf} preview={drawStill} onClose={closeArranging} />;
 
   return (
     <div
@@ -474,6 +471,16 @@ function Still({ id, data, routes, years }: { id: SlideId; data: Wrapped; routes
       </div>
     </StillContext.Provider>
   );
+}
+
+/** How long a slide is up for in the video: its animation, then a moment to look. `landing`: the best race comes just before, and moves into the list. */
+function slideMs(id: SlideId, data: Wrapped, routes: YearRoutes | null | undefined, landing: boolean) {
+  const place = placeOf(id);
+  if (place !== null) return cityMs(routes?.cities.find((c) => c.place === place)) + VIDEO_AFTER_ANIMATION_MS;
+  if (id === "buildflow") return buildMs(data) + VIDEO_AFTER_ANIMATION_MS;
+  if (id === "map") return globeMs(data) + VIDEO_AFTER_GLOBE_MS;
+  if (id === "races") return racesMs(data.races) + (landing ? LANDING_MS : 0);
+  return VIDEO_SLIDE_MS[id] ?? 8000;
 }
 
 const themeOf = (id: SlideId) => (placeOf(id) !== null ? "city" : id === "buildflow" ? "build" : id);

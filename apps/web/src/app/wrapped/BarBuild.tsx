@@ -383,6 +383,15 @@ export default function BarBuild({ data, onDone, onLeft, onRuns }: { data: Wrapp
   );
 }
 
+/** How long all of it takes, start to finish. */
+export function buildMs(data: Wrapped) {
+  const onScreen = (ms: number) => Math.ceil((ms * 60) / 1000) * (1000 / 60); // each drop waits for the next frame
+  const [step, slow] = [onScreen(FLOW_STEP_MS), onScreen(CARD_STEP_MS)];
+  const races = data.runs.filter((r) => r.is_race).length;
+  const opening = data.previous_days.length ? OPENING_READY_MS + OPENING_RACE_MS + RESULT_MS + CLEAR_MS : 0;
+  return opening + FIRST_DELAY + data.runs.length * step + races * (CARD_HOLD_MS - CARD_LINGER_MS) * (1 - step / slow) + 800 + CHEER_MS;
+}
+
 type Point = [number, number];
 type RaceCard = { id: string; leaving?: boolean; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;

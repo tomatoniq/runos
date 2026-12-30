@@ -115,6 +115,31 @@ function placeName(p: Place, country: string | null) {
   return p.label ?? country ?? `${Math.abs(p.lat).toFixed(1)}°${p.lat >= 0 ? "N" : "S"}, ${Math.abs(p.lng).toFixed(1)}°${p.lng >= 0 ? "E" : "W"}`;
 }
 
+/** How long a stop's caption stays up. */
+function holdMs(place: Place, stays: number) {
+  const usual = place.runs >= 5 || place.races > 0 ? 2300 : MIN_HOLD_MS;
+  return Math.min(MAX_HOLD_MS, usual + (Math.min(MAX_STAYS, Math.max(1, stays)) - 1) * HOLD_PER_STAY_MS);
+}
+const flyMs = (angle: number) => Math.min(1800, Math.max(700, angle * 10));
+const panMs = (angle: number) => Math.max(1000, angle * 60);
+
+/** Each place's separate stays (from the journey). */
+function staysAt(data: Wrapped) {
+  const stays: JourneyLeg[][] = data.places.map(() => []);
+  for (const leg of data.journey ?? []) stays[leg.place]?.push(leg);
+  return stays;
+}
+
+/** How long each stop takes in all, getting there included. */
+const stopTimes = (places: Place[], stays: JourneyLeg[][]) =>
+  places.map((place, i) => {
+    const angle = i ? rotationAngle(centreOn(places[i - 1]), centreOn(place)) : 0;
+    return holdMs(place, stays[i].length) + (i === 0 ? ZOOM_IN_MS : angle > NEARBY_DEG ? ZOOM_OUT_MS + flyMs(angle) + ZOOM_IN_MS : panMs(angle));
+  });
+
+/** How long the whole journey takes. */
+export const globeMs = (data: Wrapped) => stopTimes(data.places, staysAt(data)).reduce((sum, ms) => sum + ms, 0) + PULL_BACK_MS;
+
 export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone: () => void; onLeft: OnLeft }) {
   const theme = useTheme();
   const places = data.places;
@@ -144,12 +169,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
       race_types: p.race_types,
     }));
   }, [places]);
-  // Each place's separate stays (from the journey), for its caption.
-  const staysByPlace = useMemo(() => {
-    const stays: JourneyLeg[][] = places.map(() => []);
-    for (const leg of data.journey ?? []) stays[leg.place]?.push(leg);
-    return stays;
-  }, [data.journey, places]);
+  const staysByPlace = useMemo(() => staysAt(data), [data]); // for the captions
   const [arrived, setArrived] = useState(0); // legs reached so far
   const [focus, setFocus] = useState<number | null>(null); // leg index
   const [travel, setTravel] = useState<{ leg: number; t: number } | null>(null);
@@ -227,18 +247,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
       });
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    const holdMs = (leg: JourneyLeg) => {
-      const usual = leg.runs >= 5 || leg.races > 0 ? 2300 : MIN_HOLD_MS;
-      const stays = Math.min(MAX_STAYS, Math.max(1, staysByPlace[leg.place]?.length ?? 1));
-      return Math.min(MAX_HOLD_MS, usual + (stays - 1) * HOLD_PER_STAY_MS);
-    };
-    const flyMs = (angle: number) => Math.min(1800, Math.max(700, angle * 10));
-    const panMs = (angle: number) => Math.max(1000, angle * 60);
-    // How long each stop takes in all, for the progress bar.
-    const legMs = legs.map((leg, i) => {
-      const angle = i ? rotationAngle(centreOn(places[legs[i - 1].place]), centreOn(places[leg.place])) : 0;
-      return holdMs(leg) + (i === 0 ? ZOOM_IN_MS : angle > NEARBY_DEG ? ZOOM_OUT_MS + flyMs(angle) + ZOOM_IN_MS : panMs(angle));
-    });
+    const legMs = stopTimes(places, staysByPlace); // for the progress bar
     const leftFrom = (i: number) => legMs.slice(i).reduce((sum, ms) => sum + ms, 0) + PULL_BACK_MS;
 
     async function run() {
@@ -268,7 +277,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
         setTravel(null);
         setArrived(i + 1);
         setFocus(i);
-        await wait(holdMs(leg));
+        await wait(holdMs(places[leg.place], staysByPlace[leg.place].length));
       }
       if (cancelled) return;
       setTravel(null);

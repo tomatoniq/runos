@@ -9,6 +9,8 @@ const PRESS_MS = 220; // a finger held this long picks a slide up; sooner, it's 
 const SLOP = 8; // how far a finger or mouse may wander and still be a tap
 const EDGE = 80; // near the top or bottom, a dragged slide scrolls the rest
 
+const clock = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`);
+
 type Drag = { id: string; pointer: number; grabX: number; grabY: number; x: number; y: number };
 
 /** The video's slides, as they'll look: drag to change the order, tap to leave one out. */
@@ -16,12 +18,15 @@ export default function Reorder<T extends string>({
   year,
   slides,
   name,
+  time,
   preview,
   onClose,
 }: {
   year: number;
   slides: T[];
   name: (id: T) => string;
+  /** How long it's up for in the video, in ms, given the slide that plays before it. */
+  time: (id: T, before?: T) => number;
   /** A slide as it looks once finished. */
   preview: (id: T) => React.ReactNode;
   onClose: () => void;
@@ -220,7 +225,10 @@ export default function Reorder<T extends string>({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const playingCount = slides.length - off.length;
+  // Times in whole seconds, so that they add up to the total shown.
+  const on = order.filter((id) => !off.includes(id));
+  const seconds = new Map(order.map((id, i) => [id, Math.round(time(id, order.slice(0, i).filter((other) => !off.includes(other)).at(-1)) / 1000)]));
+  const total = on.reduce((sum, id) => sum + seconds.get(id)!, 0);
   return (
     // No data-skin on the whole: the slides in here each have their own, and one inside another would mix their rules.
     <div className={`${styles.story} ${styles.reorder}`} style={themeStyle(theme)}>
@@ -281,7 +289,8 @@ export default function Reorder<T extends string>({
                   )}
                 </div>
                 <span>
-                  <b>{left ? "–" : order.slice(0, place).filter((other) => !off.includes(other)).length + 1}</b> {name(id)}
+                  <b>{left ? "–" : on.indexOf(id) + 1}</b> {name(id)}
+                  <small>{clock(seconds.get(id)!)}</small>
                 </span>
               </li>
             );
@@ -290,7 +299,9 @@ export default function Reorder<T extends string>({
       </div>
       <footer className={styles.reorderFoot} data-skin={theme.key}>
         <small aria-live="polite">
-          {playingCount === slides.length ? `All ${slides.length} slides` : `${playingCount} of ${slides.length} slides`}
+          <b>{clock(total)}</b> in total
+          <br />
+          {on.length === slides.length ? `All ${slides.length} slides` : `${on.length} of ${slides.length} slides`}
         </small>
         {changed && (
           <button

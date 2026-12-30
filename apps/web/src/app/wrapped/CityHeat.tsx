@@ -187,6 +187,13 @@ function MapLabels({ labels, className, inMs, outMs }: { labels: MapLabel[]; cla
   );
 }
 
+/** How long a city's routes take to paint on, races and new ground included. */
+export function cityMs(city: CityRoutes | undefined) {
+  const races = city?.routes.filter((r) => r.race).length ?? 0;
+  const runs = city ? city.routes.length > races : true;
+  return 500 + (city?.before.length ? BEFORE_MS : 0) + (runs ? DRAW_MS : 0) + racesMs(races) + (city?.new_ground?.fresh.length ? FRESH_MS : 0);
+}
+
 export default function CityHeat({ city, place, year, failed, fitAll = false, legendRows, onLeft }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
