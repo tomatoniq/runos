@@ -1,4 +1,4 @@
-import { ARTS_CENTRE, artsCentre, Bridge, BRIGHT, dress, HARBOUR, harbourBridge, inMcg, type Kit, KNOWN, MCG, mcg, OPERA, operaHouse, Solid, TOWERS, type Vec } from "./structures3d";
+import { ARTS_CENTRE, artsCentre, Bridge, BRIGHT, dress, finishLine, HARBOUR, harbourBridge, inMcg, type Kit, KNOWN, MCG, mcg, OPERA, operaHouse, Solid, TOWERS, type Vec } from "./structures3d";
 
 /**
  * Draws a piece of country in 3D: a grey block of ground with contours, water, streets and buildings, and a run over it.
@@ -198,7 +198,7 @@ export class World {
     const last = track[track.length - 1];
     const ends = ([
       ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: -0.236, pitch: 0.13, up: 0.03, runMs: 36_000, turn: 0.86, approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 1900 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it,
-      ["mcg", MCG, { off: [0, 0], km: 0.185, yaw: -0.55, pitch: 0.8, up: 0.02 }],
+      ["mcg", MCG, { off: [0, 0], km: 0.285, yaw: 0.95, pitch: 0.35, up: 0.17, turn: 0.5 }], // over the near stand, with the city behind the far one,
     ] as const).flatMap(([id, { lat, lng }, how]) => {
       if (!scene.landmarks?.includes(id)) return [];
       const [x, y, z] = this.place(lat, lng);
@@ -474,7 +474,11 @@ export class World {
       return [(east: number, north: number) => [at[0] + east / 1000, at[2] - north / 1000] as [number, number], at[1]] as const;
     };
     if (scene.landmarks?.includes("opera-house")) operaHouse(kit, ...put(OPERA));
-    if (scene.landmarks?.includes("mcg")) mcg(kit, ...put(MCG));
+    if (scene.landmarks?.includes("mcg")) {
+      mcg(kit, ...put(MCG));
+      const [before, end] = [this.track[Math.max(0, this.track.length - 3)], this.track[this.track.length - 1]];
+      if (inMcg(...this.from(MCG, end[0], end[2])) === "oval") finishLine(kit, end, [end[0] - before[0], end[2] - before[2]], put(MCG)[1]);
+    }
 
     // The run goes over the ones it went over, along the deck.
     const on = new Map<number, Bridge>();
