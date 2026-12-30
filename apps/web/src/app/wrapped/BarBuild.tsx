@@ -296,7 +296,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
       <div className={styles.tickerWrap} aria-live="polite">
         {flowing && !opened ? (
           <div className={opening === "clearing" ? styles.clearing : undefined}>
-            <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} />
+            <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} bare={flowing} />
           </div>
         ) : shownRace && !finished && !skipped ? (
           // Same key throughout, so it pops once.
@@ -334,12 +334,12 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
               <span>in {runs.length} runs</span>
             </div>
           ) : (
-            (racing || (flowing && hasRace)) && <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} />
+            (racing || (flowing && hasRace)) && <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} bare={flowing} />
           )
-        ) : skipped || latest ? null : (
+        ) : skipped || latest || !theme.plain ? null : (
           <div className={`${styles.ticker} ${flowing ? styles.tickerBare : ""}`}>
-            {theme.plain && <span className={styles.tickerTag}>Distance by month</span>}
-            <strong className={styles.tickerName}>{runs.length} runs{!theme.plain && " incoming"}</strong>
+            <span className={styles.tickerTag}>Distance by month</span>
+            <strong className={styles.tickerName}>{runs.length} runs</strong>
           </div>
         )}
       </div>

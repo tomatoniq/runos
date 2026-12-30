@@ -117,7 +117,7 @@ export function YearLines({ race, phase, year, width, height }: { race: Race; ph
 const amount = (km: number) => `${fmtNumber(Math.abs(km))} km`;
 
 /** The card above the chart: the result, or the live gap while the race is on. */
-export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; phase: YearRacePhase }) {
+export function YearCard({ race, data, phase, bare }: { race: Race; data: Wrapped; phase: YearRacePhase; bare?: boolean }) {
   const live = phase !== "end";
   const last = data.year - 1;
   const total = data.totals.km - (data.previous_year?.km ?? 0);
@@ -131,7 +131,7 @@ export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; pha
   );
   const finalScore = score(data.totals.km, data.previous_year?.km ?? 0);
   return (
-    <div className={`${styles.ticker} ${styles.tickerDone}`}>
+    <div className={`${styles.ticker} ${styles.tickerDone} ${bare ? styles.tickerBare : ""}`} data-year-card>
       {/* The hidden result, the longest text it will show, keeps the card one size throughout. */}
       <span className={styles.tickerTag}>Compared with {last}</span>
       <span className={styles.sized}>
