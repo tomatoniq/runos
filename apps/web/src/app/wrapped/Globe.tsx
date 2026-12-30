@@ -80,9 +80,10 @@ function centreOn(p: Place): Rotation {
   return [-p.lng, -p.lat];
 }
 
-// Pins come in three sizes, by runs there against the place with the most: at least half as many, at least a tenth,
-// and the rest. Each is a share of the old largest pin. With the whole globe in view they're all half that.
-const pinSize = (share: number) => (share >= 0.5 ? 0.85 : share >= 0.1 ? 0.65 : 0.45);
+// Pins come in four sizes: one for a single run, and three by runs there against the place with the most (at least half
+// as many, at least a tenth, and the rest). Each is a share of the old largest pin. With the whole globe in view they're
+// all half that.
+const pinSize = (runs: number, most: number) => (runs <= 1 ? 0.3 : runs >= most * 0.5 ? 0.85 : runs >= most * 0.1 ? 0.65 : 0.45);
 const PIN_FAR = 0.5;
 const PIN_FULL_ZOOM = 1.35; // full size from here in
 
@@ -470,7 +471,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
               if (!xy) return null;
               const near = Math.min(1, Math.max(0, (zoom - 1) / (PIN_FULL_ZOOM - 1)));
               const scale = PIN_FAR + (1 - PIN_FAR) * near;
-              const radius = (3 + Math.max(8, size / 40)) * pinSize(p.runs / maxRuns) * scale;
+              const radius = (3 + Math.max(8, size / 40)) * pinSize(p.runs, maxRuns) * scale;
               const isFocus = focusIndex === i;
               return (
                 <g

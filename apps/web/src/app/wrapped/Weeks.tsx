@@ -85,6 +85,11 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
   return (
     <div className={styles.summaryWrap}>
       <div className={styles.summary} ref={card}>
+        <div className={styles.summaryBrand}>
+          <Mark size={20} />
+          <Logo />
+          <span>treximos.com</span>
+        </div>
         <header className={text.flags.length > 6 ? styles.manyFlags : undefined}>
           <span>{text.title}</span>
           <FlagRow countries={countries} />
@@ -150,11 +155,6 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
             </div>
           ))}
         </dl>
-        <footer>
-          <Mark size={20} />
-          <Logo />
-          <span>treximos.com</span>
-        </footer>
       </div>
       <ShareImage name={`treximos-${data.year}.png`} make={() => summaryImage(data, theme, card.current!, text)} />
     </div>

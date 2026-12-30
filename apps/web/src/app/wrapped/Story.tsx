@@ -86,10 +86,10 @@ export default function Story({
       // On trial, to compare with the slide before it: the same map zoomed out to fit every run.
       if (!sharedToken && data.places[place].label === "Melbourne") list.push(`cityall-${place}`);
     }
-    list.push("totals");
     if (!data.hidden?.includes("times")) list.push("rhythm");
     if (data.weather) list.push("weather");
     if (intensityBy(data.intensity)) list.push("intensity");
+    list.push("totals");
     if (data.other_activities.length) list.push("beyond");
     if (data.runs.length) list.push("weekruns");
     return list;

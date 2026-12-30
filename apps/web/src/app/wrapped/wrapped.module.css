@@ -1329,11 +1329,11 @@
 .summaryLabel { font-size: var(--t-small); color: var(--muted); }
 .summary .weekStack::before { background: var(--surface); }
 .summary .weekChart { height: clamp(150px, 30cqh, 300px); }
-.summaryStats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 16px 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.summaryStats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .summaryStats dt { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 .summaryStats dd { margin: 2px 0 0; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(15px, 4.6cqw, 26px); white-space: nowrap; }
-.summary footer { display: flex; align-items: center; gap: 8px; font-size: var(--t-body); }
-.summary footer > span:last-child { margin-left: auto; font-size: var(--t-small); color: var(--muted); }
+.summaryBrand { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: var(--t-body); }
+.summaryBrand > span:last-child { margin-left: auto; font-size: var(--t-small); color: var(--muted); }
 @container (max-width: 560px) {
   /* Everything on one line each. */
   .summary header { font-size: var(--t-body); }

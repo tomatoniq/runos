@@ -8,6 +8,7 @@ import { weekByWeek } from "./weekly";
 const W = 1080;
 const H = 1350; // 4:5, the tallest that social posts show whole
 const PAD = 72;
+const BELOW_BRAND = 78; // room for the name and address along the top
 const WEEK = 7 * 86_400_000;
 
 export type SummaryText = { title: string; facts: string[]; stats: [string, string][]; flags: string[] };
@@ -51,6 +52,24 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   };
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, W, H);
+
+  // The mark and the name, as in Mark and Logo.
+  ctx.save();
+  ctx.translate(PAD - 6, 58);
+  ctx.scale(2, 2);
+  for (const [bx, by, bw, fill] of [[3, 16.4, 18, "#6440e0"], [6.5, 9.7, 11, "#b069d0"], [3, 3, 18, "#ff9ad6"]] as const) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, 4.6, 2.3);
+    ctx.fill();
+  }
+  ctx.restore();
+  const named = write("ΤΡΕΞΙΜ", PAD + 54, 96, (px) => brand(px, 300), 38, ink);
+  write("ΟS", PAD + 54 + named, 96, (px) => brand(px, 800), 38, ink);
+  write("treximos.com", W - PAD, 96, body, 28, muted, { align: "right" });
+  ctx.fillStyle = line;
+  ctx.fillRect(PAD, 130, W - 2 * PAD, 2);
+  ctx.translate(0, BELOW_BRAND); // the rest is laid out from here down
 
   // The flags sit beside the title if they fit. If not, they go under it, on two lines at most, and the rest moves down.
   ctx.font = body(42, 600);
@@ -153,21 +172,6 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
     write(label, PAD + i * column, 1138, body, 26, muted, { room: column - 16 });
     write(value, PAD + i * column, 1194, display, 48, ink, { room: column - 22 });
   });
-
-  // The mark and the name, as in Mark and Logo.
-  ctx.save();
-  ctx.translate(PAD - 6, 1244);
-  ctx.scale(2, 2);
-  for (const [bx, by, bw, fill] of [[3, 16.4, 18, "#6440e0"], [6.5, 9.7, 11, "#b069d0"], [3, 3, 18, "#ff9ad6"]] as const) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, 4.6, 2.3);
-    ctx.fill();
-  }
-  ctx.restore();
-  const named = write("ΤΡΕΞΙΜ", PAD + 54, 1282, (px) => brand(px, 300), 38, ink);
-  write("ΟS", PAD + 54 + named, 1282, (px) => brand(px, 800), 38, ink);
-  write("treximos.com", W - PAD, 1282, body, 28, muted, { align: "right" });
 
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture"))), "image/png"));
 }
