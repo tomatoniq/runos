@@ -341,7 +341,7 @@ export default function Story({
             <Races races={data.races} places={data.places} watchable={watchable} best={choosesBest ? data.best_race!.id : undefined} />
           </Fit>
         )}
-        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} note={data.races.length > 1 ? "My highest VDOT of the year, which scores any distance on one scale." : "VDOT scores any distance on one scale."} onLeft={onLeft} />}
+        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} onLeft={onLeft} />}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
           <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={keyRows} onLeft={onLeft} />

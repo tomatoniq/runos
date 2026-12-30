@@ -77,7 +77,7 @@ function heartLine(points: Recording["points"], splits: { to: number }[]): [numb
 }
 
 /** A run played again along its route, with its numbers as they were at each point. */
-export default function Replay({ data, best, run, note, onLeft }: { data: Wrapped; best: Recording; run: RunItem; note?: string; onLeft?: OnLeft }) {
+export default function Replay({ data, best, run, onLeft }: { data: Wrapped; best: Recording; run: RunItem; onLeft?: OnLeft }) {
   const race: Race | undefined = data.races.find((r) => r.id === run.id);
   const seconds = race?.time_s ?? run.moving_s;
   const theme = useTheme();
@@ -146,7 +146,6 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
     ["Distance", (metres / 1000).toFixed(2), "km"],
     [over ? "Average pace" : "Pace", pace ? fmtPace(pace) : "–", "/km"],
     ...(run.hr_avg ? ([[over ? "Average HR" : "Heart rate", heart ? String(Math.round(heart)) : "–", "bpm"]] as [string, string, string][]) : []),
-    ...(best.vdot ? ([["VDOT", over ? best.vdot.toFixed(1) : "–", ""]] as [string, string, string][]) : []),
   ];
 
   return (
@@ -205,7 +204,7 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
               {unit === "bpm" && hearts.length > 0 && <i className={styles.heartKey} aria-hidden />}
               {label}
             </dt>
-            <dd className={label === "VDOT" && over ? styles.bestScore : ""}>
+            <dd>
               {value}
               {unit && <small>{unit}</small>}
             </dd>
@@ -235,7 +234,7 @@ export default function Replay({ data, best, run, note, onLeft }: { data: Wrappe
         })}
       </div>
       <p className={styles.bestNote}>
-        Pace for every {splitKm(best.km) === 1 ? "kilometre" : `${splitKm(best.km)} km`}. {note}
+        Pace for every {splitKm(best.km) === 1 ? "kilometre" : `${splitKm(best.km)} km`}.
       </p>
     </div>
   );

@@ -859,7 +859,6 @@
 .bestStats dt { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 .bestStats dd { margin: 2px 0 0; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(17px, 4cqw, 28px); white-space: nowrap; }
 .bestStats dd small { margin-left: 3px; font-family: var(--body); font-size: var(--t-small); font-weight: 600; letter-spacing: 0; color: var(--muted); }
-.bestStats .bestScore { color: var(--good); }
 .bestSplits { display: flex; align-items: flex-end; gap: 6px; height: clamp(70px, 14cqh, 120px); }
 .bestSplits { position: relative; }
 /* The paces are under the bars, where the heart rate line never crosses them. */
