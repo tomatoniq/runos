@@ -88,11 +88,14 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   const factPx = Math.min(38, Math.floor((38 * (W - 2 * PAD)) / factsWide));
   for (const fact of text.facts) x += write(fact, x, factsY, (px) => body(px, 600), factPx, ink) + (spread * factPx) / 38;
 
+  ctx.fillStyle = line;
+  ctx.fillRect(PAD, factsY + 30, W - 2 * PAD, 2); // the figures, then the chart
+
   // The chart, on whole pixels.
   const weeks = weekByWeek(data);
   const most = Math.max(1, ...weeks.map((w) => w.km));
   // Every week the same width: whole pixels, with what's left over split between the sides.
-  const [from, to, top, base] = [PAD + 56, W - PAD, factsY + 80, 1070];
+  const [from, to, top, base] = [PAD + 56, W - PAD, factsY + 108, 1070];
   const pitch = Math.floor((to - from + 4) / weeks.length);
   const left = from + Math.floor((to - from + 4 - pitch * weeks.length) / 2);
   const right = left + pitch * weeks.length - 4;
@@ -105,22 +108,6 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
     write(String(km), left - 14, yOf(km) + 9, body, 26, muted, { align: "right" });
   }
   const [fast, slow] = paceRange(data.runs);
-  const stripes = (sx: number, sy: number, w: number, h: number) => {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(sx, sy, w, h);
-    ctx.clip();
-    ctx.strokeStyle = paper;
-    ctx.globalAlpha = 0.6;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (let s = -h; s < w + h; s += 11) {
-      ctx.moveTo(sx + s, sy + h);
-      ctx.lineTo(sx + s + h, sy);
-    }
-    ctx.stroke();
-    ctx.restore();
-  };
   weeks.forEach((week, i) => {
     const [sx, wide] = [xOf(i), xOf(i + 1) - xOf(i) - 4];
     ctx.fillStyle = paper;
@@ -132,7 +119,6 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
       const high = Math.max(2, bottom - yOf(km) - 2);
       ctx.fillStyle = run.is_race ? gold : paceColor(run.pace_s, fast, slow, theme.pace);
       ctx.fillRect(sx, bottom - high, wide, high);
-      if (run.indoor) stripes(sx, bottom - high, wide, high);
     }
     if (week.km === most) {
       ctx.font = body(26, 700);
@@ -159,12 +145,6 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   x += 124;
   x += write("Faster", x, keyY, body, 26, muted) + 38;
   if (data.runs.some((r) => r.is_race)) x += write("Race", x, keyY, (px) => body(px, 700), 26, gold) + 38;
-  if (data.runs.some((r) => r.indoor)) {
-    ctx.fillStyle = paceColor((fast + slow) / 2, fast, slow, theme.pace);
-    ctx.fillRect(x, keyY - 18, 26, 18);
-    stripes(x, keyY - 18, 26, 18);
-    x += 38 + write("Indoor", x + 38, keyY, body, 26, muted) + 38;
-  }
 
   const column = (W - 2 * PAD) / text.stats.length;
   ctx.fillStyle = line;

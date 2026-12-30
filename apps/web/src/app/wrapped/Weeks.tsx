@@ -15,7 +15,7 @@ import { summaryImage, type SummaryText } from "./summaryImage";
 import styles from "./wrapped.module.css";
 
 const DROP_MS = 1500; // from the first run of the year landing to the last
-const SPILL = 10; // how far the weeks may reach into the card's padding, sooner than all be drawn narrower
+const SPILL = 8; // how far the weeks may reach into the card's padding, sooner than all be drawn narrower
 
 /**
  * Every week the same width with the same gap, in whole screen pixels: shared out as fractions, some would come out a
@@ -35,7 +35,7 @@ function useColumns(n: number) {
   }, []);
   const px = pixel();
   const pitch = Math.max(2, Math.floor((width + SPILL) / px / n));
-  const gap = Math.max(1, Math.round(pitch * 0.2));
+  const gap = Math.max(1, Math.floor(pitch * 0.15));
   const used = (pitch * n - gap) * px;
   const lead = Math.max(0, Math.floor((width - used) / 2 / px)) * px;
   return { ref, column: (i: number) => ({ left: lead + i * pitch * px, width: (pitch - gap) * px }), along: (share: number) => lead + share * pitch * n * px };
@@ -142,7 +142,7 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
                   <div
                     key={run.id}
                     data-run={run.id}
-                    className={`${styles.block} ${styles.weekBlock} ${run.is_race ? styles.blockRace : ""} ${run.indoor ? styles.blockIndoor : ""}`}
+                    className={`${styles.block} ${styles.weekBlock} ${run.is_race ? styles.blockRace : ""}`}
                     title={`${fmtDate(run.date)} · ${run.name} · ${run.km.toFixed(1)} km @ ${fmtPace(run.pace_s)}/km${run.indoor ? " · indoor" : ""}`}
                     style={
                       {
@@ -174,7 +174,7 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
           })}
         </div>
         <div className={styles.weekKey}>
-          <PaceLegend />
+          <PaceLegend indoor={false} />
         </div>
         <dl className={styles.summaryStats}>
           {text.stats.map(([label, value]) => (
