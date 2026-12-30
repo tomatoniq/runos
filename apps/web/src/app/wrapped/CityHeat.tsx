@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Flag } from "./Flag";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
-import { fmtNumber } from "./format";
+import { fmtNumber, raceTitle } from "./format";
 import { countryAt } from "./geo";
 import { rampColor, routeColours, useTheme } from "./themes";
 import type { CityRoutes, Place } from "./types";
@@ -129,7 +129,7 @@ function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
   const raceYs: number[] = [];
   for (const route of city.routes) {
     const lines = route.lines.map(toXY);
-    if (route.race) races.push({ name: route.race, lines });
+    if (route.race) races.push({ name: raceTitle(route.race), lines });
     else runs.push(lines);
     for (const l of lines) {
       // Simplified lines have uneven points: sample every ~100 m so distance counts, not detail.

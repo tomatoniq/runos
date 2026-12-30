@@ -221,13 +221,24 @@
 .title { position: absolute; z-index: 3; top: 68px; left: clamp(16px, 4cqw, 48px); margin: 0; pointer-events: none; }
 .titleIn { animation: titleIn 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @keyframes titleIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-/* The first heading arrives large in the middle of the slide, then settles to its usual size and place. */
-[data-skin="midnight"] .titleBig { --title-big: clamp(34px, 10.4cqw, 84px); } /* its lettering is much wider */
-.titleBig { right: 16px; text-wrap: balance; animation: titleBig 2.3s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
-@keyframes titleBig {
-  0% { opacity: 0; top: 36%; font-size: var(--title-big, clamp(46px, 14cqw, 104px)); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
-  14%, 68% { opacity: 1; top: 34%; font-size: var(--title-big, clamp(46px, 14cqw, 104px)); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
-}
+/* The first heading (see Opening), and the title that takes over from it. */
+.opening { position: absolute; z-index: 4; top: 32%; left: clamp(16px, 4cqw, 48px); right: 16px; margin: 0; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(46px, 14cqw, 104px); line-height: 1.02; color: var(--ink); transform-origin: 0 0; pointer-events: none; }
+.opening span { display: inline-block; }
+[data-skin="midnight"] .opening { font-size: clamp(34px, 10.4cqw, 84px); } /* its lettering is much wider */
+.titleAfterOpening { animation: reveal 0.3s ease 1.45s both; }
+/* Start: the front page goes, all but its year. */
+.introLeaving > :not(h1) { animation: introOut 0.22s ease forwards !important; }
+@keyframes introOut { from { opacity: 1; } to { opacity: 0; transform: translateY(14px); } }
+/* The best race landing in its card. */
+.landing { position: absolute; z-index: 20; left: 10px; top: 62px; width: calc(100% - 20px); height: calc(100% - 132px); overflow: hidden; border: 1px solid var(--gold); border-radius: var(--r-md); background: var(--bg); pointer-events: none; }
+.landingLarge { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.landingLarge > span { font-size: var(--t-body); font-weight: 600; color: var(--muted); }
+.landingLarge strong { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(22px, 5cqw, 40px); line-height: 1.1; text-wrap: balance; }
+.landingLarge svg { flex: 1; min-height: 0; width: 100%; }
+.landingLarge path { fill: none; stroke: var(--gold); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.landingLarge p { margin: 0; font-size: var(--t-name); font-weight: 600; color: var(--gold); }
+.landingLarge p b { margin-right: 6px; font-family: var(--display); font-weight: var(--display-weight); font-size: clamp(34px, 9cqw, 64px); color: var(--ink); }
+.story .raceRow.raceLit { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
 .slide.titled { padding-top: 37px; }
 
 /* A flag and its place. */
@@ -609,11 +620,11 @@
 
 .blockLast { --fall: 0.8s; }
 .impactLast { animation-delay: 0.78s; animation-duration: 0.9s; left: -60%; right: -60%; top: -20px; height: 40px; }
-.chartCheer { animation: thump 0.5s ease-out; }
+.chartCheer { animation: thump 0.3s ease-out; }
 @keyframes thump { 25% { transform: translateY(7px); } 60% { transform: translateY(-3px); } }
 /* A wave from January to December, after a moment of stillness. */
-.chartCheer .col { --wave: calc(0.9s + var(--month) * 0.1s); }
-.chartCheer .stack, .chartCheer .colTotal { animation: wave 0.7s ease-in-out var(--wave); }
+.chartCheer .col { --wave: calc(0.45s + var(--month) * 0.055s); }
+.chartCheer .stack, .chartCheer .colTotal { animation: wave 0.45s ease-in-out var(--wave); }
 @keyframes wave {
   45% {
     transform: translateY(-10px);
@@ -625,11 +636,11 @@
   animation:
     drop var(--fall) cubic-bezier(0.45, 0, 0.6, 1.4) var(--wait, 0ms) both,
     squash 0.17s ease-out calc(var(--wait, 0ms) + var(--fall)),
-    raceFlash 0.9s ease-out var(--wave);
+    raceFlash 0.5s ease-out var(--wave);
 }
 @keyframes raceFlash { 35% { box-shadow: 0 0 0 3px rgb(var(--race-rgb) / 0.55), 0 0 22px rgb(var(--race-rgb) / calc(0.9 * var(--glow))); } }
 /* The total steps out of its corner, fills the space above the chart and goes back. */
-.totalAway { animation: totalAway 4.1s linear both; }
+.totalAway { animation: totalAway 2.2s linear both; }
 @keyframes totalAway { 0%, 24% { opacity: 1; } 29%, 95% { opacity: 0; } 100% { opacity: 1; } }
 .cheer {
   position: absolute;
@@ -643,7 +654,7 @@
   color: var(--muted);
   transform-origin: left top;
   pointer-events: none;
-  animation: cheer 4.1s both;
+  animation: cheer 2.2s both;
 }
 .cheer > span:first-child { font-weight: 700; }
 .cheer b {
@@ -668,7 +679,7 @@
 .chartRacing .stack { opacity: 0.14; }
 .chartRacing .colTotal { opacity: 0; }
 /* Flowing: the two years make way for the runs. */
-.clearing, .chartClearing .yearLines, .chartClearing .scale { opacity: 0; transition: opacity 0.6s ease; }
+.clearing, .chartClearing .yearLines, .chartClearing .scale { opacity: 0; transition: opacity 0.45s ease; }
 .yearLines { position: absolute; left: 0; bottom: 0; overflow: visible; pointer-events: none; animation: reveal 0.5s ease; }
 .yearLines path { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .yearLines path.lineNow { stroke: var(--good); }
@@ -840,13 +851,6 @@
 .faster { color: var(--good); }
 .slower { color: var(--bad); }
 
-/* Video mode: scoring the races, choosing the best, and lifting it to where the next slide's title is. */
-.choosing .raceRow { opacity: 1; animation: none; transition: opacity 0.5s ease, transform 0.75s cubic-bezier(0.5, 0, 0.2, 1), border-color 0.2s ease, box-shadow 0.2s ease; }
-.choosing .raceLit { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); z-index: 1; }
-.choosing .h2 { opacity: 1; animation: none; transition: opacity 0.5s ease; }
-.raceScore { color: var(--gold); animation: reveal 0.2s ease; }
-.chosen .raceRow:not(.raceLit), .chosen .h2 { opacity: 0 !important; } /* also in Road, whose slides hold still */
-[data-skin="pro"] .raceScore { color: #855d00; }
 
 /* ---------- The best race, run again ---------- */
 
@@ -1747,7 +1751,7 @@
 .loader:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"])[data-flat] { background: var(--bg); }
 [data-skin="midnight"] .zone0 { background: #6d50ea; }
 [data-skin="midnight"] .cityMap .cityWater { color: #15242f; }
-.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) .title { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); }
+.story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) :is(.title, .opening) { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); }
 .story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]) :is(.races, .totals, .rhythm, .beyond, .mapSlide) { max-width: calc(1100px / var(--shrink, 1)); margin: 0 auto; }
 /* Slides start under their title, and shrink towards it when the screen is short. */
 .story:is([data-skin="midnight"], [data-skin="road"], [data-skin="pro"]):not([data-theme="intro"]) .fit { align-items: flex-start; }
@@ -1954,6 +1958,6 @@
 .tickerWrap { transition: height 0.7s ease, margin-top 0.7s ease; }
 .buildOpening .buildHead { max-height: 0; overflow: hidden; }
 .buildOpening .tickerWrap { height: 76px; margin-top: 2px; }
-.buildArriving :is(.tickerWrap, .chart, .buildFoot) { animation: reveal 0.5s ease 2s backwards; }
+.buildArriving :is(.tickerWrap, .chart, .buildFoot) { animation: reveal 0.4s ease 1.2s backwards; }
 /* Falling runs pass behind the total and the run's details, which keep a little of the background around the letters. */
 .buildHead, .tickerWrap { position: relative; z-index: 3; text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg); }

@@ -86,14 +86,15 @@ export function paceRange(runs: { pace_s: number | null; type: string }[]): [num
   return [at(0.05), at(0.95)];
 }
 
-const OFFICIAL_M: Record<string, number> = { "5K": 5000, "10K": 10000, "Half Marathon": 21097.5, Marathon: 42195 };
-
-/** A race's VDOT, which scores any distance up to the marathon on one scale (as in best_race.py). */
-export function vdot(category: string, seconds: number): number | null {
-  const metres = OFFICIAL_M[category];
-  if (!metres || !seconds) return null;
-  const minutes = seconds / 60;
-  const speed = metres / minutes;
-  const oxygen = -4.6 + 0.182258 * speed + 0.000104 * speed ** 2;
-  return oxygen / (0.8 + 0.1894393 * Math.exp(-0.012778 * minutes) + 0.2989558 * Math.exp(-0.1932605 * minutes));
+/**
+ * A race's name without its year, for places where the year is already said: "2026 Sydney Marathon" is "Sydney Marathon".
+ * Details and replays give the name in full.
+ */
+export function raceTitle(name: string): string {
+  const short = name
+    .replace(/\b(19|20)\d{2}\b/g, "")
+    .replace(/\(\s*\)|\[\s*\]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-–—|:,·/]+|[\s\-–—|:,·/]+$/g, "");
+  return short || name;
 }

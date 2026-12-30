@@ -11,6 +11,7 @@ import {
   fmtPace,
   paceColor,
   paceRange,
+  raceTitle,
 } from "./format";
 import { pixel, useTheme } from "./themes";
 import PaceLegend from "./PaceLegend";
@@ -19,19 +20,19 @@ import { YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace
 import type { Race, RunItem, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
-const FIRST_DELAY = 900;
+const FIRST_DELAY = 400;
 // The ending: the wave and big total, then the result against last year.
 // The celebration's own steps are timed in the stylesheet (.chartCheer, .cheer) to fit CHEER_MS.
-const CHEER_MS = 4100;
-// The opening: the heading, large, settling into place (as .titleBig in the stylesheet), then the two years on the start
+const CHEER_MS = 2200;
+// The opening: the heading, large, settling into place (see Opening), then the two years on the start
 // line, their race, and a look at the result.
-const OPENING_READY_MS = 2800;
-const OPENING_RACE_MS = 5200;
-const RESULT_MS = 2000;
-const CLEAR_MS = 700; // and their lines fading away, before the runs
-// 15 runs a second, or 5 while a race's card is up. Just under, as each waits for the next frame.
-const FLOW_STEP_MS = 61;
-const CARD_STEP_MS = 195;
+const OPENING_READY_MS = 1700;
+const OPENING_RACE_MS = 3000;
+const RESULT_MS = 1200;
+const CLEAR_MS = 500; // and their lines fading away, before the runs
+// 30 runs a second, or 11 while a race's card is up. Just under, as each waits for the next frame.
+const FLOW_STEP_MS = 33;
+const CARD_STEP_MS = 90;
 
 /**
  * This year against last year comes first, then every run stacks up by month, and they end up on show. Races don't stop
@@ -275,7 +276,7 @@ export default function BarBuild({ data, onDone, onLeft, onRuns }: { data: Wrapp
               {latest.indoor ? " · indoor" : latest.lat != null && <> · <Spot at={latest} name={spotName(latest, data.places)} /></>}
             </span>
             <strong className={styles.tickerName}>
-              {latest.name}
+              {latest.is_race ? raceTitle(latest.name) : latest.name}
             </strong>
             <span className={styles.tickerStats}>
               <b>{latest.km.toFixed(1)}</b> km
@@ -386,7 +387,7 @@ type Point = [number, number];
 type RaceCard = { id: string; leaving?: boolean; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;
 const TOTAL_H = 18; // the total above a column
-const CARD_HOLD_MS = 2000;
+const CARD_HOLD_MS = 1500;
 const CARD_LINGER_MS = 300; // still up as the runs speed up again
 const CARD_FADE_MS = 500;
 
@@ -443,7 +444,7 @@ function RaceSummary({ race, where, number }: { race: Race; where: string | null
         ) : null}
       </span>
       <strong className={styles.tickerName}>
-        {race.name}
+        {raceTitle(race.name)}
       </strong>
       <span className={styles.raceTickerLine}>
         <span className={styles.raceTime}>{fmtDuration(race.time_s)}</span>
