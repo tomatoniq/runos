@@ -14,7 +14,7 @@ import styles from "./wrapped.module.css";
 const ARRIVE_MS = 2200; // the ground rises and the camera comes in
 const RUN_MS = { trail: 26000, town: 15000 };
 const LEAVE_MS = 2400; // back out to see all of it
-const FINALE_M = 1500; // or, finishing at a landmark, slowly up to it over this much of the run
+const FINALE_M = 5000; // or, finishing at a landmark, slower and slower up to it over this much of the run
 const FINALE_MS = 7500;
 /** How long one takes, start to finish. */
 export const scene3dMs = (kind: Scene["kind"]) => ARRIVE_MS + RUN_MS[kind] + LEAVE_MS;
@@ -119,7 +119,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
   }, [recorded, race]);
   const trail = scene.kind === "trail";
   const length = scene.points[scene.points.length - 1][2];
-  const [metres, setMetres] = useState(0);
+  const [{ metres, clock }, setShown] = useState({ metres: 0, clock: 0 }); // the clock runs on while the runner stands still
   const [broken, setBroken] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -193,9 +193,11 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const arrive = ease(Math.min(1, t / ARRIVE_MS));
       const ran = Math.max(0, t - ARRIVE_MS);
       const slow = finale ? Math.min(1, Math.max(0, (ran - runMs + slowMs) / slowMs)) : 0;
-      const m = clock.metres(slow > 0 ? clock.seconds - (clock.seconds - slowFrom) * (1 - slow) ** 2 : (ran / (runMs - slowMs)) * slowFrom);
+      // Slowing down from the speed it was going at, not all at once.
+      const seconds = Math.min(clock.seconds, slow > 0 ? clock.seconds - (clock.seconds - slowFrom) * (1 - slow) ** 3 : (ran / (runMs - slowMs)) * slowFrom);
+      const m = clock.metres(seconds);
       const p = m / length;
-      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + slowMs + 700) / 3800))) : 0;
+      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + slowMs - 500) / 3800))) : 0;
       const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (t - ARRIVE_MS - runMs) / LEAVE_MS)));
       const full = world.standOff(world.reach) * (trail ? 1.04 : 1.14);
       const inClose = arrive * (1 - leave);
@@ -237,9 +239,9 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const from = world.project(at(0), rise, world.lift);
       start.style.transform = `translate(${from.x}px, ${from.y}px)`;
       start.style.opacity = arrive < 0.5 || p === 0 ? "0" : from.hidden ? "0.25" : "0.9";
-      if (Math.abs(m - shown) > length / 900 || (m === length && shown !== length)) {
-        shown = m;
-        setMetres(m);
+      if (seconds !== shown) {
+        shown = seconds;
+        setShown({ metres: m, clock: seconds / clock.seconds });
       }
       return t;
     };
@@ -387,7 +389,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
         <small className={styles.sceneCredit}>{trail ? "Heights ×2 · NASA SRTM · " : ""}© OpenStreetMap contributors</small>
       </div>
       <div className={styles.bestClock}>
-        <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(now.seconds))}</strong>
+        <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(clock * seconds))}</strong>
         {race && <span>{trail ? `${Math.round(km)} km` : race.category === "Half Marathon" ? "Half" : race.category}</span>}
         {trail && !over && <span className={styles.sceneClimb}>↑ {fmtNumber(climbed)} m</span>}
         {!trail && over && race?.is_pb && !race.first_time && (

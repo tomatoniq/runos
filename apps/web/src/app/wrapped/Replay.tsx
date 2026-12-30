@@ -247,7 +247,7 @@ export default function Replay({ data, best, run, opening, onLeft, onLeave }: { 
       </div>
 
       <div className={styles.bestClock} data-run={run.id}>
-        <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(now.seconds))}</strong>
+        <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(progress * seconds))}</strong>
         {race && <span>{race.category === "Half Marathon" ? "Half" : race.category}</span>}
         {over && race && (race.first_time || race.is_pb) && (
           <span className={styles.bestResult}>

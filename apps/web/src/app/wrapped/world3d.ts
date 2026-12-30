@@ -593,7 +593,7 @@ export class World {
       gl.uniform1f(block.at("fogTo"), fog[1]);
       const brighter = (t: number) => colours.building.map((v, i) => v + (colours.ink[i] - v) * t) as RGB;
       const dimmer = (t: number) => colours.low.map((v, i) => v + (colours.building[i] - v) * t) as RGB;
-      for (const [name, colour] of [["blocks", colours.building], ["bridges", brighter(0.25)], ["shell", brighter(1)], ["stone", brighter(-0.15)], ["glass", dimmer(0.25)], ["field", dimmer(0.62)]] as const) {
+      for (const [name, colour] of [["blocks", colours.building], ["bridges", brighter(0.25)], ["shell", brighter(1)], ["stone", brighter(-0.15)], ["glass", dimmer(0.25)], ["field", dimmer(0.4)]] as const) {
         if (!this.meshes[name]) continue;
         gl.uniform3f(block.at("building"), ...colour);
         gl.uniform1f(block.at("soft"), name === "shell" ? 1 : 0); // white, so bright in the shade as well

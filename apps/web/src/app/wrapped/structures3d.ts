@@ -435,87 +435,201 @@ export function operaHouse(kit: Kit, place: (east: number, north: number) => [nu
   }
 }
 
-// Melbourne Cricket Ground. Metres east and north of here: the middle of its oval, how far the fence is from that each
-// way, and how far out the stands go every ten degrees from east round by north.
-export const MCG = { lat: -37.82, lng: 144.9834, middle: [5, 2] as [number, number], oval: [87, 74] as [number, number], clear: 0.165 };
-const STANDS = [146, 142, 139, 144, 152, 154, 152, 147, 141, 142, 146, 149, 149, 148, 146, 148, 155, 160, 158, 149, 138, 130, 127, 126, 128, 130, 130, 127, 125, 128, 131, 132, 134, 137, 140, 143];
+// Melbourne Cricket Ground, from its outline on the map and photographs of it. Metres east and north of here: the middle
+// of its oval, and how far the fence is from that. Everything else is so far out from the fence, all the way round.
+export const MCG = { lat: -37.82, lng: 144.9834, middle: [5, 2] as [number, number], oval: [87, 74] as [number, number] };
+// The Shane Warne Stand is the southern half. The other three make the northern one, between these bearings (degrees
+// from east, round by north), with a big screen at each join. The marathon comes in under the western one.
+const NORTHERN: [number, number] = [22, 214];
+const TUNNEL: [number, number] = [207, 221];
 const LIGHTS: [number, number][] = [[11, 142], [0, -132], [-120, -50], [-112, 86], [132, 64], [125, -72]];
-// The stands in section: how far from the fence to the back wall, and how high (metres).
-const TIERS: [number, number][][] = [
-  [[0.02, 1.5], [0.36, 11]],
-  [[0.34, 15], [0.6, 26]],
-  [[0.56, 31], [0.93, 47]],
-];
-const TUNNEL = [205, 221]; // degrees: the way in for the marathon, under the stands
-
-/** How far (metres) from the middle of the oval the fence and the back of the stands are, in this direction. */
-function rims(angle: number): [number, number] {
-  const [a, b] = MCG.oval;
-  const k = ((((angle * 18) / Math.PI) % 36) + 36) % 36;
-  const i = Math.floor(k);
-  return [1 / Math.hypot(Math.cos(angle) / a, Math.sin(angle) / b), STANDS[i] + (STANDS[(i + 1) % 36] - STANDS[i]) * (k - i)];
-}
+// The seats in section, tier by tier: how far out and how high each starts and ends.
+const SEATS: Record<"north" | "south", [number, number][][]> = {
+  south: [[[2, 2], [20, 10]], [[18, 12], [26, 16]], [[25, 19], [31, 22]], [[29, 25], [47, 38]]],
+  north: [[[2, 2], [22, 11]], [[20, 13], [31, 18]], [[29, 23], [49, 38]]],
+};
+const ROOF = { from: 23, to: 50, high: 43.5, low: 41 };
+// An Australian rules field: its boundary, and metres as in the laws of the game.
+const GRASS = { long: 80, wide: 70, square: 25, arc: 50, goal: 3.2, behind: 9.6 };
 
 /** Whether somewhere (metres east and north) is on the grass, or in the stadium at all. */
 export function inMcg(east: number, north: number): "oval" | "stands" | null {
   const [x, y] = [east - MCG.middle[0], north - MCG.middle[1]];
-  const [fence, wall] = rims(Math.atan2(y, x));
-  const away = Math.hypot(x, y);
-  return away < fence ? "oval" : away < wall + 6 ? "stands" : null;
+  const [a, b] = MCG.oval;
+  const angle = Math.atan2(y, x);
+  const out = Math.hypot(x, y) - 1 / Math.hypot(Math.cos(angle) / a, Math.sin(angle) / b);
+  return out < 0 ? "oval" : out < 72 ? "stands" : null;
 }
 
 export function mcg(kit: Kit, place: (east: number, north: number) => [number, number], ground: number) {
-  const n = 108;
-  /** A point `f` of the way from the fence to the back wall; below nought it's on the oval. */
-  const at = (k: number, f: number, up: number): Vec => {
-    const angle = (k / n) * 2 * Math.PI;
-    const [fence, wall] = rims(angle);
-    const r = f < 0 ? fence * (1 + f) : fence + (wall - fence) * f;
-    const [x, z] = place(MCG.middle[0] + Math.cos(angle) * r, MCG.middle[1] + Math.sin(angle) * r);
+  const [a, b] = MCG.oval;
+  const spot = (e: number, m: number, up: number): Vec => {
+    const [x, z] = place(MCG.middle[0] + e, MCG.middle[1] + m);
     return [x, ground + up / 1000, z];
   };
-  for (let k = 0; k < n; k++) {
-    const angle = ((k + 0.5) / n) * 2 * Math.PI;
-    const way: Vec = [Math.cos(angle), 0, -Math.sin(angle)];
-    const back: Vec = [-way[0], 0, -way[2]];
-    const tunnel = (angle * 180) / Math.PI > TUNNEL[0] && (angle * 180) / Math.PI < TUNNEL[1];
-    /** A band right round, from one place in the section to another. */
-    const band = (into: Solid, [f, h]: [number, number], [g, i]: [number, number], facing: Vec) => into.quad(at(k, f, h), at(k + 1, f, h), at(k + 1, g, i), at(k, g, i), ground, facing);
-    // The grass, mown in rings, inside its fence.
-    band(kit.field, [-1, 0.5], [-0.06, 0.5], [0, 1, 0]);
-    band(kit.stone, [-0.06, 0.4], [0.02, 0.4], [0, 1, 0]);
-    if (!tunnel) band(kit.shell, [0, 0.4], [0, 1.7], back);
-    TIERS.forEach((tier, i) => {
-      if (tunnel && !i) return;
-      band(kit.stone, tier[0], tier[1], [back[0], 1, back[2]]);
-      const next = TIERS[i + 1];
-      if (next) {
-        band(kit.glass, [next[0][0] + 0.03, tier[1][1] - 1], [next[0][0] + 0.03, next[0][1]], back); // boxes, in the shade
-        band(kit.shell, [next[0][0], next[0][1] - 1.5], [next[0][0], next[0][1] + 1], back); // the front of the tier above
-      }
-    });
-    if (tunnel) band(kit.glass, [0.34, 14], [0.98, 14], [0, -1, 0]);
-    // The wall outside, in glass and concrete bands, and the roof out over the back of the seats.
-    for (const [from, to, solid] of [[tunnel ? 14 : 0, 16, false], [16, 19, true], [19, 31, false], [31, 34, true], [34, 47, false], [47, 51, true]] as [number, number, boolean][]) band(solid ? kit.shell : kit.stone, [1, from], [1, to], way);
-    band(kit.shell, [1, 51], [0.52, 55], [0, 1, 0]);
-    band(kit.shell, [0.52, 53.6], [0.52, 55], back);
-    if (k % 6 === 0) kit.shell.beam(at(k, 0.9, 46), at(k, 0.56, 54), 0.0009, 0.0009, ground);
-  }
-  // The wicket square, and the six light towers.
-  const corner = (e: number, m: number): Vec => {
-    const [x, z] = place(MCG.middle[0] + e, MCG.middle[1] + m);
-    return [x, ground + 0.0007, z];
+  const n = 144;
+  /** This far round the fence (0 to n), and out from it. */
+  const flat = (k: number, out: number): [number, number] => {
+    const t = (k / n) * 2 * Math.PI;
+    const [nx, ny] = [Math.cos(t) / a, Math.sin(t) / b];
+    const long = Math.hypot(nx, ny);
+    return [a * Math.cos(t) + (nx / long) * out, b * Math.sin(t) + (ny / long) * out];
   };
-  kit.stone.quad(corner(-12, -14), corner(12, -14), corner(12, 14), corner(-12, 14), ground, [0, 1, 0]);
+  const at = (k: number, [out, up]: [number, number]): Vec => spot(...flat(k, out), up);
+  const bearing = (k: number) => {
+    const [x, y] = flat(k, 40);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  };
+  const within = (k: number, [from, to]: [number, number]) => bearing(k) > from && bearing(k) < to;
+  const outward = (k: number): Vec => {
+    const [p, q] = [flat(k, 0), flat(k, 1)];
+    return [q[0] - p[0], 0, -(q[1] - p[1])];
+  };
+  // The northern half's front: white blocks standing out between walls of glass.
+  const block = (k: number) => k % 16 < 7;
+  const front = (k: number) => (!within(k, NORTHERN) ? 49 : block(k) ? 63 : 59);
+  const tops = (k: number) => (!within(k, NORTHERN) ? 0 : block(k) ? 28 : 25);
+  for (let k = 0; k < n; k++) {
+    const h = k + 0.5;
+    const way = outward(h);
+    const back: Vec = [-way[0], 0, -way[2]];
+    const north = within(h, NORTHERN);
+    const tunnel = within(h, TUNNEL);
+    /** A band round, from one place in the section to another. */
+    const band = (into: Solid, from: [number, number], to: [number, number], facing: Vec) => into.quad(at(k, from), at(k + 1, from), at(k + 1, to), at(k, to), ground, facing);
+    band(kit.stone, [-0.5, 0.45], [2, 0.45], [0, 1, 0]);
+    if (!tunnel) band(kit.glass, [0, 0.4], [0, 1.6], back);
+    const tiers = SEATS[north ? "north" : "south"];
+    tiers.forEach((tier, i) => {
+      if (tunnel && i < 1) return;
+      band(kit.stone, tier[0], tier[1], [back[0], 1.6, back[2]]);
+      const next = tiers[i + 1];
+      if (!next) return;
+      band(kit.glass, [next[0][0] + 2, tier[1][1] - 1], [next[0][0] + 2, next[0][1]], back); // boxes, in the shade
+      band(kit.shell, [next[0][0], next[0][1] - 1.2], [next[0][0], next[0][1] + 0.8], back); // the front of the tier above
+    });
+    // The roof: grey, edged in white.
+    band(kit.stone, [ROOF.from, ROOF.high], [ROOF.to, ROOF.low], [way[0] * 0.09, 1, way[2] * 0.09]);
+    band(kit.shell, [ROOF.from, ROOF.high - 1.3], [ROOF.from, ROOF.high + 0.3], back);
+    band(kit.shell, [ROOF.from, ROOF.high + 0.3], [ROOF.from + 1.1, ROOF.high + 0.3], [0, 1, 0]);
+    band(kit.shell, [ROOF.to, ROOF.low - 1.6], [ROOF.to, ROOF.low + 0.3], way);
+    band(kit.shell, [ROOF.to - 1.1, ROOF.low + 0.3], [ROOF.to, ROOF.low + 0.3], [0, 1, 0]);
+    if (k % 3 === 0) kit.shell.beam(at(k, [ROOF.from, ROOF.high + 0.25]), at(k, [ROOF.to, ROOF.low + 0.25]), 0.00045, 0.0005, ground);
+    // The walls outside, floor by floor.
+    const wall = front(h);
+    const solid = north && block(h);
+    const floors: [number, number, Solid][] = north
+      ? solid
+        ? [[0, 4, kit.glass], [4, 28, kit.shell]]
+        : [[0, 5, kit.glass], [5, 7.5, kit.shell], [7.5, 12, kit.glass], [12, 14, kit.shell], [14, 18.5, kit.glass], [18.5, 20.5, kit.shell], [20.5, 23.5, kit.glass], [23.5, 25, kit.shell]]
+      : [[0, 5, kit.glass], [5, 8, kit.shell], [8, 12, kit.glass], [12, 15, kit.shell], [15, 19, kit.glass], [19, 22, kit.shell], [22, 26, kit.glass], [26, 39, kit.stone]];
+    for (const [from, to, into] of floors) if (!tunnel || to > 9) band(into, [wall, tunnel ? Math.max(9, from) : from], [wall, to], way);
+    if (north) {
+      band(kit.stone, [49, tops(h)], [wall, tops(h)], [0, 1, 0]);
+      band(kit.stone, [49, 25], [49, 39], way);
+      if (solid && k % 16 > 1 && k % 16 < 5) for (const up of [8, 14, 20]) band(kit.glass, [wall + 0.3, up], [wall + 0.3, up + 3], way);
+    }
+    // Where a wall steps in or out.
+    const next = k + 1.5;
+    if (front(next) !== wall) {
+      const [near, far] = [Math.min(front(next), wall), Math.max(front(next), wall)];
+      const high = far === wall ? tops(h) : tops(next);
+      const along = at(k + 1, [0, 0]).map((v, i) => at(k, [0, 0])[i] - v) as Vec;
+      kit.stone.quad(at(k + 1, [near, 0]), at(k + 1, [far, 0]), at(k + 1, [far, high]), at(k + 1, [near, high]), ground, far === wall ? (along.map((v) => -v) as Vec) : along);
+    }
+  }
+
+  const bar = (into: Solid, k: number, from: [number, number], to: [number, number], thick: number) => into.beam(at(k, from), at(k, to), thick / 1000, thick / 1000, ground);
+  for (let k = 0; k < n; k += 3) {
+    const [low, high] = NORTHERN;
+    if (within(k, [low + 5, high - 5])) {
+      // The northern roof hangs from masts leaning out over the front.
+      const top: [number, number] = [61, 66];
+      bar(kit.shell, k, [51, 22], top, 0.95);
+      for (const to of [[27, ROOF.high + 0.3], [41, ROOF.low + 1], [56, 27]] as [number, number][]) bar(kit.shell, k, top, to, 0.28);
+      bar(kit.shell, k, [49, ROOF.low], [55, 39], 0.5);
+    } else if (!within(k, [low - 5, high + 5])) {
+      // The southern one from a triangle of steel over each of its beams.
+      const peak: [number, number] = [45, 52];
+      for (const [from, to] of [[[27, ROOF.high + 0.3], peak], [peak, [56, 40]], [[56, 40], [49, 24]], [peak, [45, ROOF.low]], [[49, ROOF.low - 1], [56, 40]]] as [[number, number], [number, number]][]) bar(kit.shell, k, from, to, 0.55);
+    }
+  }
+  // The stairs outside the southern stand, in concrete.
+  for (const [e, m, wide] of [[-5, -123, 46], [66, -106, 18], [104, -84, 16], [139, 16, 20], [-79, -96, 18]] as const) {
+    const [x, z] = place(MCG.middle[0] + e, MCG.middle[1] + m);
+    const long = Math.hypot(e, m);
+    kit.stone.block([x, z], [e / long, -m / long], [wide / 1000, 0.01, ground], [wide / 1000, 0.01, ground + 0.024], ground);
+  }
+  // The screens, in their own dark housings.
+  for (const angle of NORTHERN) {
+    const [c, d] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+    const r = 1 / Math.hypot(c / a, d / b);
+    const [x, , z] = spot(c * (r + 37), d * (r + 37), 0);
+    kit.glass.block([x, z], [c, -d], [0.031, 0.022, ground + 0.024], [0.031, 0.022, ground + 0.047], ground);
+    kit.field.block([x, z], [c, -d], [0.034, 0.025, ground + 0.047], [0.034, 0.025, ground + 0.0483], ground);
+    const [sx, , sz] = spot(c * (r + 25.6), d * (r + 25.6), 0);
+    kit.stone.block([sx, sz], [c, -d], [0.026, 0.0006, ground + 0.029], [0.026, 0.0006, ground + 0.0435], ground);
+  }
+
+  // Six light towers: a white column, and lamps in rows that fan out towards the top, leaning in over the stands.
   for (const [e, m] of LIGHTS) {
-    const away = Math.hypot(e - MCG.middle[0], m - MCG.middle[1]);
-    const [de, dn] = [(MCG.middle[0] - e) / away, (MCG.middle[1] - m) / away];
-    const [x, z] = place(e, m);
-    kit.shell.beam([x, ground, z], [x, ground + 0.076, z], 0.0032, 0.0032, ground);
-    const lamp = (across: number, up: number): Vec => {
-      const [lx, lz] = place(e - dn * across + de * (4 - up * 0.12), m + de * across + dn * (4 - up * 0.12));
-      return [lx, ground + (74 + up) / 1000, lz];
+    const [x0, y0] = [e - MCG.middle[0], m - MCG.middle[1]];
+    const away = Math.hypot(x0, y0);
+    const [ix, iy] = [-x0 / away, -y0 / away];
+    const sides = 10;
+    for (let i = 0; i < sides; i++) {
+      const round = (k: number, r: number, up: number): [Vec, Vec] => {
+        const t = (k / sides) * 2 * Math.PI;
+        return [spot(x0 + Math.cos(t) * r, y0 + Math.sin(t) * r, up), [Math.cos(t), 0, -Math.sin(t)]];
+      };
+      const [p, q, r, s] = [round(i, 1.9, 0), round(i + 1, 1.9, 0), round(i + 1, 1.2, 70.5), round(i, 1.2, 70.5)];
+      kit.shell.curved([p, q, r, p, r, s], ground);
+    }
+    /** On the face of the lamps: from -1 to 1 across, and 0 to 1 up. */
+    const lamp = (across: number, up: number, off = 0): Vec => {
+      const half = 2.6 + 5.4 * up;
+      const lean = 1.4 + 3.6 * up + off - 1.6 * across * across * (0.4 + 0.6 * up); // its face is rounded
+      return spot(x0 + ix * lean - iy * across * half, y0 + iy * lean + ix * across * half, 69.5 + 15.5 * up);
     };
-    kit.shell.quad(lamp(-9, -5), lamp(9, -5), lamp(9, 11), lamp(-9, 11), ground, [de, 0.3, -dn]);
+    const [rows, cells] = [6, 6];
+    for (let i = 0; i < rows; i++)
+      for (let c = 0; c < cells; c++) {
+        const [l, r] = [c, c + 1].map((v) => (v / cells) * 2 - 1);
+        const [low, high] = [(i + 0.12) / rows, (i + 0.72) / rows];
+        kit.shell.quad(lamp(l, low), lamp(r, low), lamp(r, high), lamp(l, high), ground, [ix, 0.4, -iy]);
+      }
+    for (const across of [-1, -0.34, 0.34, 1]) kit.stone.beam(lamp(across * 0.98, 0, -0.5), lamp(across * 0.98, 1, -0.5), 0.0004, 0.0004, ground);
+  }
+
+  // The field: mown in stripes, with its lines wider than they are, so that they show.
+  const stripes = 28;
+  for (let i = 0; i < stripes; i++) {
+    const [p, q] = [i, i + 1].map((v) => -a + (2 * a * v) / stripes);
+    const [r, t] = [p, q].map((x) => b * Math.sqrt(Math.max(0, 1 - (x / a) ** 2)));
+    kit.field.quad(spot(p, -r, 0.5), spot(q, -t, 0.5), spot(q, t, 0.5), spot(p, r, 0.5), ground, i % 2 ? [0, 1, 0] : [0.24, 1, 0.24]);
+  }
+  /** A line through these places on the grass, joined at its corners. */
+  const line = (points: [number, number][], wide = 0.75) => {
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [[px, py], [qx, qy]] = [points[i], points[i + 1]];
+      const long = Math.hypot(qx - px, qy - py) || 1;
+      const [ux, uy] = [((qx - px) / long) * (wide / 2), ((qy - py) / long) * (wide / 2)];
+      kit.shell.quad(spot(px - ux - uy, py - uy + ux, 0.8), spot(qx + ux - uy, qy + uy + ux, 0.8), spot(qx + ux + uy, qy + uy - ux, 0.8), spot(px - ux + uy, py - uy - ux, 0.8), ground, [0, 1, 0]);
+    }
+  };
+  const circle = (r: number, m: number) => Array.from({ length: m + 1 }, (_, i) => [r * Math.cos((i / m) * 2 * Math.PI), r * Math.sin((i / m) * 2 * Math.PI)] as [number, number]);
+  const { long, wide, square, arc, goal, behind } = GRASS;
+  line(circle(1, 96).map(([x, y]) => [x * long, y * wide]));
+  line([[-square, -square], [square, -square], [square, square], [-square, square], [-square, -square]]);
+  line(circle(5, 28), 0.6);
+  line(circle(1.5, 14), 0.5);
+  line([[0, -7], [0, 7]], 0.5);
+  for (const end of [-1, 1]) {
+    // Fifty metres from the goal, as far as the boundary each side.
+    const reach = Array.from({ length: 65 }, (_, i) => ((i / 64) * 2 - 1) * (Math.PI / 2)).map((t) => [end * (long - arc * Math.cos(t)), arc * Math.sin(t)] as [number, number]);
+    line(reach.filter(([x, y]) => Math.hypot(x / long, y / wide) < 1));
+    line([[end * long, -goal], [end * (long - 9), -goal], [end * (long - 9), goal], [end * long, goal]], 0.6);
+    line([[end * long, -behind], [end * long, behind]], 0.6);
+    for (const [y, tall] of [[goal, 16], [behind, 10]]) for (const side of [-1, 1]) kit.shell.beam(spot(end * long, y * side, 0.5), spot(end * long, y * side, tall), 0.00045, 0.00045, ground);
   }
 }
