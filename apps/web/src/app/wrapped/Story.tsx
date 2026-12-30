@@ -262,7 +262,7 @@ export default function Story({
       : cityPlace !== null
       ? theme.fullMaps ? "Routes in" : "My routes in"
       : slide === "buildflow" // follows on from "This was my 2026 in running"
-        ? atRuns ? "Every run that got me there" : `How my ${data.year} added up`
+        ? atRuns ? "Every run that got me there" : `How my ${data.year} stacked up`
       : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
 
   function replay() {
@@ -316,7 +316,7 @@ export default function Story({
       </div>
 
       {/* Outside the slide, so it stays put while slides change. */}
-      {title && <p key={slide === "buildflow" ? title : ""} className={`${styles.kicker} ${styles.title} ${slide === "buildflow" ? styles.titleIn : ""} ${slide === "bestrace" ? styles.titleLate : ""}`}>{title}</p>}
+      {title && <p key={slide === "buildflow" ? title : ""} className={`${styles.kicker} ${styles.title} ${slide !== "buildflow" ? "" : !atRuns && data.previous_days.length > 0 ? styles.titleBig : styles.titleIn} ${slide === "bestrace" ? styles.titleLate : ""}`}>{title}</p>}
       {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
       <section ref={sectionRef} className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
         {slide === "intro" && (

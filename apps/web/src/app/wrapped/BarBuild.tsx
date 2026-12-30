@@ -23,8 +23,9 @@ const FIRST_DELAY = 900;
 // The ending: the wave and big total, then the result against last year.
 // The celebration's own steps are timed in the stylesheet (.chartCheer, .cheer) to fit CHEER_MS.
 const CHEER_MS = 4100;
-// The opening: the two years on the start line and their race, 6 seconds in all, then a look at the result.
-const OPENING_READY_MS = 800;
+// The opening: the heading, large, settling into place (as .titleBig in the stylesheet), then the two years on the start
+// line, their race, and a look at the result.
+const OPENING_READY_MS = 2800;
 const OPENING_RACE_MS = 5200;
 const RESULT_MS = 2000;
 const CLEAR_MS = 700; // and their lines fading away, before the runs
@@ -242,7 +243,8 @@ export default function BarBuild({ data, onDone, onLeft, onRuns }: { data: Wrapp
   }
 
   return (
-    <div className={styles.build} onClick={onClick}>
+    // During the opening there's no total yet: the comparison moves up and the chart is taller. Both ease back as it ends.
+    <div className={`${styles.build} ${!opened && opening !== "clearing" ? styles.buildOpening : ""} ${opening === "ready" ? styles.buildArriving : ""}`} onClick={onClick}>
       <header className={styles.buildHead}>
         <div className={`${styles.buildTotal} ${ending === "cheer" ? styles.totalAway : opened ? "" : styles.totalWaiting}`}>
           <span className={styles.num}>{fmtNumber(totalKm)}</span>

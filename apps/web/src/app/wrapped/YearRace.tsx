@@ -129,12 +129,15 @@ export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; pha
     </span>
   );
   const finalScore = score(data.totals.km, data.previous_year?.km ?? 0);
+  // Green for more than by this time last year, red for less.
+  const lead = !live ? total : phase === "ready" || Math.abs(gap) < 0.5 ? 0 : gap;
+  const tone = lead > 0 ? styles.ahead : lead < 0 ? styles.behind : "";
   return (
     <div className={`${styles.ticker} ${styles.tickerDone} ${styles.tickerBare}`} data-year-card>
       {/* The hidden result, the longest text it will show, keeps the card one size throughout. */}
       <span className={styles.tickerTag}>Compared with {last}</span>
       <span className={styles.sized}>
-        <strong className={`${styles.tickerName} ${styles.num} ${live ? "" : styles.resultPop}`}>
+        <strong className={`${styles.tickerName} ${styles.num} ${live ? "" : styles.resultPop} ${tone}`}>
           {!live ? result : phase === "ready" ? "From 1 January" : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
         </strong>
         {live && (

@@ -220,7 +220,14 @@
 
 /* On slides: fixed in place, above a gap the slide leaves for it. */
 .title { position: absolute; z-index: 3; top: 68px; left: clamp(16px, 4cqw, 48px); margin: 0; pointer-events: none; }
-.titleIn { animation: reveal 0.5s ease; }
+.titleIn { animation: titleIn 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes titleIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* The first heading arrives large in the middle of the slide, then settles to its usual size and place. */
+.titleBig { right: 16px; text-wrap: balance; animation: titleBig 2.3s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
+@keyframes titleBig {
+  0% { opacity: 0; top: 36%; font-size: clamp(46px, 14cqw, 104px); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
+  14%, 68% { opacity: 1; top: 34%; font-size: clamp(46px, 14cqw, 104px); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
+}
 .slide.titled { padding-top: 37px; }
 
 /* A flag and its place. */
@@ -678,7 +685,10 @@
 .sized { display: grid; }
 .sized > * { grid-area: 1 / 1; min-width: 0; }
 .sized > [aria-hidden] { visibility: hidden; display: grid; }
-.yearScore .scoreNow { color: var(--good); }
+.yearScore .scoreNow { color: var(--ink); }
+.ahead { color: var(--good); }
+.behind { color: #ff6b6b; }
+[data-skin="pro"] .behind { color: #c0362c; }
 .yearScore .scoreBefore { color: var(--muted); }
 
 /* ---------- Race pause (chart keeps its colour) ---------- */
@@ -1940,3 +1950,12 @@
     :is([data-skin="road"], [data-skin="midnight"]) .cityMap .scaleBar { bottom: calc(var(--rows) * 22px + 74px); }
   }
 }
+
+/* The opening of the stacking slide: no room kept for the total, and the comparison and chart wait for the heading. */
+.buildHead { max-height: 90px; transition: max-height 0.7s ease; }
+.tickerWrap { transition: height 0.7s ease, margin-top 0.7s ease; }
+.buildOpening .buildHead { max-height: 0; overflow: hidden; }
+.buildOpening .tickerWrap { height: 76px; margin-top: 2px; }
+.buildArriving :is(.tickerWrap, .chart, .buildFoot) { animation: reveal 0.5s ease 2s backwards; }
+/* Falling runs pass behind the total and the run's details, which keep a little of the background around the letters. */
+.buildHead, .tickerWrap { position: relative; z-index: 3; text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg); }
