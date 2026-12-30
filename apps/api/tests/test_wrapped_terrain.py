@@ -10,7 +10,7 @@ import numpy as np
 from shapely.geometry import LineString, box
 
 from app.wrapped.cities import CITIES, city_in, surveyed
-from app.wrapped.terrain import HEART_M, _heart, _out_of_date, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.terrain import HEART_M, _heart, _out_of_date, run_along, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -134,9 +134,25 @@ class TerrainTests(unittest.TestCase):
         # Only a map with one on it is put together again.
         self.assertEqual((city_in(whole), city_in((-33.9, 151.1, -33.8, 151.3)), set(CITIES)), ("melbourne", None, {"melbourne"}))
         here, across = [[50.45, 30.5], [50.46, 30.51]], [[50.4, 30.4], [50.5, 30.6]]
-        self.assertTrue(_out_of_date({"kind": "town", "version": 6, "bounds": list(whole), "points": here}))
-        self.assertFalse(_out_of_date({"kind": "town", "version": 5, "bounds": [50.4, 30.4, 50.5, 30.6], "points": here}))
-        self.assertTrue(_out_of_date({"kind": "town", "version": 5, "bounds": [50.4, 30.4, 50.5, 30.6], "points": across}))  # its middle is in full now
+        self.assertTrue(_out_of_date({"kind": "town", "version": 7, "bounds": list(whole), "points": here}))
+        self.assertFalse(_out_of_date({"kind": "town", "version": 6, "bounds": [50.4, 30.4, 50.5, 30.6], "points": here}))
+        self.assertTrue(_out_of_date({"kind": "town", "version": 6, "bounds": [50.4, 30.4, 50.5, 30.6], "points": across}))  # its middle is in full now
+
+    def test_only_streets_run_along_are_named(self):
+        m = 1 / 111_195
+        run = [[i * 12 * m, 0.0, i * 12] for i in range(100)]  # north for 1.2 km
+        line = lambda *p: LineString([(x * m, y * m) for x, y in p])  # noqa: E731
+        streets = {
+            "Under it": [line((4, -50), (4, 700)), line((4, 700), (4, 1300))],
+            "Beside it": [line((13, -50), (13, 1300))],  # near enough, but there's a nearer one
+            "Over it": [line((-400, 600), (400, 600))],
+            "Off it": [line((40, 0), (40, 1200))],
+        }
+        went = run_along(run, streets, 1.0)
+        self.assertEqual(set(went), {"Under it"})
+        self.assertAlmostEqual(went["Under it"][0], 1200, delta=15)
+        self.assertAlmostEqual(went["Under it"][1].x, 0)  # its name goes on the run
+        self.assertEqual(run_along(run, {}, 1.0), {})
 
     def test_a_citys_middle_is_where_its_towers_stand_together(self):
         kx = float(np.cos(np.radians(-33.87)))

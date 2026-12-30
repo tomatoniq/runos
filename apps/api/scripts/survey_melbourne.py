@@ -1,10 +1,15 @@
 """Makes app/wrapped/surveys/melbourne.json.gz: the middle of Melbourne as surveyed, each building in its real steps.
 
     curl -G 'https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints/exports/json' \
-        --data-urlencode 'where=in_bbox(geo_point_2d, -37.8320, 144.9360, -37.8045, 144.9775)' -o survey.json
-    python scripts/survey_melbourne.py survey.json app/wrapped/surveys/melbourne.json.gz
+        --data-urlencode 'where=in_bbox(geo_point_2d, -37.8600, 144.9360, -37.8045, 144.9900)' -o survey.json
+    python scripts/survey_melbourne.py survey.json app/wrapped/surveys/melbourne.json.gz streets.json microsoft.jsonl
 
-2023 Building Footprints, City of Melbourne, CC BY 4.0. Only what can be made out from the air is kept.
+2023 Building Footprints, City of Melbourne, CC BY 4.0. Only what can be made out from the air is kept, and south of the
+Domain only what's near St Kilda Road.
+
+The last two are for buildings along STREETS (see cities.py) that the open map has no height for: what it has there (Overpass,
+`out body geom`), and Microsoft's Global ML Building Footprints (ODbL). Those have low buildings right and make tall ones far too
+low, by much the same amount each time, going by the ones whose height is known. So that's put right, as well as it can be.
 """
 
 import collections
@@ -15,8 +20,10 @@ import sys
 import zlib
 
 from shapely.affinity import scale
-from shapely.geometry import Polygon, shape
+from shapely.geometry import LineString, Point, Polygon, shape
+from shapely.strtree import STRtree
 
+from app.wrapped.cities import CITIES, STREETS
 from app.wrapped.tracks import encode
 
 FLAT, SLOPING, POINTED = 0, 1, 2  # roofs
@@ -41,9 +48,49 @@ LEAST_M = 6.0  # lower buildings than this aren't worth drawing
 M = 111_195
 
 
-def main(source: str, target: str) -> None:
+# What Microsoft says, and the middle height of the buildings it says that of.
+REALLY = [(0, 4), (5, 6), (8, 10), (10, 14), (12, 22), (14.5, 31), (17.5, 34), (21, 45), (26, 55), (60, 110)]
+TOWERS = {"apartments", "office", "hotel", "commercial", "residential"}
+SOUTH = -37.8320
+NEAR_M = 320.0
+
+
+def really(said: float) -> float:
+    for (a, low), (b, high) in zip(REALLY, REALLY[1:]):
+        if said <= b:
+            return low + (high - low) * (said - a) / (b - a)
+    return said
+
+
+def sizes(streets: str, microsoft: str) -> dict[str, float]:
+    """Heights for the buildings on the open map that have none, by their number there."""
+    said = [json.loads(line) for line in open(microsoft)]
+    said = [(shape(f["geometry"]), f["properties"]["height"]) for f in said if f["properties"]["height"] > 0]
+    said = [(p, h) for p, h in said if p.is_valid]
+    tree = STRtree([p for p, _ in said])
+    out = {}
+    for el in json.load(open(streets))["elements"]:
+        tags, line = el["tags"], [(p["lon"], p["lat"]) for p in el.get("geometry") or [] if p]
+        if not tags.get("building") or tags.get("height") or tags.get("building:levels") or len(line) < 4:
+            continue
+        outline = Polygon(line)
+        if not outline.is_valid:
+            continue
+        on = [(said[i][0].intersection(outline).area, said[i][1]) for i in tree.query(outline)]
+        whole = sum(a for a, _ in on)
+        if whole > 0.35 * outline.area:
+            height = sum(a * h for a, h in on) / whole
+            out[str(el["id"])] = round(really(height) if tags["building"] in TOWERS else max(4.0, height * 1.15), 1)
+    return out
+
+
+def main(source: str, target: str, streets: str = "", microsoft: str = "") -> None:
+    road = LineString([(lng, lat) for lat, lng in STREETS["melbourne"][0][1]])
     by: dict[str, list[dict]] = collections.defaultdict(list)
     for row in json.load(open(source)):
+        at = row["geo_point_2d"]
+        if at["lat"] < SOUTH and road.distance(Point(at["lon"], at["lat"])) * M > NEAR_M:
+            continue
         if row["footprint_type"] == "Structure" and row["geo_shape"]:
             by[row["structure_id"]].append(row)
     out: list[list] = []
@@ -79,10 +126,10 @@ def main(source: str, target: str) -> None:
                 for (a, _), (b, share) in zip([(round(tall, 1), 1.0), *TOPS[which]], TOPS[which]):
                     out.append([encode((y, x) for x, y in scale(whole.convex_hull.simplify(fine / M), share, share).exterior.coords), b, a, FLAT, look])
     out.sort(key=lambda b: -b[1])
-    body = {"credit": "City of Melbourne", "box": [-37.8320, 144.9360, -37.8045, 144.9775], "buildings": out}
+    body = {"credit": "City of Melbourne", "box": CITIES["melbourne"], "buildings": out, "sizes": sizes(streets, microsoft) if microsoft else {}}
     with open(target, "wb") as f, gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as z:
         z.write(json.dumps(body, separators=(",", ":")).encode())
-    print(len(out), "pieces of", len(by), "buildings")
+    print(len(out), "pieces of", len(by), "buildings, and", len(body["sizes"]), "sizes")
 
 
 if __name__ == "__main__":
