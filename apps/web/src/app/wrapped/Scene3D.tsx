@@ -22,8 +22,9 @@ export const scene3dMs = (kind: Scene["kind"]) => ARRIVE_MS + RUN_MS[kind] + LEA
 const SHOTS = {
   trail: { yaw: 0.45, pitch: 0.62, close: 0.62, swing: 2.6, follow: 0.7 },
   town: { yaw: 0.35, pitch: 0.72, close: 0.6, swing: -1.5, follow: 0.75 },
+  city: { yaw: 0.35, pitch: 0.62, close: 0.34, swing: -1.5, follow: 0.92 }, // a long way across: closer in, or there's nothing to see
 };
-const MOST_NAMES = { trail: 7, town: 5 };
+const MOST_NAMES = { trail: 7, town: 6 };
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -131,7 +132,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       return scene.points.reduce((least, p, i) => (i % 6 ? least : Math.min(least, Math.hypot(p[0] - lat, (p[1] - lng) * k) * 111.2)), Infinity);
     };
     const list = scene.names.map((n) => ({ ...n, name: n.name.replace(/^Mount /, "Mt "), away: near(n.lat, n.lng) }));
-    if (!trail) return list.filter((n) => n.away < 0.4);
+    if (!trail) return list.filter((n) => n.away < (n.kind === "landmark" ? 3 : 0.4));
     const highest = Math.max(...list.map((n) => (n.kind === "peak" ? (n.ele ?? 0) : 0)));
     // Villages before most peaks, but the roof of it all before anything.
     const worth = (n: (typeof list)[number]) => (n.kind === "place" ? 2.4 : n.ele === highest ? 9 : (n.ele ?? 0) / 1000) - n.away * 0.35;
@@ -149,9 +150,9 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       onLeft?.(0);
       return;
     }
-    const shot = SHOTS[scene.kind];
+    const shot = SHOTS[scene.kind === "town" && world.reach > 2.5 ? "city" : scene.kind];
     const runMs = RUN_MS[scene.kind];
-    const track = scene.points.map((p) => world.place(p[0], p[1]));
+    const track = world.track;
     const at = (m: number) => {
       const i = Math.min(scene.points.length - 1.001, (Math.max(0, m) / length) * (scene.points.length - 1)); // they're evenly spaced
       const [a, t] = [Math.floor(i), i % 1];
@@ -164,7 +165,10 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       return sum as [number, number, number];
     };
     const marks = [...over.children] as HTMLElement[];
-    const spots = names.map((n) => world.place(n.lat, n.lng));
+    const spots = names.map((n) => {
+      const [x, y, z] = world.place(n.lat, n.lng);
+      return [x, y + ((n.tall ?? 0) / 1000) * world.up, z] as [number, number, number];
+    });
     const [dot, start] = marks.splice(names.length, 2);
     let sizes: [number, number][] = [];
     const measure = () => {

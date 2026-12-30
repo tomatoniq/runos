@@ -21,7 +21,9 @@ from uuid import UUID
 
 import numpy as np
 import requests
-from shapely.geometry import LineString, Polygon, box
+from shapely import STRtree
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import linemerge
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, Athlete, RunTerrain
@@ -46,6 +48,14 @@ TALLER_THAN = (0, 4, 8, 15)  # storeys: where there are too many buildings, only
 HILLY_M = 260.0  # between the lowest and highest ground: more than this is country worth seeing
 MIN_3D_KM = 1.0
 BUILD_TIMEOUT_S = 240
+TOWN_VERSION = 3  # towns kept before this have no bridges, and are put together again
+MOST_BRIDGES = 260
+WIDTHS_M = {0: 14.0, 1: 9.0, 2: 4.0}  # by kind of road
+LANDMARKS = [  # drawn by hand (see structures3d.ts), and always named
+    ("harbour-bridge", "Sydney Harbour Bridge", -33.85222, 151.21056, 134),
+    ("opera-house", "Sydney Opera House", -33.8568, 151.2152, 67),
+]
+ON_BRIDGE_M = 22.0  # from its middle, GPS being what it is among tall buildings and steel
 TOWN_GRID = 150
 TOWN_MARGIN = 0.12
 TOWN_MIN_MARGIN_KM = 0.25
@@ -237,6 +247,62 @@ def _taller(storeys: int) -> str:
     return f'["building:levels"~"^({ones}|{more})$"]'
 
 
+def bridges(spans: dict[tuple[Any, ...], list[LineString]], shapes: dict[tuple[Any, ...], str], points: list[list[float | None]], kx: float, close: bool) -> dict[str, Any]:
+    """Each bridge whole ([line, width in metres, how it's built]), and which stretches of the run went over which.
+
+    ``over`` is [first point, last point, bridge]. The map has a bridge in pieces, one for each change of lane.
+    """
+    metre = 1 / 111_195
+    whole: list[tuple[LineString, float, str, str]] = []
+    for key, parts in spans.items():
+        joined = linemerge(parts) if len(parts) > 1 else parts[0]
+        for g in getattr(joined, "geoms", [joined]):
+            if g.length > 12 * metre:
+                whole.append((g, WIDTHS_M[key[0]], shapes.get(key, ""), key[1]))
+    tree = STRtree([w[0] for w in whole]) if whole else None
+    at = [Point(p[1] * kx, p[0]) for p in points]
+    # For each point, the nearest bridge that runs the way the runner is going. One that crosses it is overhead or underfoot.
+    on: list[int | None] = []
+    for i, here in enumerate(at):
+        a, b = at[max(0, i - 1)], at[min(len(at) - 1, i + 1)]
+        way = math.atan2(b.y - a.y, b.x - a.x)
+        best, least = None, ON_BRIDGE_M * metre
+        for j in tree.query(here.buffer(least)) if tree is not None else []:
+            line = whole[int(j)][0]
+            away = line.distance(here)
+            if away > least:
+                continue
+            s = line.project(here)
+            c, d = line.interpolate(max(0, s - 8 * metre)), line.interpolate(min(line.length, s + 8 * metre))
+            turn = abs((math.atan2(d.y - c.y, d.x - c.x) - way + math.pi / 2) % math.pi - math.pi / 2)
+            if turn < math.radians(35):
+                best, least = int(j), away
+        on.append(best)
+    over: list[list[int]] = []
+    i = 0
+    while i < len(on):
+        j = i
+        while j + 1 < len(on) and on[j + 1] == on[i]:
+            j += 1
+        if on[i] is not None:
+            # Beside one for most of its length is on it. A few points at its end are somebody passing by.
+            line = whole[on[i]][0]
+            went = abs(line.project(at[j]) - line.project(at[i])) + (points[1][2] - points[0][2]) * metre
+            if went > min(0.45 * line.length, 150 * metre):
+                over.append([i, j, on[i]])
+        i = j + 1
+    used = {o[2] for o in over}
+    least_m = 18 if close else 110
+    order = sorted((k for k in range(len(whole)) if k in used or whole[k][0].length > least_m * metre), key=lambda k: (k not in used, -whole[k][0].length))[:MOST_BRIDGES]
+    place = {k: n for n, k in enumerate(order)}
+    names = {whole[k][3]: whole[k][0].interpolate(0.5, normalized=True) for k in used if whole[k][3] and whole[k][0].length > 60 * metre}
+    return {
+        "bridges": [[encode((y, x / kx) for x, y in whole[k][0].simplify(2 * metre).coords), whole[k][1], whole[k][2]] for k in order],
+        "over": [[i, j, place[k]] for i, j, k in over if k in place],
+        "names": list(names.items()),
+    }
+
+
 def town(bounds: tuple[float, float, float, float], points: list[list[float | None]], close: bool = True) -> dict[str, Any]:
     """Streets, buildings, water and names in the box."""
     south, west, north, east = bounds
@@ -247,6 +313,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     found = _overpass(
         "[out:json][timeout:80];("
         f'{buildings_too}way["highway"{streets_too}]{where};'
+        f'way["highway"]["bridge"]["bridge"!="no"]{where};way["railway"~"^(rail|light_rail|subway)$"]["bridge"]["bridge"!="no"]{where};'
         f'way["railway"="rail"]{where};way["waterway"="river"]{where};'
         f'way["natural"="water"]{where};relation["natural"="water"]{where};'
         f'node["place"~"^({"quarter|neighbourhood|suburb|square|village|hamlet" if close else "town|suburb|village"})$"]["name"]{where};'
@@ -260,6 +327,8 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     buildings: list[list[Any]] = []
     names: list[dict[str, Any]] = []
     streets: dict[str, list[LineString]] = {}
+    spans: dict[tuple[Any, ...], list[LineString]] = {}
+    shapes: dict[tuple[Any, ...], str] = {}
     for el in found:
         tags = el.get("tags") or {}
         if el["type"] == "node":
@@ -279,6 +348,14 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
                 if isinstance(outline, Polygon) and len(outline.exterior.coords) >= 4:
                     buildings.append([encode((y, x) for x, y in outline.exterior.coords), round(_storeys(tags, m2), 1)])
         elif len(line) > 1 and (tags.get("highway") in ROADS or tags.get("railway")):
+            if tags.get("bridge", "no") != "no":
+                kind = ROADS.get(tags.get("highway", ""), 0)
+                key = (kind, tags.get("name") or tags.get("bridge:name") or "")
+                spans.setdefault(key, []).append(LineString([(x * kx, y) for x, y in line]))
+                if tags.get("bridge:structure"):
+                    shapes[key] = tags["bridge:structure"]
+            if not close and ROADS.get(tags.get("highway", ""), 0) == 2:
+                continue  # it was only asked for as a bridge
             cut = LineString(line).intersection(area)
             for g in getattr(cut, "geoms", [cut]):
                 if not isinstance(g, LineString) or g.is_empty:
@@ -300,8 +377,16 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         best = max(getattr(best, "geoms", [best]), key=lambda g: g.length)
         spot = best.interpolate(0.5, normalized=True)
         names.append({"name": name, "lat": round(spot.y, 6), "lng": round(spot.x / kx, 6), "ele": None, "kind": "street"})
+    landmarks = [mark for mark in LANDMARKS if south < mark[2] < north and west < mark[3] < east]
+    crossings = bridges(spans, shapes, points, kx, close)
+    for _, name, lat, lng, tall in reversed(landmarks):
+        names.insert(0, {"name": name, "lat": lat, "lng": lng, "ele": None, "kind": "landmark", "tall": tall})
+    for name, spot in crossings.pop("names"):
+        if landmarks and metres((spot.y, spot.x / kx), (LANDMARKS[0][2], LANDMARKS[0][3])) < 900:
+            continue  # the roads over it have names of their own
+        names.append({"name": name, "lat": round(spot.y, 6), "lng": round(spot.x / kx, 6), "ele": None, "kind": "bridge"})
     water = build_water([el for el in found if (el.get("tags") or {}).get("natural") == "water" or (el.get("tags") or {}).get("waterway")], bounds)
-    return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": buildings}
+    return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": buildings, "landmarks": [mark[0] for mark in landmarks], **crossings}
 
 
 def course(streams: dict[str, list], gain_m: float | None) -> list[list[float | None]]:
@@ -383,6 +468,7 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
     packed = np.clip((grid - low) * 10, 0, 65535).astype("<u2")
     return {
         "kind": "trail" if trail else "town",
+        "version": TOWN_VERSION,
         "bounds": bounds,
         "cols": packed.shape[1],
         "rows": packed.shape[0],
@@ -393,16 +479,21 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
     }
 
 
+def _out_of_date(data: dict[str, Any]) -> bool:
+    return data.get("kind") == "town" and data.get("version", 1) < TOWN_VERSION
+
+
 def _build(athlete_id: Any, activity_id: UUID, trail: bool) -> None:
     """Puts one together and keeps it."""
     with SessionLocal() as db:
-        if db.get(RunTerrain, activity_id) is not None:
+        stored = db.get(RunTerrain, activity_id)
+        if stored is not None and not _out_of_date(stored.data):
             return
         client, activity = _client(db, athlete_id), db.get(Activity, activity_id)
         if client is None or activity is None:
             raise ValueError("Nothing to build from.")
-        points = course(client.get_streams(str((activity.source_data or {}).get("id")), STREAMS), activity.elevation_gain_meters)
-        db.add(RunTerrain(activity_id=activity_id, data=build_scene(points, trail), fetched_at=datetime.now(timezone.utc)))
+        points = stored.data["points"] if stored is not None else course(client.get_streams(str((activity.source_data or {}).get("id")), STREAMS), activity.elevation_gain_meters)
+        db.merge(RunTerrain(activity_id=activity_id, data=build_scene(points, trail), fetched_at=datetime.now(timezone.utc)))
         db.commit()
 
 
@@ -434,7 +525,7 @@ def load_scene(db: Session, athlete: Athlete, activity_id: UUID) -> dict[str, An
     if run is None:
         return None
     stored = db.get(RunTerrain, activity_id)
-    if stored is None:
+    if stored is None or _out_of_date(stored.data):
         if activity_id in _failed:
             _failed.discard(activity_id)
             raise ValueError("It couldn't be built.")

@@ -1,3 +1,5 @@
+import { Bridge, dress, HARBOUR, harbourBridge, OPERA, operaHouse, Solid, type Vec } from "./structures3d";
+
 /**
  * Draws a piece of country in 3D: a grey block of ground with contours, water, streets and buildings, and a run over it.
  * Plain WebGL 2, as one kind of scene doesn't need a library. Distances are in km: x east, y up, z south, from the middle.
@@ -16,20 +18,22 @@ export type Scene = {
   areas: string[][]; // water, as encoded rings
   rivers: string[];
   streams: string[];
-  names: { name: string; lat: number; lng: number; ele: number | null; kind: "peak" | "place" | "street" }[];
+  names: { name: string; lat: number; lng: number; ele: number | null; kind: "peak" | "place" | "street" | "bridge" | "landmark"; tall?: number }[];
   roads?: [number, string][]; // 0 main, 1 street, 2 path
   rails?: string[];
   buildings?: [string, number][]; // outline and height in metres
+  bridges?: [string, number, string][]; // line, width in metres and how it's built
+  over?: [number, number, number][]; // first point, last point and the bridge they're on
+  landmarks?: string[];
 };
 
 export type Colours = { ground: RGB; low: RGB; high: RGB; ink: RGB; water: RGB; road: RGB; building: RGB; trace: RGB };
 export type RGB = [number, number, number]; // 0 to 1
 export type View = { yaw: number; pitch: number; distance: number; target: [number, number, number]; metres: number; rise: number };
-type Vec = [number, number, number];
 
 const FIELD = (34 * Math.PI) / 180; // of view, up and down
 const TEXTURE = 2048;
-const STOREYS = 1.5; // buildings are drawn this much taller, or a town would be a floor plan
+const STOREYS = 1.5; // buildings are drawn at least this much taller
 
 /** Google encoded polyline -> [lat, lng] pairs. */
 export function decodeLine(line: string): [number, number][] {
@@ -129,6 +133,8 @@ export class World {
   readonly centre: Vec; // of the course
   readonly reach: number; // km from there to its furthest point
   readonly lift: number;
+  readonly up: number; // how much buildings and bridges are stretched
+  readonly track: Vec[]; // the run, over the ground and its bridges
   private gl: WebGL2RenderingContext;
   private grid: Float32Array; // heights in world units
   private see = new Float32Array(16);
@@ -158,10 +164,14 @@ export class World {
     const [cx, cz] = [mid(xs), mid(zs)];
     this.centre = [cx, this.height(cx, cz), cz];
     this.reach = track.reduce((far, p) => Math.max(far, Math.hypot(p[0] - cx, p[2] - cz)), 0.1);
-    this.lift = this.reach * 0.006;
+    this.lift = scene.kind === "trail" ? this.reach * 0.006 : Math.min(0.007, this.reach * 0.006); // on a town's streets and decks, not over them
+    // Taller still from further off, or a city would be a floor plan.
+    this.up = STOREYS * Math.min(1.7, Math.max(1, this.reach / 1.5));
     this.programs = { ground: this.program(GROUND_VS, GROUND_FS), block: this.program(BLOCK_VS, BLOCK_FS), run: this.program(RUN_VS, RUN_FS) };
     this.buildGround();
     if (scene.buildings?.length) this.buildBlocks();
+    this.track = track;
+    if (scene.bridges?.length || scene.landmarks?.length) this.buildBridges();
     this.buildRun(track);
     this.buildDrape();
   }
@@ -279,7 +289,7 @@ export class World {
       if (ring.length < 3) continue;
       if (ring.some((p) => Math.abs(p[0]) > this.size[0] / 2 || Math.abs(p[2]) > this.size[1] / 2)) continue; // hanging over the edge
       const foot = ring.reduce((low, p) => Math.min(low, p[1]), Infinity) - 0.002;
-      const tall = (metres / 1000) * STOREYS * Math.min(4, Math.max(1, this.reach / 1.5)) + 0.002; // taller still from further off
+      const tall = (metres / 1000) * this.up + 0.002;
       const top = foot + tall;
       const flat = ring.map((p) => [p[0], p[2]] as [number, number]);
       const area = flat.reduce((sum, [x, y], i) => sum + x * flat[(i + 1) % flat.length][1] - flat[(i + 1) % flat.length][0] * y, 0);
@@ -291,6 +301,62 @@ export class World {
       for (const i of triangles(flat)) out.push(ring[i][0], top, ring[i][2], 0, 1, 0, tall);
     }
     this.mesh("blocks", this.programs.block.program, new Float32Array(out), [["at", 3], ["normal", 3], ["above", 1]]);
+  }
+
+  private buildBridges() {
+    const { scene, reach, up } = this;
+    const [solid, marks] = [new Solid(), new Solid()];
+    const ground = (x: number, z: number) => this.height(x, z);
+    const inside = ([x, z]: [number, number]) => Math.abs(x) < this.size[0] / 2 && Math.abs(z) < this.size[1] / 2;
+    const thin = Math.max(0.0025, reach * 0.0022);
+    const harbour = scene.landmarks?.includes("harbour-bridge") ? this.place(HARBOUR.lat, HARBOUR.lng) : null;
+    const all = (scene.bridges ?? []).map(([line, metres, how]) => {
+      const flat = decodeLine(line).map(([lat, lng]) => this.place(lat, lng)).map((p) => [p[0], p[2]] as [number, number]);
+      return { flat, how, wide: Math.max(metres / 1000, reach * 0.003) };
+    });
+    // Each road, railway and path over the Harbour Bridge is a bridge of its own on the map: the longest stands for all.
+    const near = harbour ? all.map((b) => new Bridge(b.flat, 0.01, [0, 0], 0, 1)).map((b) => (b.nearest(harbour[0], harbour[2]).away < 0.05 && b.length > 0.4 ? b.length : 0)) : [];
+    const main = near.length && Math.max(...near) > 0 ? near.indexOf(Math.max(...near)) : -1;
+    const built = all.map(({ flat, how, wide }, i) => {
+      if ((near[i] && i !== main) || !flat.every(inside)) return null;
+      const ends = [flat[0], flat[flat.length - 1]].map(([x, z]) => ground(x, z)) as [number, number];
+      const long = new Bridge(flat, wide, ends, 0, 1).length;
+      const clear = i === main ? HARBOUR.deck : long < 0.06 ? 4 : long < 0.2 ? 6 : long < 0.6 ? 11 : 15;
+      const bridge = new Bridge(flat, i === main ? Math.max(HARBOUR.wide / 1000, reach * 0.006) : wide, ends, (clear / 1000) * up, Math.min(long * 0.35, 0.3));
+      const thick = i === main ? thin * 1.4 : Math.min(thin * 1.2, (clear / 1000) * up * 0.4);
+      const mid = i === main && harbour ? bridge.nearest(harbour[0], harbour[2]).s : 0;
+      bridge.build(solid, ground, thick, Math.max(0.05, reach * 0.02), i === main ? [mid - HARBOUR.half / 1000, mid + HARBOUR.half / 1000] : undefined);
+      if (i === main && harbour) harbourBridge(marks, bridge, mid, up, thin * 1.5, harbour[1]);
+      else if (long > 0.15 && /arch|suspension|cable/.test(how)) dress(solid, bridge, how, up, thin, ends[0]);
+      return bridge;
+    });
+    if (scene.landmarks?.includes("opera-house")) {
+      const at = this.place(OPERA.lat, OPERA.lng);
+      const big = Math.min(1.7, Math.max(1, reach / 4)); // or it would be a speck
+      operaHouse(marks, (east, north) => [at[0] + (east / 1000) * big, at[2] - (north / 1000) * big], Math.max(up * 0.75, big), at[1]);
+    }
+
+    // The run goes over the ones it went over, along the deck.
+    const on = new Map<number, Bridge>();
+    for (const [first, last, which] of scene.over ?? []) {
+      const bridge = built[near[which] ? main : which];
+      if (bridge) for (let i = first; i <= last; i++) on.set(i, bridge);
+    }
+    // GPS comes and goes beneath steel: a short gap on one bridge is still on it.
+    const points = [...on.keys()].sort((a, b) => a - b);
+    points.forEach((i, k) => {
+      const next = points[k + 1];
+      if (next - i > 1 && next - i < 16 && on.get(i) === on.get(next)) for (let j = i + 1; j < next; j++) on.set(j, on.get(i)!);
+    });
+    for (const [i, bridge] of on) {
+      const { s, off } = bridge.nearest(this.track[i][0], this.track[i][2]);
+      const { x, z, dx, dz } = bridge.along(s);
+      const side = Math.max(-0.42, Math.min(0.42, off / bridge.wide)) * bridge.wide;
+      this.track[i] = [x - dz * side, bridge.deck(s), z + dx * side];
+    }
+    const parts: [string, number][] = [["at", 3], ["normal", 3], ["above", 1]];
+    if (solid.out.length) this.mesh("bridges", this.programs.block.program, new Float32Array(solid.out), parts);
+    if (marks.out.length) this.mesh("marks", this.programs.block.program, new Float32Array(marks.out), parts);
   }
 
   private buildRun(track: Vec[]) {
@@ -406,16 +472,20 @@ export class World {
     gl.uniform1f(ground.at("side"), 1);
     this.paint("sides", gl.TRIANGLES);
 
-    if (this.meshes.blocks) {
+    if (this.scene.kind === "town") {
       const block = programs.block;
       gl.useProgram(block.program);
       gl.uniformMatrix4fv(block.at("see"), false, this.see);
       gl.uniform3f(block.at("ground"), ...colours.ground);
-      gl.uniform3f(block.at("building"), ...colours.building);
       gl.uniform1f(block.at("rise"), Math.max(0.001, view.rise));
       gl.uniform1f(block.at("fogFrom"), fog[0]);
       gl.uniform1f(block.at("fogTo"), fog[1]);
-      this.paint("blocks", gl.TRIANGLES);
+      const brighter = (t: number) => colours.building.map((v, i) => v + (colours.ink[i] - v) * t) as RGB;
+      for (const [name, colour] of [["blocks", colours.building], ["bridges", brighter(0.25)], ["marks", brighter(1)]] as const) {
+        if (!this.meshes[name]) continue;
+        gl.uniform3f(block.at("building"), ...colour);
+        this.paint(name, gl.TRIANGLES);
+      }
     }
 
     const run = programs.run;

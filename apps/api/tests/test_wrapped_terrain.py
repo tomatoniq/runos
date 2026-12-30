@@ -7,8 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+from shapely.geometry import LineString
 
-from app.wrapped.terrain import _building_filter, _storeys, _taller, around, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.terrain import _building_filter, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -75,6 +76,20 @@ class TerrainTests(unittest.TestCase):
             with patch("app.wrapped.terrain.heights", return_value=hilly):
                 self.assertEqual(build_scene(points, trail=False)["kind"], "trail")
         self.assertEqual(build_scene([], trail=True), {})
+
+    def test_the_run_goes_over_the_bridges_it_ran_along_and_not_the_ones_it_passed_under(self):
+        metre = 1 / 111_195
+        east = lambda m, n: (m * metre, n * metre)  # noqa: E731
+        along = [LineString([east(200, 0), east(300, 0)]), LineString([east(300, 0), east(420, 0)])]  # one bridge, in two pieces
+        across = [LineString([east(600, -80), east(600, 80)])]
+        points = [[(5 if i % 2 else -5) * metre * 0.2, i * 10 * metre, i * 10, i, None, None, 0] for i in range(100)]
+        found = bridges({(0, "Long"): along, (0, "High"): across}, {(0, "Long"): "arch"}, points, 1.0, True)
+        self.assertEqual(len(found["bridges"]), 2)
+        self.assertEqual(found["bridges"][0][1:], [14.0, "arch"])
+        (first, last, which), = found["over"]
+        self.assertEqual(which, 0)
+        self.assertTrue(18 <= first <= 20 and 42 <= last <= 44)
+        self.assertEqual([n for n, _ in found["names"]], ["Long"])
 
     def test_a_city_gives_only_the_buildings_that_stand_out(self):
         answer = lambda *totals: [{"type": "count", "tags": {"total": str(n)}} for n in totals]  # noqa: E731
