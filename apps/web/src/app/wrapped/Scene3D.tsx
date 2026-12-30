@@ -34,7 +34,7 @@ const SHOTS = {
   town: { yaw: 0.35, pitch: 0.72, close: 0.6, swing: -1.5, follow: 0.75 },
   city: { yaw: 0.35, pitch: 0.62, close: 0.34, swing: -1.5, follow: 0.92 }, // a long way across: closer in, or there's nothing to see
 };
-const MOST_NAMES = { trail: 7, town: 6 };
+const MOST_NAMES = { trail: 7, town: 7 };
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -165,7 +165,11 @@ function Film({ data, run, scene: recorded, since, onLeft, onDone, onLeave, onBr
       return scene.points.reduce((least, p, i) => (i % 6 ? least : Math.min(least, Math.hypot(p[0] - lat, (p[1] - lng) * k) * 111.2)), Infinity);
     };
     const list = scene.names.map((n) => ({ ...n, name: n.name.replace(/^Mount /, "Mt "), away: near(n.lat, n.lng) }));
-    if (!trail) return list.filter((n) => n.away < (n.kind === "landmark" ? 3 : 0.4));
+    if (!trail) {
+      // What there is to see, then the streets, then a few beaches. Not its suburbs: those are only names.
+      const order = ["landmark", "bridge", "street", "beach"];
+      return list.filter((n) => order.includes(n.kind) && n.away < (n.kind === "landmark" ? 3 : 0.5)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    }
     const highest = Math.max(...list.map((n) => (n.kind === "peak" ? (n.ele ?? 0) : 0)));
     // Villages before most peaks, but the roof of it all before anything.
     const worth = (n: (typeof list)[number]) => (n.kind === "place" ? 2.4 : n.ele === highest ? 9 : (n.ele ?? 0) / 1000) - n.away * 0.35;
@@ -198,7 +202,7 @@ function Film({ data, run, scene: recorded, since, onLeft, onDone, onLeave, onBr
     };
     const film = city ? flight(world, scene, clock, at, runMs) : null;
     const land = landing(world, clock, (m) => whereAt(timed, m).seconds, at, length, runMs, nearMs, leaveMs);
-    const away = film && start ? leaving(world, start, film.shot, at, length) : null;
+    const away = film && start ? leaving(start, film.shot, at) : null;
     const opening = away && film?.opening ? { ...film.opening, yaw: away(film.shot(0), 0).yaw - 0.75 } : film?.opening;
     const arriveMs = film?.opening ? CITY_MS.arrive : ARRIVE_MS;
     // What the camera follows: the runner, averaged over a stretch, so that it doesn't jerk round every corner.

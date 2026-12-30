@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Activity, Athlete, RunTerrain
 from app.db.session import SessionLocal
 from app.wrapped.best_race import _client
-from app.wrapped.cities import CREDITS, along_streets, city_in, sizes, surveyed
+from app.wrapped.cities import CALLED, CREDITS, along_streets, city_in, sizes, surveyed
 from app.wrapped.service import Run, load_year_activities
 from app.wrapped.tracks import encode, metres
 from app.wrapped.water import _overpass, build_water
@@ -59,10 +59,10 @@ TALLER_THAN = (0, 4, 8, 15)  # storeys: where there are too many buildings, only
 HILLY_M = 260.0  # between the lowest and highest ground: more than this is country worth seeing
 MIN_3D_KM = 1.0
 BUILD_TIMEOUT_S = 420
-TOWN_VERSION = 6  # towns kept before this have fewer landmarks, towers and points, and are put together again
-BIG_VERSION = 7  # the same for those too far across for every street, which have a city's middle in full
-UKRAINIAN_VERSION = 9  # and for those in Ukraine, which are named in Ukrainian
-SURVEYED_VERSION = 8  # and for those with a surveyed city in them (see cities.py)
+TOWN_VERSION = 10  # towns kept before this have fewer landmarks, towers and points, and are put together again
+BIG_VERSION = 11  # the same for those too far across for every street, which have a city's middle in full
+UKRAINIAN_VERSION = 13  # and for those in Ukraine, which are named in Ukrainian
+SURVEYED_VERSION = 12  # and for those with a surveyed city in them (see cities.py)
 SIZES_M = {335696850: 83.0}  # buildings the map has no height for: Barrack Place, Sydney
 MOST_BRIDGES = 260
 WIDTHS_M = {0: 14.0, 1: 9.0, 2: 4.0}  # by kind of road
@@ -70,7 +70,8 @@ LANDMARKS = [  # drawn by hand (see structures3d.ts), and always named
     ("harbour-bridge", "Sydney Harbour Bridge", -33.85222, 151.21056, 134),
     ("opera-house", "Sydney Opera House", -33.8568, 151.2152, 67),
     ("mcg", "MCG", -37.82, 144.9834, 55),
-    ("hamer-hall", "Hamer Hall", -37.820134, 144.967981, 19),
+    ("hamer-hall", None, -37.820134, 144.967981, 19),  # drawn, but the Arts Centre it belongs to has the name
+    ("arts-centre", "Arts Centre", -37.82149, 144.96842, 162),
     ("music-bowl", "Sidney Myer Music Bowl", -37.823396, 144.974667, 22),
     ("shrine", "Shrine of Remembrance", -37.83054, 144.973446, 47),
     ("st-patricks", "St Patrick's Cathedral", -37.810092, 144.976416, 105),
@@ -81,6 +82,7 @@ TOWN_MARGIN = 0.12
 TOWN_MIN_MARGIN_KM = 0.25
 STREET_NAMES = 9
 ON_STREET_M = 18.0  # from its middle, to be running along it
+BEACH_M = 350.0  # from a beach, to be running beside it
 LEAST_NAMED_M = 150.0  # run along it, for it to be named
 STREAMS = "time,distance,latlng,altitude,heartrate"
 
@@ -369,6 +371,20 @@ def run_along(points: list[list[float | None]], streets: dict[str, list[LineStri
     return out
 
 
+def beside_the_run(beaches: list[dict[str, Any]], points: list[list[float | None]], in_ukraine: bool) -> list[dict[str, Any]]:
+    """The beaches it went along, each named once, at the point of the sand nearest the run."""
+    out: dict[str, tuple[float, float, float]] = {}
+    for el in beaches:
+        name = _name(el["tags"], in_ukraine)
+        parts = [el.get("geometry") or []] if el["type"] == "way" else [m.get("geometry") or [] for m in el.get("members", [])] if el["type"] == "relation" else [[el]]
+        sand = [(p["lat"], p["lon"]) for part in parts for p in part if p][::3]
+        for lat, lng in sand:
+            away = min((metres((lat, lng), (p[0], p[1])) for p in points[::8]), default=math.inf)
+            if away < min(BEACH_M, out.get(name, (math.inf,))[0]):
+                out[name] = (away, lat, lng)
+    return [{"name": name, "lat": round(lat, 5), "lng": round(lng, 5), "ele": None, "kind": "beach"} for name, (_, lat, lng) in out.items()]
+
+
 def _building_filter(where: str, most: int = MOST_BUILDINGS) -> str | None:
     """Which buildings to ask for: all of them, or in a city only those tall enough to stand out. None if still too many."""
     counted = [e for e in _overpass("[out:json][timeout:60];" + "".join(f'way["building"]{_taller(n)}{where};out count;' for n in TALLER_THAN)) if e["type"] == "count"]
@@ -457,7 +473,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         f'way["highway"]["bridge"]["bridge"!="no"]{where};way["railway"~"^(rail|light_rail|subway)$"]["bridge"]["bridge"!="no"]{where};'
         f'way["railway"="rail"]{where};',
         f'way["waterway"="river"]{where};way["natural"="water"]{where};relation["natural"="water"]{where};way["natural"="coastline"]{where};'
-        f'node["place"~"^({"quarter|neighbourhood|suburb|square|village|hamlet" if close else "town|suburb|village"})$"]["name"]{where};',
+        f'nwr["natural"="beach"]["name"]{where};',
     ]
     big = (north - south) * (east - west) * math.cos(math.radians(south)) * 111.195**2 > BIG_KM2
     wet: list[dict[str, Any]] = []
@@ -467,6 +483,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     rails: list[str] = []
     made: list[tuple[Polygon, float, float, bool]] = []
     names: list[dict[str, Any]] = []
+    beaches: list[dict[str, Any]] = []
     streets: dict[str, list[LineString]] = {}
     ways: dict[str, list[LineString]] = {}  # every one with a name, as it's written on the map, which is how bridges have them
     spans: dict[tuple[Any, ...], list[LineString]] = {}
@@ -502,8 +519,10 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         tags = el.get("tags") or {}
         if tags.get("natural") in ("water", "coastline") or tags.get("waterway"):
             wet.append(el)
+        if tags.get("natural") == "beach":
+            beaches.append(el)
+            continue
         if el["type"] == "node":
-            names.append({"name": _name(tags, local), "lat": round(el["lat"], 5), "lng": round(el["lon"], 5), "ele": None, "kind": "place"})
             continue
         line = [(p["lon"], p["lat"]) for p in el.get("geometry") or [] if p]
         if tags.get("building") or tags.get("building:part"):
@@ -529,7 +548,8 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
                     if tags.get("tunnel", "no") == "no":
                         flat = LineString([(x * kx, y) for x, y in g.coords])
                         if tags.get("name") and ROADS[tags["highway"]] < 2:
-                            streets.setdefault(_name(tags, local), []).append(flat)
+                            shown = _name(tags, local)
+                            streets.setdefault(CALLED.get(city or "", {}).get(shown, shown), []).append(flat)
                         written = tags.get("name") or tags.get("bridge:name")
                         if written:
                             ways.setdefault(written, []).append(flat)
@@ -551,7 +571,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         names.append({"name": name, "lat": round(spot.y, 6), "lng": round(spot.x / kx, 6), "ele": None, "kind": "street"})
     landmarks = [mark for mark in LANDMARKS if south < mark[2] < north and west < mark[3] < east]
     crossings = bridges(spans, shapes, points, kx, close)
-    for _, name, lat, lng, tall in reversed(landmarks):
+    for _, name, lat, lng, tall in reversed([mark for mark in landmarks if mark[1]]):
         names.insert(0, {"name": name, "lat": lat, "lng": lng, "ele": None, "kind": "landmark", "tall": tall})
     crossed = run_along(points, ways, kx)
     for name, spot in crossings.pop("names"):
@@ -560,6 +580,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         if landmarks and metres((spot.y, spot.x / kx), (LANDMARKS[0][2], LANDMARKS[0][3])) < 900:
             continue  # the roads over it have names of their own
         names.append({"name": name, "lat": round(spot.y, 6), "lng": round(spot.x / kx, 6), "ele": None, "kind": "bridge"})
+    names += beside_the_run(beaches, points, local)
     water = build_water(wet, bounds)
     made, survey = surveyed(bounds, made)
     return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": _standing(made) + survey, "landmarks": [mark[0] for mark in landmarks], **({"survey": CREDITS[city]} if survey else {}), **crossings}

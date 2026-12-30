@@ -173,7 +173,26 @@ export const BOWL = { lat: -37.823396, lng: 144.974667 };
 const FRONT: [number, number][] = [[-44, -23], [-35, -18], [-26, -15], [-15, -12.5], [0, -11], [12, -13.5], [21, -18], [31, -23.5], [40, -32]];
 const BEHIND: [number, number][] = [[-44, -23], [-30, -7], [-18, 12], [-6, 31], [5, 30.5], [16, 29], [24, 8], [32, -13], [40, -32]];
 const MASTS = [0.27, 0.73]; // of the way along the front
-export function musicBowl({ shell, stone, glass, field }: Kit, place: Place, ground: number) {
+// From above: its lawn, which the sheet opens on to, with a path round it and a wall across the top.
+const LAWN: [number, number][] = [[-36, -20], [-53, -40], [-75, -68], [-70, -88], [-48, -104], [-21, -115], [8, -119], [37, -113], [68, -92], [62, -68], [47, -47], [31, -27]];
+const PEGS: [number, number][] = [[-56, -41], [47, -50]]; // where the cable along its front comes down
+export function musicBowl({ shell, stone, glass, field }: Kit, place: Place, ground: number, land: (x: number, z: number) => number) {
+  const lying = ([east, north]: [number, number], up: number): Vec => {
+    const [x, z] = place(east, north);
+    return [x, land(x, z) + up * M, z];
+  };
+  const part = (a: [number, number], b: [number, number], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const heart: [number, number] = [-3, -66];
+  LAWN.forEach((a, i) => {
+    const b = LAWN[(i + 1) % LAWN.length];
+    const rings = 5;
+    for (let k = 0; k < rings; k++) {
+      const [p, q, r, s] = [part(heart, a, k / rings), part(heart, b, k / rings), part(heart, b, (k + 1) / rings), part(heart, a, (k + 1) / rings)];
+      field.quad(lying(p, 0.5), lying(q, 0.5), lying(r, 0.5), lying(s, 0.5), ground, [0, 1, 0]);
+    }
+    if (i < LAWN.length - 1) stone.quad(lying(a, 0.7), lying(b, 0.7), lying(part(heart, b, 1.06), 0.7), lying(part(heart, a, 1.06), 0.7), ground, [0, 1, 0]);
+  });
+  stone.beam(lying([-40, -81], 1), lying([25, -88], 1), 1.4 * M, 1.6 * M, ground);
   const spot = ([east, north]: [number, number], up: number): Vec => {
     const [x, z] = place(east, north);
     return [x, ground + up * M, z];
@@ -227,10 +246,12 @@ export function musicBowl({ shell, stone, glass, field }: Kit, place: Place, gro
       const r = 15 + row * 3.6;
       stone.beam(spot([Math.cos(a) * r, 17 + Math.sin(a) * r], 0.7 + row * 0.25), spot([Math.cos(b) * r, 17 + Math.sin(b) * r], 0.7 + row * 0.25), 1.6 * M, 0.7 * M, ground);
     }
-  for (const end of [FRONT[0], FRONT[FRONT.length - 1]]) {
-    const [x, z] = place(...end);
-    field.block([x, z], [1, 0], [4 * M, 4 * M, ground - 4 * M], [3 * M, 3 * M, ground + 1.8 * M], ground);
-  }
+  PEGS.forEach((peg, i) => {
+    const [x, z] = place(...peg);
+    const y = land(x, z);
+    shell.beam(sheet(i, 0), [x, y + 1.4 * M, z], 0.8 * M, 0.7 * M, ground);
+    stone.block([x, z], [1, 0], [5 * M, 5 * M, y - 2 * M], [3.6 * M, 3.6 * M, y + 2 * M], y);
+  });
 }
 
 /**

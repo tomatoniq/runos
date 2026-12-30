@@ -20,7 +20,7 @@ export type Scene = {
   areas: string[][]; // water, as encoded rings
   rivers: string[];
   streams: string[];
-  names: { name: string; lat: number; lng: number; ele: number | null; kind: "peak" | "place" | "street" | "bridge" | "landmark"; tall?: number }[];
+  names: { name: string; lat: number; lng: number; ele: number | null; kind: "peak" | "place" | "street" | "bridge" | "landmark" | "beach"; tall?: number }[];
   roads?: [number, string][]; // 0 main, 1 street, 2 path
   rails?: string[];
   // Outline and height in metres, and how high up it starts if not on the ground. From a survey, also its roof (1 sloping,
@@ -520,7 +520,7 @@ export class World {
     });
     if (scene.landmarks?.includes("opera-house")) operaHouse(kit, ...put(OPERA));
     if (scene.landmarks?.includes("hamer-hall")) hamerHall(kit, ...put(HAMER));
-    if (scene.landmarks?.includes("music-bowl")) musicBowl(kit, ...put(BOWL));
+    if (scene.landmarks?.includes("music-bowl")) musicBowl(kit, ...put(BOWL), ground);
     if (scene.landmarks?.includes("shrine")) shrine(kit, ...put(SHRINE), ground);
     if (scene.landmarks?.includes("st-patricks")) stPatricks(kit, ...put(ST_PATRICKS));
     if (scene.landmarks?.includes("mcg")) {

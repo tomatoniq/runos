@@ -20,6 +20,11 @@ STREETS: dict[str, list[tuple[int, list[tuple[float, float]]]]] = {
         (200, [(-37.8745, 144.9765), (-37.8690, 144.9750), (-37.8655, 144.9730), (-37.8630, 144.9715), (-37.8590, 144.9680), (-37.8533, 144.9602), (-37.8480, 144.9520), (-37.8445, 144.9440), (-37.8430, 144.9380), (-37.8420, 144.9310)]),  # the front, from St Kilda to Port Melbourne
     ]
 }
+# What people there call a street, where that isn't what the signs say. The whole road south along the bay is Beach Road to
+# anyone who runs or rides it, though it only takes that name after Brighton.
+CALLED: dict[str, dict[str, str]] = {
+    "melbourne": dict.fromkeys(("Jacka Boulevard", "Marine Parade", "Ormond Esplanade", "St Kilda Street", "Esplanade", "The Esplanade"), "Beach Road"),
+}
 CREDITS = {"melbourne": "City of Melbourne · Microsoft"}  # which their licences ask for (CC BY 4.0 and ODbL)
 NEWER_M = 60.0  # a tower this high, where the survey has something much lower, has been built since
 
