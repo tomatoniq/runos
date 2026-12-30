@@ -687,15 +687,15 @@ export function finishLine(kit: Kit, at: Vec, way: [number, number], ground: num
   const long = Math.hypot(...way) || 1;
   const [dx, dz] = [way[0] / long, way[1] / long];
   const spot = (across: number, along: number, up: number): Vec => [at[0] - dz * across + dx * along, ground + up, at[2] + dx * across + dz * along];
-  const half = 0.013;
+  const half = 0.018;
   // Chequered, two squares deep.
   const squares = 12;
   for (let i = 0; i < squares; i++)
     for (let j = 0; j < 2; j++) {
       const [a, b] = [i, i + 1].map((k) => -half + (2 * half * k) / squares);
-      const [c, d] = [j, j + 1].map((k) => (k - 1) * 0.0022);
+      const [c, d] = [j, j + 1].map((k) => (k - 1) * 0.003);
       ((i + j) % 2 ? kit.glass : kit.shell).quad(spot(a, c, 0.0009), spot(b, c, 0.0009), spot(b, d, 0.0009), spot(a, d, 0.0009), ground, [0, 1, 0]);
     }
-  for (const side of [-half, half]) kit.shell.beam(spot(side, 0, 0), spot(side, 0, 0.012), 0.0013, 0.0013, ground);
-  kit.shell.beam(spot(-half, 0, 0.0115), spot(half, 0, 0.0115), 0.0012, 0.0034, ground);
+  for (const side of [-half, half]) kit.shell.beam(spot(side, 0, 0), spot(side, 0, 0.018), 0.0018, 0.0018, ground);
+  kit.shell.beam(spot(-half, 0, 0.0165), spot(half, 0, 0.0165), 0.0016, 0.0052, ground);
 }
