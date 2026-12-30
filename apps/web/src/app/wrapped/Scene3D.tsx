@@ -21,7 +21,7 @@ export const scene3dMs = (kind: Scene["kind"]) => ARRIVE_MS + RUN_MS[kind] + LEA
 // How each kind is filmed: how steeply it's looked down on, how close (of standing back far enough to see it all),
 // how far the camera swings round, and how much of the way it follows the runner rather than the middle.
 const SHOTS = {
-  trail: { yaw: 0.45, pitch: 0.62, close: 0.62, swing: 2.6, follow: 0.7 },
+  trail: { yaw: 0.45, pitch: 0.5, close: 0.46, swing: 2.6, follow: 0.82 },
   town: { yaw: 0.35, pitch: 0.72, close: 0.6, swing: -1.5, follow: 0.75 },
   city: { yaw: 0.35, pitch: 0.62, close: 0.34, swing: -1.5, follow: 0.92 }, // a long way across: closer in, or there's nothing to see
 };
@@ -77,6 +77,8 @@ function colours(el: HTMLElement, kind: Scene["kind"], light: boolean, race: boo
     water: light ? [0.36, 0.62, 0.86] : race ? [0.29, 0.6, 0.93] : [0.22, 0.38, 0.5],
     road: light ? grey(0.3) : grey(0.46),
     building: light ? grey(0.1) : grey(town ? 0.74 : 0.6),
+    green: light ? [0.68, 0.76, 0.65] : [0.165, 0.245, 0.175],
+    snow: light ? [1, 1, 1] : [0.93, 0.95, 0.97],
     trace: race ? rgb("--gold") : light ? [0.12, 0.4, 0.71] : [0.33, 0.66, 1],
   };
 }

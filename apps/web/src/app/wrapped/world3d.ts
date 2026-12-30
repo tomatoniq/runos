@@ -27,11 +27,15 @@ export type Scene = {
   landmarks?: string[];
 };
 
-export type Colours = { ground: RGB; low: RGB; high: RGB; ink: RGB; water: RGB; road: RGB; building: RGB; trace: RGB };
+export type Colours = { ground: RGB; low: RGB; high: RGB; ink: RGB; water: RGB; road: RGB; building: RGB; trace: RGB; green: RGB; snow: RGB };
 export type RGB = [number, number, number]; // 0 to 1
 export type View = { yaw: number; pitch: number; distance: number; target: [number, number, number]; metres: number; rise: number };
 
 const FIELD = (34 * Math.PI) / 180; // of view, up and down
+const TALLER = 3.2; // mountains, which look flat from the air on a small screen
+// Metres above the sea: trees and grass thin out over the first two, and snow takes over from rock across the others.
+const GREEN_TO = [1780, 1900];
+const SNOW_FROM = [1920, 2030];
 const TEXTURE = 2048;
 const FINALE_KM = 0.35; // a run ending this near a landmark ends on a close look at it
 
@@ -93,7 +97,7 @@ void main() { vec3 p = vec3(at.x, at.y > 0.0 ? at.y * rise : at.y, at.z); n = ve
 const GROUND_FS = `#version 300 es
 precision highp float;
 in vec3 n; in vec2 uv; in float h; in float far; out vec4 colour;
-uniform vec3 ground, low, high, ink, water, road; uniform float top, step, side, fogFrom, fogTo; uniform sampler2D drape;
+uniform vec3 ground, low, high, ink, water, road, green, snow; uniform vec2 greenTo, snowFrom; uniform float wild, top, step, side, fogFrom, fogTo; uniform sampler2D drape;
 ${LIGHT}
 float line(float v) { float d = fwidth(v); float edge = abs(fract(v - 0.5) - 0.5) / max(d, 1e-5); return (1.0 - smoothstep(0.55, 1.35, edge)) * (1.0 - smoothstep(0.3, 0.7, d)); }
 void main() {
@@ -102,7 +106,14 @@ void main() {
   else {
     float l = lit(n);
     c = mix(low, high, l * 0.86 + 0.14 * clamp(h / top, 0.0, 1.0));
-    if (step > 0.0) { c = mix(c, ink, 0.15 * line(h / step)); c = mix(c, ink, 0.3 * line(h / (step * 5.0))); }
+    if (wild > 0.5) {
+      // Steep faces shed their snow, and are too bare for grass.
+      float steep = 1.0 - normalize(n).y;
+      float up = h - (snowFrom.y - snowFrom.x) * 1.6 * smoothstep(0.25, 0.6, steep);
+      c = mix(green * (0.42 + 0.95 * l), c, smoothstep(greenTo.x, greenTo.y, h));
+      c = mix(c, snow * (0.5 + 0.56 * l), smoothstep(snowFrom.x, snowFrom.y, up));
+    }
+    if (step > 0.0) { c = mix(c, ink, 0.1 * line(h / step)); c = mix(c, ink, 0.2 * line(h / (step * 5.0))); }
     vec4 d = texture(drape, uv);
     c = mix(c, road, d.g * 0.9);
     c = mix(c, water * (0.72 + 0.4 * l), d.r);
@@ -154,8 +165,7 @@ export class World {
     const [south, west, north, east] = scene.bounds;
     this.kx = Math.cos((((south + north) / 2) * Math.PI) / 180);
     this.size = [(east - west) * 111.195 * this.kx, (north - south) * 111.195];
-    // Real mountains look flat from the air on a small screen, so they're stretched.
-    this.tall = scene.kind === "trail" ? 2 : 0.6; // a town's ground, seen from space, is mostly its trees
+    this.tall = scene.kind === "trail" ? TALLER : 0.6; // a town's ground, seen from space, is mostly its trees
     const bytes = Uint8Array.from(atob(scene.heights), (c) => c.charCodeAt(0));
     this.grid = Float32Array.from(new Uint16Array(bytes.buffer), (v) => (v / 10_000) * this.tall);
     this.top = this.grid.reduce((a, b) => Math.max(a, b), 1e-3);
@@ -572,9 +582,13 @@ export class World {
     gl.useProgram(ground.program);
     gl.uniformMatrix4fv(ground.at("see"), false, this.see);
     gl.uniform2f(ground.at("size"), ...this.size);
-    for (const name of ["ground", "low", "high", "ink", "water", "road"] as const) gl.uniform3f(ground.at(name), ...colours[name]);
+    for (const name of ["ground", "low", "high", "ink", "water", "road", "green", "snow"] as const) gl.uniform3f(ground.at(name), ...colours[name]);
     gl.uniform1f(ground.at("rise"), Math.max(0.001, view.rise));
     gl.uniform1f(ground.at("top"), this.top);
+    gl.uniform1f(ground.at("wild"), this.scene.kind === "trail" ? 1 : 0);
+    const over = (metres: number) => ((metres - this.scene.low) / 1000) * this.tall;
+    gl.uniform2f(ground.at("greenTo"), over(GREEN_TO[0]), over(GREEN_TO[1]));
+    gl.uniform2f(ground.at("snowFrom"), over(SNOW_FROM[0]), over(SNOW_FROM[1]));
     gl.uniform1f(ground.at("step"), this.scene.kind === "trail" ? (view.distance > this.reach * 2.1 ? 0.1 : 0.05) * this.tall : 0); // every 100 m, or 50 close up
     gl.uniform1f(ground.at("fogFrom"), fog[0]);
     gl.uniform1f(ground.at("fogTo"), fog[1]);
