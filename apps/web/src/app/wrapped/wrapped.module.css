@@ -1312,6 +1312,7 @@
 /* Too many to sit beside the title. */
 .summary header.manyFlags { flex-direction: column; align-items: stretch; gap: 8px; }
 .summary header.manyFlags .flagRow { flex: none; justify-content: flex-start; }
+.summary header.manyFlags + h2 { margin-top: 14px; }
 .summary header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--t-name); font-weight: 600; color: var(--muted); }
 .summary h2 { margin: 4px 0 8px -0.03em; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(60px, 12cqw, 96px); line-height: 0.95; }
 .summaryFacts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 18px; font-size: var(--t-name); }

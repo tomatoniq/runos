@@ -58,7 +58,7 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   const per = beside ? flags.length : Math.ceil(flags.length / 2);
   const flagW = beside ? 60 : Math.min(60, Math.floor((W - 2 * PAD - (per - 1) * 14) / per));
   const flagH = Math.round((flagW * 2) / 3);
-  const drop = beside ? 0 : Math.ceil(flags.length / per) * (flagH + 10);
+  const drop = beside ? 0 : Math.ceil(flags.length / per) * (flagH + 10) + 18;
   write(text.title, PAD, 118, (px) => body(px, 600), 42, muted, { room: W - 2 * PAD - (beside ? flags.length * 74 : 0) });
   flags.forEach((flag, i) => {
     if (beside) ctx.drawImage(flag, W - PAD - (flags.length - i) * 74 + 14, 84, flagW, flagH);
