@@ -8,7 +8,6 @@ import { weekByWeek } from "./weekly";
 const W = 1080;
 const H = 1350; // 4:5, the tallest that social posts show whole
 const PAD = 72;
-const BELOW_BRAND = 78; // room for the name and address along the top
 const WEEK = 7 * 86_400_000;
 
 export type SummaryText = { title: string; facts: string[]; stats: [string, string][]; flags: string[] };
@@ -53,9 +52,12 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, W, H);
 
-  // The mark and the name, as in Mark and Logo.
+  // The name and address, top right, as in Mark and Logo.
+  const nameAt = (font: (px: number) => string, words: string) => ((ctx.font = font(38)), ctx.measureText(words).width);
+  const [thin, bold] = [nameAt((px) => brand(px, 300), "ΤΡΕΞΙΜ"), nameAt((px) => brand(px, 800), "ΟS")];
+  const brandLeft = W - PAD - (54 + thin + bold);
   ctx.save();
-  ctx.translate(PAD - 6, 58);
+  ctx.translate(brandLeft - 6, 70);
   ctx.scale(2, 2);
   for (const [bx, by, bw, fill] of [[3, 16.4, 18, "#6440e0"], [6.5, 9.7, 11, "#b069d0"], [3, 3, 18, "#ff9ad6"]] as const) {
     ctx.fillStyle = fill;
@@ -64,40 +66,38 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
     ctx.fill();
   }
   ctx.restore();
-  const named = write("ΤΡΕΞΙΜ", PAD + 54, 96, (px) => brand(px, 300), 38, ink);
-  write("ΟS", PAD + 54 + named, 96, (px) => brand(px, 800), 38, ink);
-  write("treximos.com", W - PAD, 96, body, 28, muted, { align: "right" });
-  ctx.fillStyle = line;
-  ctx.fillRect(PAD, 130, W - 2 * PAD, 2);
-  ctx.translate(0, BELOW_BRAND); // the rest is laid out from here down
+  const named = write("ΤΡΕΞΙΜ", brandLeft + 54, 108, (px) => brand(px, 300), 38, ink);
+  write("ΟS", brandLeft + 54 + named, 108, (px) => brand(px, 800), 38, ink);
+  write("treximos.com", W - PAD, 154, body, 28, muted, { align: "right" });
 
-  // The flags sit beside the title if they fit. If not, they go under it, on two lines at most, and the rest moves down.
-  ctx.font = body(42, 600);
-  const beside = ctx.measureText(text.title).width + flags.length * 74 <= W - 2 * PAD;
-  const per = beside ? flags.length : Math.ceil(flags.length / 2);
-  const flagW = beside ? 60 : Math.min(60, Math.floor((W - 2 * PAD - (per - 1) * 14) / per));
+  write(text.title, PAD, 108, (px) => body(px, 600), 42, muted, { room: brandLeft - PAD - 30 });
+  write(String(data.year), PAD - 6, 276, display, 190, ink);
+  // The flags, on two lines at most.
+  const fits = flags.length * 74 - 14 <= W - 2 * PAD;
+  const per = fits ? flags.length : Math.ceil(flags.length / 2);
+  const flagW = fits ? 60 : Math.min(60, Math.floor((W - 2 * PAD - (per - 1) * 14) / per));
   const flagH = Math.round((flagW * 2) / 3);
-  const drop = beside ? 0 : Math.ceil(flags.length / per) * (flagH + 10) + 18;
-  write(text.title, PAD, 118, (px) => body(px, 600), 42, muted, { room: W - 2 * PAD - (beside ? flags.length * 74 : 0) });
-  flags.forEach((flag, i) => {
-    if (beside) ctx.drawImage(flag, W - PAD - (flags.length - i) * 74 + 14, 84, flagW, flagH);
-    else ctx.drawImage(flag, PAD + (i % per) * (flagW + 14), 142 + Math.floor(i / per) * (flagH + 10), flagW, flagH);
-  });
-  write(String(data.year), PAD - 6, 286 + drop, display, 190, ink);
+  flags.forEach((flag, i) => ctx.drawImage(flag, PAD + (i % per) * (flagW + 14), 308 + Math.floor(i / per) * (flagH + 10), flagW, flagH));
+  const flagsEnd = flags.length ? 308 + Math.ceil(flags.length / per) * (flagH + 10) : 300;
+
+  const factsY = flagsEnd + 46;
   let x = PAD;
   ctx.font = body(38, 600);
   const spread = 40;
   const factsWide = text.facts.reduce((sum, f) => sum + ctx.measureText(f).width, 0) + spread * (text.facts.length - 1);
   const factPx = Math.min(38, Math.floor((38 * (W - 2 * PAD)) / factsWide));
-  for (const fact of text.facts) x += write(fact, x, 364 + drop, (px) => body(px, 600), factPx, ink) + (spread * factPx) / 38;
+  for (const fact of text.facts) x += write(fact, x, factsY, (px) => body(px, 600), factPx, ink) + (spread * factPx) / 38;
 
   // The chart, on whole pixels.
-  write("Every run, week by week", PAD, 442 + drop, body, 28, muted);
   const weeks = weekByWeek(data);
   const most = Math.max(1, ...weeks.map((w) => w.km));
-  const [left, right, top, base] = [PAD + 56, W - PAD, 500 + drop, 968];
+  // Every week the same width: whole pixels, with what's left over split between the sides.
+  const [from, to, top, base] = [PAD + 56, W - PAD, factsY + 80, 1070];
+  const pitch = Math.floor((to - from + 4) / weeks.length);
+  const left = from + Math.floor((to - from + 4 - pitch * weeks.length) / 2);
+  const right = left + pitch * weeks.length - 4;
   const yOf = (km: number) => Math.round(base - (km / most) * (base - top));
-  const xOf = (i: number) => Math.round(left + (i / weeks.length) * (right - left + 4));
+  const xOf = (i: number) => left + i * pitch;
   ctx.lineWidth = 2;
   for (let km = niceStep(most); km <= most; km += niceStep(most)) {
     ctx.fillStyle = line;
@@ -134,7 +134,12 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
       ctx.fillRect(sx, bottom - high, wide, high);
       if (run.indoor) stripes(sx, bottom - high, wide, high);
     }
-    if (week.km === most) write(fmtNumber(most), sx + wide / 2, top - 12, (px) => body(px, 700), 26, ink, { align: "center" });
+    if (week.km === most) {
+      ctx.font = body(26, 700);
+      const words = `Biggest week: ${fmtNumber(most)} km`;
+      const half = ctx.measureText(words).width / 2;
+      write(words, Math.min(right - half, Math.max(left + half, sx + wide / 2)), top - 14, (px) => body(px, 700), 26, ink, { align: "center" });
+    }
   });
   ctx.fillStyle = line;
   ctx.fillRect(left, base, right - left, 2);
@@ -145,7 +150,7 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   });
 
   // What the colours mean.
-  const keyY = 1056;
+  const keyY = 1152;
   x = PAD + write("Slower", PAD, keyY, body, 26, muted) + 14;
   const ramp = ctx.createLinearGradient(x, 0, x + 110, 0);
   for (let t = 0; t <= 1; t += 0.125) ramp.addColorStop(t, paceColor(slow - t * (slow - fast), fast, slow, theme.pace));
@@ -153,11 +158,7 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   ctx.fillRect(x, keyY - 16, 110, 14);
   x += 124;
   x += write("Faster", x, keyY, body, 26, muted) + 38;
-  if (data.runs.some((r) => r.is_race)) {
-    ctx.fillStyle = gold;
-    ctx.fillRect(x, keyY - 18, 26, 18);
-    x += 38 + write("Race", x + 38, keyY, body, 26, muted) + 38;
-  }
+  if (data.runs.some((r) => r.is_race)) x += write("Race", x, keyY, (px) => body(px, 700), 26, gold) + 38;
   if (data.runs.some((r) => r.indoor)) {
     ctx.fillStyle = paceColor((fast + slow) / 2, fast, slow, theme.pace);
     ctx.fillRect(x, keyY - 18, 26, 18);
@@ -167,10 +168,10 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
 
   const column = (W - 2 * PAD) / text.stats.length;
   ctx.fillStyle = line;
-  ctx.fillRect(PAD, 1092, W - 2 * PAD, 2);
+  ctx.fillRect(PAD, 1184, W - 2 * PAD, 2);
   text.stats.forEach(([label, value], i) => {
-    write(label, PAD + i * column, 1138, body, 26, muted, { room: column - 16 });
-    write(value, PAD + i * column, 1194, display, 48, ink, { room: column - 22 });
+    write(label, PAD + i * column, 1228, body, 26, muted, { room: column - 16 });
+    write(value, PAD + i * column, 1288, display, 48, ink, { room: column - 22 });
   });
 
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture"))), "image/png"));

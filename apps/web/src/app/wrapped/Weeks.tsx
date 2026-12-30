@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { MONTHS, fmtDate, fmtNumber, fmtPace, paceColor, paceRange } from "./format";
 import PaceLegend from "./PaceLegend";
 import { niceStep } from "./Scale";
-import { useTheme } from "./themes";
+import { pixel, useTheme } from "./themes";
 import type { Wrapped } from "./types";
 import { dayOf, WEEK, weekByWeek } from "./weekly";
 import { FlagRow } from "./Flag";
@@ -12,10 +12,34 @@ import type { CountryInfo } from "./geo";
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
 import { summaryImage, type SummaryText } from "./summaryImage";
-import { cellAt, Plot } from "./fx";
 import styles from "./wrapped.module.css";
 
 const DROP_MS = 1500; // from the first run of the year landing to the last
+const SPILL = 10; // how far the weeks may reach into the card's padding, sooner than all be drawn narrower
+
+/**
+ * Every week the same width with the same gap, in whole screen pixels: shared out as fractions, some would come out a
+ * pixel wider than others. What's left over is split between the two sides.
+ */
+function useColumns(n: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const px = pixel();
+  const pitch = Math.max(2, Math.floor((width + SPILL) / px / n));
+  const gap = Math.max(1, Math.round(pitch * 0.2));
+  const used = (pitch * n - gap) * px;
+  const lead = Math.max(0, Math.floor((width - used) / 2 / px)) * px;
+  return { ref, column: (i: number) => ({ left: lead + i * pitch * px, width: (pitch - gap) * px }), along: (share: number) => lead + share * pitch * n * px };
+}
 
 /** Saves the card as a picture, or on a phone hands it to whichever app it's going to. */
 function ShareImage({ make, name }: { make: () => Promise<Blob>; name: string }) {
@@ -64,6 +88,7 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
   const lines = Array.from({ length: Math.floor(most / step) }, (_, i) => (i + 1) * step);
   const n = weeks.length;
   const start = dayOf(weeks[0].start);
+  const { ref: bars, column, along } = useColumns(n);
   const usual = data.highlights.weeks;
   const lastOfBest = weeks[best].runs.at(-1);
   const bestAt = lastOfBest ? wait(order.get(lastOfBest.id)!) + 100 : 0;
@@ -85,31 +110,34 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
   return (
     <div className={styles.summaryWrap}>
       <div className={styles.summary} ref={card}>
-        <div className={styles.summaryBrand}>
-          <Mark size={20} />
-          <Logo />
-          <span>treximos.com</span>
-        </div>
-        <header className={text.flags.length > 6 ? styles.manyFlags : undefined}>
-          <span>{text.title}</span>
-          <FlagRow countries={countries} />
+        <header className={styles.summaryTop}>
+          <div>
+            <span>{text.title}</span>
+            <h2>{data.year}</h2>
+          </div>
+          <div className={styles.summaryBrand}>
+            <span>
+              <Mark size={20} />
+              <Logo />
+            </span>
+            <small>treximos.com</small>
+          </div>
         </header>
-        <h2>{data.year}</h2>
+        <FlagRow countries={countries} />
         <p className={styles.summaryFacts}>
           {text.facts.map((f) => (
             <b key={f}>{f}</b>
           ))}
         </p>
-        <span className={styles.summaryLabel}>Every run, week by week</span>
         <div className={styles.weekChart}>
           {lines.map((km) => (
             <span key={km} className={styles.weekGrid} style={{ bottom: `${(km / most) * 100}%` }}>
               <i>{km}</i>
             </span>
           ))}
-          <div className={styles.weekBars}><Plot>
+          <div className={styles.weekBars} ref={bars}>
             {weeks.map((w, at) => (
-              <div key={w.start} className={`${styles.weekStack} ${styles.cell}`} style={{ ...cellAt(at, n), "--total": `${(w.km / most) * 100}%` } as React.CSSProperties}>
+              <div key={w.start} className={styles.weekStack} style={{ ...column(at), "--total": `${(w.km / most) * 100}%` } as React.CSSProperties}>
                 {w.runs.map((run, i) => (
                   <div
                     key={run.id}
@@ -130,18 +158,19 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
                 ))}
               </div>
             ))}
-          </Plot></div>
+          </div>
+          {/* Over the tallest week, saying what the heights are. */}
           <b
             className={`${styles.weekBest} ${styles.reveal}`}
-            style={{ left: `${((best + 0.5) / n) * 100}%`, bottom: "100%", "--d": `${bestAt}ms` } as React.CSSProperties}
+            style={{ "--x": `${along((best + 0.5) / n)}px`, "--d": `${bestAt}ms` } as React.CSSProperties}
           >
-            {fmtNumber(most)}
+            Biggest week: {fmtNumber(most)} km
           </b>
         </div>
         <div className={styles.weekMonths} aria-hidden>
           {MONTHS.map((month, m) => {
             const at = (Date.UTC(data.year, m, 15) - start) / (n * WEEK);
-            return at < 1 && <span key={month} style={{ left: `${at * 100}%` }}>{month[0]}</span>;
+            return at < 1 && <span key={month} style={{ left: along(at) }}>{month[0]}</span>;
           })}
         </div>
         <div className={styles.weekKey}>

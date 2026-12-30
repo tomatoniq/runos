@@ -7,7 +7,7 @@ export default function PaceLegend() {
       <span>Slower</span>
       <span className={styles.legendBar} />
       <span>Faster</span>
-      <span className={styles.legendRace}><b>R</b> Race</span>
+      <span className={styles.legendRace}>Race</span>
       <span className={styles.legendIndoor}>
         <i /> Indoor
       </span>

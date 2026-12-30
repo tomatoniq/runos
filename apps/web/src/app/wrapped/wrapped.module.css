@@ -191,7 +191,6 @@
 }
 
 /* A quiet reminder: still, small and faint. */
-.startAgain { position: absolute; left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: 12px; z-index: 5; }
 .hint {
   font-size: var(--t-label);
   position: absolute;
@@ -1315,7 +1314,7 @@
 @container (max-width: 760px) { .weekBlock { border-radius: 1px; } }
 .weekGrid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
 .weekGrid i { position: absolute; right: calc(100% + 6px); top: 0; transform: translateY(-50%); font-style: normal; font-size: var(--t-small); line-height: 1.2; color: var(--muted); }
-.weekBest { position: absolute; transform: translateX(-50%); font-size: var(--t-small); line-height: 1.5; }
+.weekBest { position: absolute; bottom: 100%; left: clamp(0px, calc(var(--x) - 80px), calc(100% - 160px)); width: 160px; text-align: center; white-space: nowrap; font-size: var(--t-small); line-height: 1.5; }
 .weekMonths { position: relative; height: 1.4em; margin: 6px 0 0 28px; font-size: var(--t-small); color: var(--muted); }
 .weekMonths span { position: absolute; transform: translateX(-50%); }
 .weekKey { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; font-size: var(--t-small); color: var(--muted); }
@@ -1326,36 +1325,34 @@
 
 /* ---------- The summary card at the end ---------- */
 
-.summaryWrap { max-width: calc(900px / var(--shrink, 1)); width: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.summary { width: 100%; padding: clamp(18px, 3cqw, 32px); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); font-family: var(--body); }
-.summary header > span:first-child { white-space: nowrap; }
-.summary .flagRow { flex: 1; min-width: 0; justify-content: flex-end; }
-/* Too many to sit beside the title. */
-.summary header.manyFlags { flex-direction: column; align-items: stretch; gap: 8px; }
-.summary header.manyFlags .flagRow { flex: none; justify-content: flex-start; }
-.summary header.manyFlags + h2 { margin-top: 14px; }
-.summary header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--t-name); font-weight: 600; color: var(--muted); }
-.summary h2 { margin: 4px 0 8px -0.03em; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(60px, 12cqw, 96px); line-height: 0.95; }
-.summaryFacts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 18px; font-size: var(--t-name); }
-.summaryLabel { font-size: var(--t-small); color: var(--muted); }
+/* The card fills the slide: the chart takes whatever height the rest leaves. */
+.summaryWrap { flex: 1; min-height: 0; overflow-y: auto; max-width: 900px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.summary { flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; padding: clamp(14px, 3cqw, 32px); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); font-family: var(--body); }
+.summaryTop { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.summaryTop > div:first-child > span { font-size: var(--t-name); font-weight: 600; color: var(--muted); white-space: nowrap; }
+.summary h2 { margin: 2px 0 0 -0.03em; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(56px, 17cqw, 104px); line-height: 0.95; }
+.summaryBrand { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: var(--t-body); white-space: nowrap; }
+.summaryBrand > span { display: flex; align-items: center; gap: 6px; }
+.summaryBrand small { font-size: var(--t-small); color: var(--muted); }
+.summary .flagRow { --gap: 5px; --flag-w: 28px; justify-content: flex-start; margin-top: 10px; }
+.summaryFacts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 10px 0 0; font-size: var(--t-name); }
 .summary .weekStack::before { background: var(--surface); }
-.summary .weekChart { height: clamp(150px, 30cqh, 300px); }
-.summaryStats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.summary .weekChart { flex: 1 0 150px; height: auto; }
+.summaryStats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .summaryStats dt { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 .summaryStats dd { margin: 2px 0 0; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(15px, 4.6cqw, 26px); white-space: nowrap; }
-.summaryBrand { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: var(--t-body); }
-.summaryBrand > span:last-child { margin-left: auto; font-size: var(--t-small); color: var(--muted); }
+.cta.summaryShare { flex: none; margin: 0; padding: 8px 16px; font-size: var(--t-small); }
 @container (max-width: 560px) {
   /* Everything on one line each. */
-  .summary header { font-size: var(--t-body); }
-  .summary .flagRow { --gap: 4px; --flag-w: 20px; }
-  .summaryFacts { flex-wrap: nowrap; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: var(--t-body); }
+  .summaryTop > div:first-child > span { font-size: var(--t-body); }
+  .summaryBrand { font-size: var(--t-small); }
+  .summary .flagRow { --flag-w: 24px; }
+  .summaryFacts { flex-wrap: nowrap; white-space: nowrap; gap: 8px; font-size: var(--t-body); }
   .summaryStats dt { font-size: 11px; }
   .summaryStats dd { font-size: 16px; }
   [data-skin="midnight"] .summaryStats dd { font-size: 12.5px; }
 }
 .summaryShare:disabled { opacity: 0.7; cursor: progress; }
-.story[data-theme="weekruns"] .slide { padding-bottom: 60px; } /* clear of "Start again" */
 
 /* ---------- Weather ---------- */
 

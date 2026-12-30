@@ -265,12 +265,6 @@ export default function Story({
         ? atRuns ? "Every run that got me there" : `How my ${data.year} stacked up`
       : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
 
-  function replay() {
-    setFlowDone(false);
-    setMapDone(false);
-    setIndex(0);
-  }
-
   return (
     <div
       className={`${styles.story} ${video ? styles.video : ""}`}
@@ -347,9 +341,7 @@ export default function Story({
           </Fit>
         )}
         {slide === "weekruns" && (
-          <Fit>
-            <Weeks data={data} countries={yearCountries(data)} />
-          </Fit>
+          <Weeks data={data} countries={yearCountries(data)} />
         )}
         {slide === "rhythm" && (
           <Fit>
@@ -374,9 +366,6 @@ export default function Story({
       </section>
 
 
-      {last && !video && !animating && !picked && (
-        <button className={`${styles.ghostBtn} ${styles.startAgain}`} onClick={replay}>Start again</button>
-      )}
       {slide !== "intro" && !last && !animating && !picked && (
         <div className={`${styles.hint} ${styles.noVideo}`}>{building ? "Hold a run for details · tap →" : slide === "races" && data.replays ? "Tap a race to watch it · elsewhere →" : "Tap →"}</div>
       )}
