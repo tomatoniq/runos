@@ -12,8 +12,9 @@ const IN_CRIMEA: [number, number] = [34.1, 45.2];
  */
 export function countriesOf(world: World) {
   const all = world.objects.countries.geometries;
-  const russia = all.find((c) => c.properties?.name === "Russia") as MultiPolygon<{ name: string }> | undefined;
-  const ukraine = all.find((c) => c.properties?.name === "Ukraine") as MultiPolygon<{ name: string }> | Polygon<{ name: string }> | undefined;
+  const named = (name: string) => all.find((c) => (c.properties as { name?: string } | undefined)?.name === name);
+  const russia = named("Russia") as MultiPolygon<{ name: string }> | undefined;
+  const ukraine = named("Ukraine") as MultiPolygon<{ name: string }> | Polygon<{ name: string }> | undefined;
   const piece = russia?.arcs.find((arcs) => geoContains(feature(world, { type: "Polygon", arcs }), IN_CRIMEA));
   if (!russia || !ukraine || !piece) return all;
   // Joined along the border they share, so that no line is left between them.
