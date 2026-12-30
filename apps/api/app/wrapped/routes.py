@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
-from app.db.models import Activity, Athlete, AthleteMembership, CityWater, IntervalsConnection, PlaceName, RaceRecording, User, WrappedShare
+from app.db.models import Activity, Athlete, AthleteMembership, CityWater, IntervalsConnection, PlaceName, RaceRecording, RunTerrain, User, WrappedShare
 from app.db.session import get_db
 from app.intervals.activity_sync import IntervalsActivitySyncError, sync_intervals_activities
 from app.wrapped.locations import fetch_missing_locations
@@ -30,7 +30,7 @@ from app.wrapped.service import (
     run_years,
 )
 from app.wrapped.ground import new_ground
-from app.wrapped.terrain import biggest_trail_run, load_scene
+from app.wrapped.terrain import biggest_trail_run, load_scene, scene_without_heart_rate, shared_scene
 from app.intervals.client import IntervalsAPIError
 from app.wrapped.best_race import fetch_missing_recordings, load_best_race, load_recording
 from app.wrapped.intensity import fetch_missing_powers, fetch_missing_speeds, load_intensity
@@ -157,6 +157,8 @@ def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends
         payload["replayable"] = [
             str(i) for i, data in db.query(RaceRecording.activity_id, RaceRecording.data).filter(RaceRecording.activity_id.in_(ids)) if data
         ]
+        races = [UUID(r["id"]) for r in payload["races"]]
+        payload["scenes"] = [str(i) for i, has in db.query(RunTerrain.activity_id, RunTerrain.data["kind"].as_string()).filter(RunTerrain.activity_id.in_(races)) if has]
     return payload
 
 
@@ -181,6 +183,16 @@ def shared_recording(activity_id: UUID, share: WrappedShare = Depends(_shared), 
     if "races" in gone:
         found["vdot"] = None
     return without_heart_rate(found) if "heart_rate" in gone else found
+
+
+@router.get("/shared/{token}/runs/{activity_id}/scene")
+def shared_race_scene(activity_id: UUID, share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
+    """A race in 3D, if its map is already stored: strangers don't get to have one put together."""
+    gone = hidden_parts(share.hidden)
+    found = None if {"replays", "races"} & set(gone) else shared_scene(db, share.athlete_id, activity_id, share.year)
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nothing to show.")
+    return scene_without_heart_rate(found) if "heart_rate" in gone else found
 
 
 @router.get("/runs/{activity_id}/recording")

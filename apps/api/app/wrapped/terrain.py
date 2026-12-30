@@ -61,6 +61,7 @@ MIN_3D_KM = 1.0
 BUILD_TIMEOUT_S = 420
 TOWN_VERSION = 6  # towns kept before this have fewer landmarks, towers and points, and are put together again
 BIG_VERSION = 7  # the same for those too far across for every street, which have a city's middle in full
+UKRAINIAN_VERSION = 9  # and for those in Ukraine, which are named in Ukrainian
 SURVEYED_VERSION = 8  # and for those with a surveyed city in them (see cities.py)
 SIZES_M = {335696850: 83.0}  # buildings the map has no height for: Barrack Place, Sydney
 MOST_BRIDGES = 260
@@ -187,7 +188,18 @@ def heights(bounds: tuple[float, float, float, float], size: int = GRID, blur: i
     return top * (1 - fy) + low * fy
 
 
-def _name(tags: dict[str, str]) -> str:
+UKRAINE = (44.2, 22.1, 52.5, 40.3)  # and some of its neighbours, whose names are told apart by their letters
+
+
+def _in_ukraine(bounds: tuple[float, float, float, float]) -> bool:
+    south, west, north, east = bounds
+    return UKRAINE[0] < (south + north) / 2 < UKRAINE[2] and UKRAINE[1] < (west + east) / 2 < UKRAINE[3]
+
+
+def _name(tags: dict[str, str], in_ukraine: bool = False) -> str:
+    """In English where there's a name for it. In Ukraine, in Ukrainian."""
+    if in_ukraine and any("\u0400" <= letter <= "\u04ff" for letter in tags["name"]):
+        return tags.get("name:uk") or tags["name"]
     return tags.get("name:en") or tags.get("int_name") or tags["name"]
 
 
@@ -209,7 +221,7 @@ def surroundings(bounds: tuple[float, float, float, float]) -> dict[str, Any]:
         tags = el.get("tags") or {}
         if el["type"] == "node":
             height = "".join(c for c in tags.get("ele", "") if c.isdigit() or c == ".")
-            names.append({"name": _name(tags), "lat": round(el["lat"], 5), "lng": round(el["lon"], 5), "ele": round(float(height)) if height else None, "kind": "peak" if tags.get("natural") == "peak" else "place"})
+            names.append({"name": _name(tags, _in_ukraine(bounds)), "lat": round(el["lat"], 5), "lng": round(el["lon"], 5), "ele": round(float(height)) if height else None, "kind": "peak" if tags.get("natural") == "peak" else "place"})
         elif tags.get("waterway") == "stream":
             points = [(p["lon"], p["lat"]) for p in el.get("geometry") or [] if p]
             if len(points) < 2:
@@ -460,7 +472,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     spans: dict[tuple[Any, ...], list[LineString]] = {}
     shapes: dict[tuple[Any, ...], str] = {}
     had: set[tuple[str, int]] = set()
-    city = city_in(bounds)
+    city, local = city_in(bounds), _in_ukraine(bounds)
     guesses = sizes(city) if city else {}
 
     def stand(el: dict[str, Any]) -> None:
@@ -491,7 +503,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         if tags.get("natural") in ("water", "coastline") or tags.get("waterway"):
             wet.append(el)
         if el["type"] == "node":
-            names.append({"name": _name(tags), "lat": round(el["lat"], 5), "lng": round(el["lon"], 5), "ele": None, "kind": "place"})
+            names.append({"name": _name(tags, local), "lat": round(el["lat"], 5), "lng": round(el["lon"], 5), "ele": None, "kind": "place"})
             continue
         line = [(p["lon"], p["lat"]) for p in el.get("geometry") or [] if p]
         if tags.get("building") or tags.get("building:part"):
@@ -517,7 +529,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
                     if tags.get("tunnel", "no") == "no":
                         flat = LineString([(x * kx, y) for x, y in g.coords])
                         if tags.get("name") and ROADS[tags["highway"]] < 2:
-                            streets.setdefault(_name(tags), []).append(flat)
+                            streets.setdefault(_name(tags, local), []).append(flat)
                         written = tags.get("name") or tags.get("bridge:name")
                         if written:
                             ways.setdefault(written, []).append(flat)
@@ -646,6 +658,8 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
 def _version(bounds: tuple[float, float, float, float], points: list[list[float | None]]) -> int:
     if city_in(bounds):
         return SURVEYED_VERSION
+    if _in_ukraine(bounds):
+        return UKRAINIAN_VERSION
     return BIG_VERSION if _across_km(points) > CLOSE_KM else TOWN_VERSION
 
 
@@ -704,6 +718,19 @@ def load_scene(db: Session, athlete: Athlete, activity_id: UUID) -> dict[str, An
         _start(athlete.id, activity_id, run.type == "TrailRun")
         return {"building": True}
     return {"id": run.id, "km": run.km, **stored.data} if stored.data else None
+
+
+def shared_scene(db: Session, athlete_id: Any, activity_id: UUID, year: int) -> dict[str, Any] | None:
+    """The same for a shared link: only that year's races, and only what's already stored. Anywhere else someone runs, a map
+    with its streets named says more about where they live than a line does."""
+    runs, _, _ = load_year_activities(db, athlete_id, datetime.now(timezone.utc).year)
+    run = next((r for r in runs if r.id == str(activity_id) and r.is_race and r.local.year == year and r.km >= MIN_3D_KM), None)
+    stored = db.get(RunTerrain, activity_id) if run else None
+    return {"id": run.id, "km": run.km, **stored.data} if run and stored and stored.data else None
+
+
+def scene_without_heart_rate(scene: dict[str, Any]) -> dict[str, Any]:
+    return {**scene, "points": [[*p[:5], None, *p[6:]] for p in scene["points"]]}
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import { deg, Icon as WeatherIcon } from "./Weather";
 import styles from "./wrapped.module.css";
 
 const WAIT_MS = 400; // the course on its own first
-const OPENING_MS = 1700; // with an opening line: that alone, then the name and the course arrive
+export const OPENING_MS = 1700; // with an opening line: that alone, then the name and the course arrive
 export const REPLAY_MS = 12000; // start to finish, however long the race was
 const PACE_OVER_M = 300; // the pace shown is over the last stretch, or it would jitter
 const PAD = 18;
@@ -114,7 +114,7 @@ export function Splits({ points, splits, km, metres }: { points: Recording["poin
 }
 
 /** A run played again along its route, with its numbers as they were at each point. */
-export default function Replay({ data, best, run, opening, onLeft, onLeave }: { data: Wrapped; best: Recording; run: RunItem; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; onLeft?: OnLeft; /** It's going: here's how it looked. */ onLeave?: (shot: Shot) => void }) {
+export default function Replay({ data, best, run, opening, onLeft, onDone, onLeave }: { data: Wrapped; best: Recording; run: RunItem; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; onLeft?: OnLeft; onDone?: () => void; /** It's going: here's how it looked. */ onLeave?: (shot: Shot) => void }) {
   const race: Race | undefined = data.races.find((r) => r.id === run.id);
   const seconds = race?.time_s ?? run.moving_s;
   const theme = useTheme();
@@ -146,6 +146,7 @@ export default function Replay({ data, best, run, opening, onLeft, onLeave }: { 
     if (reduced) {
       setProgress(1);
       onLeft?.(0);
+      onDone?.();
       return;
     }
     const lead = (opening ? OPENING_MS : 0) + WAIT_MS;
@@ -156,10 +157,11 @@ export default function Replay({ data, best, run, opening, onLeft, onLeave }: { 
       const p = Math.min(1, Math.max(0, (now - start) / REPLAY_MS));
       setProgress(p);
       if (p < 1) frame = requestAnimationFrame(tick);
+      else onDone?.();
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [reduced, opening, onLeft]);
+  }, [reduced, opening, onLeft, onDone]);
 
   // The course, as large as it goes.
   const at = useMemo(() => {
@@ -282,15 +284,11 @@ export function getRecording(url: string): Promise<Recording | null> {
   return request;
 }
 
-/** The replay of any run, over the slide it was chosen on. */
-export function ReplayPanel({ data, run, url, in3d, onClose }: { data: Wrapped; run: RunItem; url: string; /** The same run in 3D, if it can be shown that way. */ in3d?: React.ReactNode; onClose: () => void }) {
-  const [solid, setSolid] = useState(false);
-  // The best race comes with the year, and the others are usually here by now.
+/** A run on a flat map, once its recording is here. */
+function Flat({ data, run, url }: { data: Wrapped; run: RunItem; url: string }) {
+  // The best race comes with the year.
   const [recording, setRecording] = useState<Recording | null | undefined>(() => (data.best_race?.id === run.id ? data.best_race : kept.get(url)));
-  const [plays, setPlays] = useState(0);
-  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    panel.current?.focus({ preventScroll: true }); // so that Tab starts in here
     if (recording) return;
     let cancelled = false;
     getRecording(url).then((found) => !cancelled && setRecording(found));
@@ -298,27 +296,24 @@ export function ReplayPanel({ data, run, url, in3d, onClose }: { data: Wrapped; 
       cancelled = true;
     };
   }, [url, recording]);
+  if (recording) return <Replay data={data} best={recording} run={run} />;
+  return <p className={styles.replayWait}>{recording === null ? "There's no recording of this one to play." : "Getting the recording…"}</p>;
+}
+
+/** The replay of any run, over the slide it was chosen on. */
+export function ReplayPanel({ data, run, url, in3d, onClose }: { data: Wrapped; run: RunItem; url: string; /** It in 3D, given what to show if that can't be drawn. Without one it's played on a flat map. */ in3d?: (otherwise: React.ReactNode) => React.ReactNode; onClose: () => void }) {
+  const [plays, setPlays] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => panel.current?.focus({ preventScroll: true }), []); // so that Tab starts in here
+  const flat = <Flat data={data} run={run} url={url} />;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation(); // taps in here aren't for the story
   return (
     <div ref={panel} tabIndex={-1} className={styles.replay} role="dialog" aria-label={`Replay of ${run.name}`} onClick={stop} onPointerDown={stop} onPointerUp={stop}>
-      {solid ? (
-        <Fragment key={plays}>{in3d}</Fragment>
-      ) : recording ? (
-        <Replay key={plays} data={data} best={recording} run={run} />
-      ) : (
-        <p className={styles.replayWait}>{recording === null ? "There's no recording of this one to play." : "Getting the recording…"}</p>
-      )}
+      <Fragment key={plays}>{in3d ? in3d(flat) : flat}</Fragment>
       <div className={styles.replayButtons}>
-        {in3d && (solid || recording) && (
-          <button className={styles.ghostBtn} style={{ marginRight: "auto" }} onClick={() => setSolid(!solid)}>
-            {solid ? "Flat map" : "See in 3D"}
-          </button>
-        )}
-        {(solid || recording) && (
-          <button className={styles.ghostBtn} onClick={() => setPlays((n) => n + 1)}>
-            Play again
-          </button>
-        )}
+        <button className={styles.ghostBtn} onClick={() => setPlays((n) => n + 1)}>
+          Play again
+        </button>
         <button className={styles.ghostBtn} onClick={onClose}>
           Close
         </button>

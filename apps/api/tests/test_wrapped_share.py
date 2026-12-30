@@ -12,7 +12,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
 
 from app.auth.dependencies import get_current_user  # noqa: E402
 from app.db.base import Base  # noqa: E402
-from app.db.models import Activity, ActivityLocation, Athlete, AthleteMembership, CityWater, User  # noqa: E402
+from app.db.models import Activity, ActivityLocation, Athlete, AthleteMembership, CityWater, RunTerrain, User  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.wrapped.tracks import encode  # noqa: E402
 from main import app  # noqa: E402
@@ -93,6 +93,33 @@ class ShareTests(unittest.TestCase):
         self.assertEqual(self.share(maps=True), token)  # changing the setting keeps the link
         self.assertEqual(self.client.get(f"/wrapped/shared/{token}").json()["top_cities"], [0])
         self.assertEqual(len(self.client.get(f"/wrapped/shared/{token}/routes").json()["cities"][0]["routes"]), 12)
+
+    def test_races_in_3d_only_and_only_what_is_stored(self):
+        runs = self.db.query(Activity).filter(Activity.external_id.in_(["2026-0", "2026-1", "2026-2", "2025-0"])).all()
+        race, plain, unbuilt, before = sorted(runs, key=lambda a: ["2026-0", "2026-1", "2026-2", "2025-0"].index(a.external_id))
+        for a in (race, unbuilt, before):
+            a.source_data = {"race": True}
+        point = [50.44, 30.55, 0, 0, 120.0, 151, 0]
+        for a in (race, plain, before):
+            self.db.add(RunTerrain(activity_id=a.id, data={"kind": "town", "points": [point, point]}, fetched_at=datetime.now(timezone.utc)))
+        self.db.commit()
+        hide = lambda *parts: self.client.put("/wrapped/2026/share", json={"hidden": list(parts)}).json()["share"]["token"]  # noqa: E731
+        token = hide()
+        self.log_out()
+        scene = lambda a: self.client.get(f"/wrapped/shared/{token}/runs/{a.id}/scene")  # noqa: E731
+        self.assertEqual(self.client.get(f"/wrapped/shared/{token}").json()["scenes"], [str(race.id)])
+        self.assertEqual(scene(race).json()["points"][0][5], 151)
+        # An ordinary run, one with no map yet, and another year's.
+        self.assertEqual([scene(a).status_code for a in (plain, unbuilt, before)], [404, 404, 404])
+        self.log_in()
+        hide("heart_rate")
+        self.log_out()
+        self.assertEqual(scene(race).json()["points"][0], [50.44, 30.55, 0, 0, 120.0, None, 0])
+        for part in ("replays", "races", "places"):
+            self.log_in()
+            hide(part)
+            self.log_out()
+            self.assertEqual(scene(race).status_code, 404, part)
 
     def test_stopping_kills_the_link_and_a_new_one_differs(self):
         token = self.share(maps=True)

@@ -8,7 +8,7 @@ import BarBuild, { buildMs } from "./BarBuild";
 import Opening, { type Placed } from "./Opening";
 import Landing, { LANDING_MS } from "./Landing";
 import type { Shot } from "./frame";
-import Replay, { getRecording, ReplayPanel } from "./Replay";
+import Replay, { getRecording, OPENING_MS, ReplayPanel } from "./Replay";
 import CityHeat, { cityMs } from "./CityHeat";
 import Details, { info, pickAt, type Picked } from "./Details";
 import { FlagRow } from "./Flag";
@@ -17,7 +17,7 @@ import { countryAt, type CountryInfo } from "./geo";
 import Globe, { globeMs, loadDetailedCountries } from "./Globe";
 import { cellAt, CountUp, Fit, Plot, StillContext, useMotionChoice, useTimeBar, type OnLeft } from "./fx";
 import Reorder from "./Reorder";
-import Scene3D, { getScene, scene3dMs } from "./Scene3D";
+import Scene3D, { getScene, scene3dMs, TRAIL_FILM_MS } from "./Scene3D";
 import { playing, savedArrangement } from "./videoSlides";
 import {
   WEEKDAYS,
@@ -39,7 +39,7 @@ import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "buildflow" | "races" | "bestrace" | "map" | "trail3d" | "town3d" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}`;
+type SlideId = "intro" | "buildflow" | "races" | "bestrace" | "map" | "trail3d" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -51,7 +51,6 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   weather: 9000,
   intensity: 8000,
   beyond: 6000,
-  bestrace: 19000,
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
 const VIDEO_AFTER_GLOBE_MS = 3000;
@@ -89,9 +88,7 @@ export default function Story({
     const list: SlideId[] = ["intro", "buildflow"];
     if (data.best_race && data.races.some((r) => r.id === data.best_race!.id)) list.push("bestrace");
     if (data.races.length) list.push("races");
-    // On trial, for their owner only.
-    if (!sharedToken && townRun(data)) list.push("town3d");
-    if (!sharedToken && data.trail) list.push("trail3d");
+    if (!sharedToken && data.trail) list.push("trail3d"); // on trial, for its owner only
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) list.push(`city-${place}`);
     if (!data.hidden?.includes("times")) list.push("rhythm");
@@ -112,6 +109,7 @@ export default function Story({
   const [flowDone, setFlowDone] = useState(false);
   const [atRuns, setAtRuns] = useState(false); // the first slide has gone from comparing the years to the runs
   const [mapDone, setMapDone] = useState(false);
+  const [filmDone, setFilmDone] = useState(false); // the best race's
   const slide = slides[index];
   const last = index === slides.length - 1;
   const cityPlace = placeOf(slide);
@@ -123,28 +121,34 @@ export default function Story({
   // Runs with a route, or on a shared link the ones whose recording is stored.
   const watchable = (run: RunItem) => !!data.replays && !run.indoor && (!sharedToken || !!data.replayable?.includes(run.id));
   const recordingUrl = useCallback((id: string) => (sharedToken ? `/api/wrapped/shared/${encodeURIComponent(sharedToken)}/runs/${id}/recording` : `/api/wrapped/runs/${id}/recording`), [sharedToken]);
-  // Get the races' recordings ready in the background, one at a time, so that they play at once.
+  // Where a run's 3D map is, if it has one: any run with a route, or on a shared link the races whose map is stored.
+  const sceneOf = useCallback<SceneOf>(
+    (run) => {
+      if (sharedToken) return data.scenes?.includes(run.id) ? `/api/wrapped/shared/${encodeURIComponent(sharedToken)}/runs/${run.id}/scene` : null;
+      return run.km >= 1 && !run.indoor ? `/api/wrapped/runs/${run.id}/scene` : null;
+    },
+    [data.scenes, sharedToken],
+  );
+  // Get the best race ready straight away, as it's the second thing shown, and then the rest in the background, one at a
+  // time, so that they play at once. The first time ever, the server has a map to put together for each.
   useEffect(() => {
-    if (!data.replays || video) return;
+    if (!data.replays) return;
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      for (const race of data.races) {
+    const best = data.races.find((r) => r.id === data.best_race?.id);
+    const trail = everySlide.includes("trail3d") ? data.runs.find((r) => r.id === data.trail) : undefined;
+    const others = video ? [] : data.races.filter((r) => r !== best && !r.indoor);
+    (async () => {
+      for (const run of [best, trail, ...others]) {
         if (cancelled) return;
-        if (race.id !== data.best_race?.id && !race.indoor && (!sharedToken || data.replayable?.includes(race.id))) await getRecording(recordingUrl(race.id));
+        const url = run && sceneOf(run);
+        if (url) await getScene(url);
+        else if (run && run !== best && (!sharedToken || data.replayable?.includes(run.id))) await getRecording(recordingUrl(run.id));
       }
-    }, 2500);
+    })();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
     };
-  }, [data, video, sharedToken, recordingUrl]);
-  // And the 3D maps, which are the biggest thing to fetch.
-  useEffect(() => {
-    const wanted = everySlide.flatMap((id) => sceneRun(id, data)?.id ?? []);
-    if (!wanted.length) return;
-    const timer = window.setTimeout(() => wanted.forEach((id) => getScene(sceneUrl(id))), video ? 0 : 1200);
-    return () => window.clearTimeout(timer);
-  }, [everySlide, data, video]);
+  }, [data, video, everySlide, sharedToken, sceneOf, recordingUrl]);
   const watch = (id: string) => {
     setPicked(null);
     setReplaying(data.runs.find((r) => r.id === id) ?? data.races.find((r) => r.id === id) ?? null);
@@ -193,6 +197,7 @@ export default function Story({
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
   const onFlowDone = useCallback(() => setFlowDone(true), []);
   const onMapDone = useCallback(() => setMapDone(true), []);
+  const onFilmDone = useCallback(() => setFilmDone(true), []);
 
   // Get the globe's detailed map ready before it's needed.
   useEffect(() => void loadDetailedCountries().catch(() => {}), []);
@@ -211,7 +216,7 @@ export default function Story({
   const { ref: barRef, reset: resetBar, left: barLeft } = useTimeBar();
   const sectionRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => resetBar(), [index, data, resetBar]); // before a slide's own effects report their time
-  const waits = building || slide === "map";
+  const waits = building || slide === "map" || slide === "bestrace";
   const onLeft = useCallback(
     (ms: number) => {
       if (!video) barLeft(ms);
@@ -221,7 +226,7 @@ export default function Story({
   );
   useEffect(() => {
     // The city maps, the build and the globe report theirs; the rest is read off the animations.
-    if (waits || cityPlace !== null || slide === "bestrace" || slide.endsWith("3d") || video) return;
+    if (waits || cityPlace !== null || slide.endsWith("3d") || video) return;
     const frame = requestAnimationFrame(() => {
       const ends = (sectionRef.current?.getAnimations({ subtree: true }) ?? []).map((a) => Number(a.effect?.getComputedTiming().endTime)).filter(Number.isFinite);
       barLeft(Math.max(landing ? LANDING_MS : 0, ...ends));
@@ -232,16 +237,17 @@ export default function Story({
   // Video mode plays itself, so a screen recording needs no taps.
   useEffect(() => {
     if (!video) return;
-    // The first chart and the globe say when they're done; the rest are timed.
+    // The first chart, the best race and the globe say when they're done; the rest are timed.
     let ms: number | undefined;
     if (slide === "buildflow") ms = flowDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
+    else if (slide === "bestrace") ms = filmDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
     else if (slide === "map") ms = mapDone ? VIDEO_AFTER_GLOBE_MS : undefined;
     else ms = slideMs(slide, data, routes, landing);
     if (ms === undefined) return;
     barLeft(ms);
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, data, routes, flowDone, mapDone, landing, slides.length, barLeft]);
+  }, [video, slide, data, routes, flowDone, filmDone, mapDone, landing, slides.length, barLeft]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -306,7 +312,7 @@ export default function Story({
   const bestTitle = `My best race in ${data.year}`;
   const title = titleOf(slide, data, theme, atRuns);
 
-  const drawStill = useCallback((id: SlideId) => <Still id={id} data={data} routes={routes} years={years} />, [data, routes, years]);
+  const drawStill = useCallback((id: SlideId) => <Still id={id} data={data} routes={routes} years={years} sceneOf={sceneOf} />, [data, routes, years, sceneOf]);
   const nameOf = useCallback((id: SlideId) => slideName(id, data), [data]);
   const timeOf = useCallback((id: SlideId, before?: SlideId) => slideMs(id, data, routes, before === "bestrace"), [data, routes]);
   if (arranging) return <Reorder year={data.year} slides={everySlide} name={nameOf} time={timeOf} preview={drawStill} onClose={closeArranging} />;
@@ -371,6 +377,8 @@ export default function Story({
           onFlowDone={onFlowDone}
           onRuns={setAtRuns}
           onMapDone={onMapDone}
+          onFilmDone={onFilmDone}
+          sceneOf={sceneOf}
           onLeft={onLeft}
           onLeave={noteShot}
           intro={<Intro data={data} years={years} onYear={onYear} onStart={start} leaving={leaving} onResynced={onResynced} onArrange={openArranging} />}
@@ -395,7 +403,7 @@ export default function Story({
           data={data}
           run={replaying}
           url={recordingUrl(replaying.id)}
-          in3d={!sharedToken && replaying.km >= 1 ? <Scene3D data={data} run={replaying} url={sceneUrl(replaying.id)} /> : undefined}
+          in3d={sceneOf(replaying) ? (otherwise) => <Scene3D data={data} run={replaying} url={sceneOf(replaying)!} otherwise={otherwise} /> : undefined}
           onClose={() => setReplaying(null)}
         />
       )}
@@ -403,16 +411,8 @@ export default function Story({
   );
 }
 
-const sceneUrl = (id: string) => `/api/wrapped/runs/${id}/scene`;
-/** The best race, if it stayed in one town: across a city there are too many buildings to draw. */
-function townRun(data: Wrapped) {
-  const points = data.best_race?.points;
-  if (!points?.length) return undefined;
-  const [lats, lngs] = [points.map((p) => p[0]), points.map((p) => p[1])];
-  const across = Math.max(Math.max(...lats) - Math.min(...lats), (Math.max(...lngs) - Math.min(...lngs)) * Math.cos((lats[0] * Math.PI) / 180)) * 111.2;
-  return across < 6 ? data.races.find((r) => r.id === data.best_race!.id) : undefined;
-}
-const sceneRun = (id: SlideId, data: Wrapped) => (id === "town3d" ? townRun(data) : id === "trail3d" ? data.runs.find((r) => r.id === data.trail) : undefined);
+/** Where a run's 3D map is to be had, or null without one. */
+type SceneOf = (run: RunItem) => string | null;
 
 const placeOf = (id: SlideId) => (id.startsWith("city") ? Number(id.split("-")[1]) : null);
 
@@ -429,6 +429,8 @@ function SlideContent({
   onFlowDone = NOTHING,
   onRuns,
   onMapDone = NOTHING,
+  onFilmDone = NOTHING,
+  sceneOf,
   onLeft = NOTHING,
   onLeave,
 }: {
@@ -441,6 +443,8 @@ function SlideContent({
   onFlowDone?: () => void;
   onRuns?: (on: boolean) => void;
   onMapDone?: () => void;
+  onFilmDone?: () => void;
+  sceneOf: SceneOf;
   onLeft?: OnLeft;
   onLeave?: (shot: Shot) => void;
 }) {
@@ -452,9 +456,17 @@ function SlideContent({
     return <CityHeat city={cities?.find((c) => c.place === place)} place={data.places[place]} year={data.year} failed={routes === null} legendRows={keyRows} onLeft={onLeft} />;
   }
   if (id === "buildflow") return <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} onRuns={onRuns} />;
-  if (id === "bestrace") return <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={opening} onLeft={onLeft} onLeave={onLeave} />;
-  const scene = sceneRun(id, data);
-  if (scene) return <Scene3D data={data} run={scene} url={sceneUrl(scene.id)} onLeft={onLeft} />;
+  if (id === "bestrace") {
+    const run = data.races.find((r) => r.id === data.best_race!.id)!;
+    const url = sceneOf(run);
+    // On a flat map if there's no 3D one, or it can't be drawn here.
+    const flat = <Replay data={data} best={data.best_race!} run={run} opening={opening} onLeft={onLeft} onDone={onFilmDone} onLeave={onLeave} />;
+    return url ? <Scene3D data={data} run={run} url={url} opening={opening} onLeft={onLeft} onDone={onFilmDone} onLeave={onLeave} otherwise={flat} /> : flat;
+  }
+  if (id === "trail3d") {
+    const run = data.runs.find((r) => r.id === data.trail)!;
+    return <Scene3D data={data} run={run} url={sceneOf(run)!} onLeft={onLeft} />;
+  }
   if (id === "map") return <Globe data={data} onDone={onMapDone} onLeft={onLeft} />;
   if (id === "weekruns") return <Weeks data={data} countries={yearCountries(data)} />;
   return (
@@ -473,7 +485,7 @@ function SlideContent({
 const NOT_WATCHED = () => false;
 
 /** A slide as it looks in the video once it has finished: a real one, from the same data, holding still. */
-function Still({ id, data, routes, years }: { id: SlideId; data: Wrapped; routes: YearRoutes | null | undefined; years: number[] }) {
+function Still({ id, data, routes, years, sceneOf }: { id: SlideId; data: Wrapped; routes: YearRoutes | null | undefined; years: number[]; sceneOf: SceneOf }) {
   const theme = useTheme();
   const title = titleOf(id, data, theme, true);
   return (
@@ -487,7 +499,7 @@ function Still({ id, data, routes, years }: { id: SlideId; data: Wrapped; routes
         </div>
         {title && <p className={`${styles.kicker} ${styles.title}`}>{title}</p>}
         <section className={`${styles.slide} ${title ? styles.titled : ""}`}>
-          <SlideContent id={id} data={data} routes={routes} watchable={NOT_WATCHED} intro={<Intro data={data} years={years} onStart={NOTHING} />} />
+          <SlideContent id={id} data={data} routes={routes} watchable={NOT_WATCHED} sceneOf={sceneOf} intro={<Intro data={data} years={years} onStart={NOTHING} />} />
         </section>
       </div>
     </StillContext.Provider>
@@ -500,7 +512,8 @@ function slideMs(id: SlideId, data: Wrapped, routes: YearRoutes | null | undefin
   if (place !== null) return cityMs(routes?.cities.find((c) => c.place === place)) + VIDEO_AFTER_ANIMATION_MS;
   if (id === "buildflow") return buildMs(data) + VIDEO_AFTER_ANIMATION_MS;
   if (id === "map") return globeMs(data) + VIDEO_AFTER_GLOBE_MS;
-  if (id === "trail3d" || id === "town3d") return scene3dMs(id === "trail3d" ? "trail" : "town") + VIDEO_AFTER_ANIMATION_MS;
+  if (id === "bestrace") return OPENING_MS + scene3dMs(data.best_race!.points) + VIDEO_AFTER_ANIMATION_MS;
+  if (id === "trail3d") return TRAIL_FILM_MS + VIDEO_AFTER_ANIMATION_MS;
   if (id === "races") return racesMs(data.races) + (landing ? LANDING_MS : 0);
   return VIDEO_SLIDE_MS[id] ?? 8000;
 }
@@ -518,13 +531,12 @@ function titleOf(id: SlideId, data: Wrapped, theme: Theme, atRuns: boolean) {
 function slideName(id: SlideId, data: Wrapped) {
   const place = placeOf(id);
   if (place !== null) return data.places[place].label ?? "Routes";
-  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", trail3d: "Trail in 3D", town3d: "Best race in 3D", map: "Globe", totals: "Totals", rhythm: "When you run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}`>];
+  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", trail3d: "Trail in 3D", map: "Globe", totals: "Totals", rhythm: "When you run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}`>];
 }
 
 /** The small title at the top of each slide, always in the same spot. */
 const TITLES: Partial<Record<SlideId, string>> = {
   races: "Race day",
-  town3d: "Through the streets",
   trail3d: "Into the mountains",
   map: "Where I ran",
   totals: "The year in numbers",
@@ -536,7 +548,6 @@ const TITLES: Partial<Record<SlideId, string>> = {
 
 const PLAIN_TITLES: typeof TITLES = {
   races: "Races",
-  town3d: "Best race in 3D",
   trail3d: "Biggest trail run",
   map: "Where I ran",
   totals: "Totals",

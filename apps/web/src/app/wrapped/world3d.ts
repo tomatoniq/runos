@@ -155,6 +155,17 @@ const RUN_FS = `#version 300 es
 precision highp float; in float along; in float across; out vec4 colour; uniform vec3 paint; uniform float from, to, strength;
 void main() { if (along < from || along > to) discard; colour = vec4(paint, strength * (1.0 - smoothstep(0.75, 1.0, abs(across)))); }`;
 
+/** Landmarks that races finish at, and how that's filmed. */
+const ENDS: [string, { lat: number; lng: number }, Omit<Finale, "at"> & { off: [number, number] }][] = [
+  ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: 0, pitch: 0.13, up: 0.03, runMs: 36_000, settleMs: 4000, turn: 0.624, line: [83, 20], approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 3800 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it
+  ["mcg", MCG, { off: [0, 0], km: 0.285, yaw: 0.95, pitch: 0.35, up: 0.17, nearMs: 7500, settleMs: 3400, turn: 0.5 }], // over the near stand, with the city behind the far one
+];
+/** How a run ending here is filmed, if it's at one of them. */
+export function endAt(lat: number, lng: number): Omit<Finale, "at"> | null {
+  const end = ENDS.find(([, at, { off }]) => Math.hypot((lat - at.lat) * 111.195 - off[1] / 1000, (lng - at.lng) * 111.195 * Math.cos((lat * Math.PI) / 180) - off[0] / 1000) < FINALE_KM);
+  return end ? end[2] : null;
+}
+
 export class World {
   readonly size: [number, number]; // km, east and south
   readonly centre: Vec; // of the course
@@ -197,10 +208,7 @@ export class World {
     // A small town's houses are stretched a little. A city, with landmarks to stand beside, is as it is.
     this.up = this.reach > 2.5 ? 1.1 : 1.5;
     const last = track[track.length - 1];
-    const ends = ([
-      ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: 0, pitch: 0.13, up: 0.03, runMs: 36_000, settleMs: 4000, turn: 0.624, line: [83, 20], approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 3800 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it,
-      ["mcg", MCG, { off: [0, 0], km: 0.285, yaw: 0.95, pitch: 0.35, up: 0.17, nearMs: 7500, settleMs: 3400, turn: 0.5 }], // over the near stand, with the city behind the far one,
-    ] as const).flatMap(([id, { lat, lng }, how]) => {
+    const ends = ENDS.flatMap(([id, { lat, lng }, how]) => {
       if (!scene.landmarks?.includes(id)) return [];
       const [x, y, z] = this.place(lat, lng);
       return [{ ...how, at: [x + how.off[0] / 1000, y, z - how.off[1] / 1000] as Vec }];

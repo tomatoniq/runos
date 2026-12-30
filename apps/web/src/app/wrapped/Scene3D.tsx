@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Shot as Left } from "./frame";
 import { fmtDate, fmtDuration, fmtNumber, fmtPace, OFFICIAL_M } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
-import { groupSplits, Splits, whereAt } from "./Replay";
-import { blend, flight, filmTime, landing, leaving, settingOff, type Shot } from "./flight";
+import { groupSplits, OPENING_MS, Splits, whereAt } from "./Replay";
+import { blend, CITY_MS, filmTime, flight, landing, lasting, LEAVE_MS, leaving, RUN_MS, settingOff, type Shot } from "./flight";
 import { pacing } from "./pacing";
 import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
@@ -14,13 +15,17 @@ import { TALLER, World, type Colours, type RGB, type Scene, type View } from "./
 import styles from "./wrapped.module.css";
 
 const ARRIVE_MS = 2200; // the ground rises and the camera comes in
-const RUN_MS = { trail: 26000, town: 15000 };
-const LEAVE_MS = 2400; // back out to see all of it
-const CITY_KM = 3; // a run reaching this far across a city is filmed as one (see flight.ts), which takes longer:
-const CITY_MS = { arrive: 4200, run: 28000, near: 2300 };
-const NEAR_MS = 900; // or, finishing at a landmark, in to that, from this long before the end
-/** How long one takes, start to finish. */
-export const scene3dMs = (kind: Scene["kind"]) => ARRIVE_MS + RUN_MS[kind] + LEAVE_MS;
+/** How long a trail's takes, whichever it is. */
+export const TRAIL_FILM_MS = ARRIVE_MS + RUN_MS.trail + LEAVE_MS;
+/** How long one through a town or city takes, start to finish, going by its course alone. */
+export function scene3dMs(course: (readonly (number | null)[])[]) {
+  const [lats, lngs] = [0, 1].map((k) => course.map((p) => p[k]!));
+  const [south, north, west, east] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+  const narrow = Math.cos((((south + north) / 2) * Math.PI) / 180);
+  const reach = Math.max(...course.map((p) => Math.hypot(p[0]! - (south + north) / 2, (p[1]! - (west + east) / 2) * narrow))) * 111.195;
+  const { city, run, leave } = lasting(course, reach, false);
+  return (city ? CITY_MS.arrive : ARRIVE_MS) + run + leave;
+}
 
 // How each kind is filmed: how steeply it's looked down on, how close (of standing back far enough to see it all),
 // how far the camera swings round, and how much of the way it follows the runner rather than the middle.
@@ -87,9 +92,21 @@ function colours(el: HTMLElement, kind: Scene["kind"], light: boolean, race: boo
   };
 }
 
+type Playing = {
+  data: Wrapped;
+  run: RunItem;
+  onLeft?: OnLeft;
+  /** Once it has played to the end. */
+  onDone?: () => void;
+  /** How it looked as it was left, for whatever comes next to carry on from. */
+  onLeave?: (left: Left) => void;
+};
+
 /** A run played through the country it crossed: a trail's mountains, or a town's streets. */
-export default function Scene3D({ data, run, url, onLeft }: { data: Wrapped; run: RunItem; url: string; onLeft?: OnLeft }) {
+export default function Scene3D({ url, opening, otherwise, ...playing }: Playing & { url: string; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; /** What to show if it can't be drawn. */ otherwise?: React.ReactNode }) {
   const [scene, setScene] = useState<Scene | null | undefined>();
+  const [broken, setBroken] = useState(false);
+  const [since] = useState(() => performance.now());
   useEffect(() => {
     let cancelled = false;
     getScene(url).then((found) => !cancelled && setScene(found));
@@ -103,16 +120,26 @@ export default function Scene3D({ data, run, url, onLeft }: { data: Wrapped; run
     const timer = window.setTimeout(() => setSlow(true), 2500);
     return () => window.clearTimeout(timer);
   }, []);
+  if (otherwise && (scene === null || broken)) return otherwise;
+  if (broken) return <p className={styles.sceneWait}>Your browser can&apos;t draw this in 3D.</p>;
   if (!scene)
     return (
-      <p className={styles.sceneWait}>
+      <p className={`${styles.sceneWait} ${opening ? styles.sceneWaitOpens : ""}`}>
         {scene === null ? "Couldn't load this map. Please try again in a minute." : slow ? "Building your map. The first time takes up to a minute…" : "Drawing the map…"}
       </p>
     );
-  return <Film data={data} run={run} scene={scene} onLeft={onLeft} />;
+  return <Film {...playing} scene={scene} since={opening ? since : null} onBroken={() => setBroken(true)} />;
 }
 
-function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunItem; scene: Scene; onLeft?: OnLeft }) {
+function Film({ data, run, scene: recorded, since, onLeft, onDone, onLeave, onBroken }: Playing & { scene: Scene; /** When its heading began, if it has one. */ since: number | null; onBroken: () => void }) {
+  // What's left of the heading, if the map was here before that was over.
+  const [late] = useState(() => (since === null ? 0 : performance.now() - since));
+  const wait = since === null ? 0 : Math.max(0, OPENING_MS - late);
+  const root = useRef<HTMLDivElement>(null);
+  const said = useRef({ onLeft, onDone, onLeave, onBroken });
+  useLayoutEffect(() => {
+    said.current = { onLeft, onDone, onLeave, onBroken };
+  });
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const race = useMemo(() => data.races.find((r) => r.id === run.id), [data.races, run.id]);
@@ -125,7 +152,6 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
   const trail = scene.kind === "trail";
   const length = scene.points[scene.points.length - 1][2];
   const [{ metres, clock }, setShown] = useState({ metres: 0, clock: 0 }); // the clock runs on while the runner stands still
-  const [broken, setBroken] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -147,23 +173,20 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
   }, [scene, trail]);
 
   useLayoutEffect(() => {
-    const [el, box, over] = [canvas.current, wrap.current, layer.current];
+    const [el, box, over, whole] = [canvas.current, wrap.current, layer.current, root.current];
     if (!el || !box || !over) return;
     let world: World;
     try {
       world = new World(el, scene, colours(box, scene.kind, !!theme.pro, !!race), !!race);
     } catch {
-      setBroken(true);
-      onLeft?.(0);
+      said.current.onBroken();
+      said.current.onLeft?.(0);
       return;
     }
     const shot = SHOTS[scene.kind === "town" && world.reach > 2.5 ? "city" : scene.kind];
     const { finale } = world;
-    const city = scene.kind === "town" && world.reach > CITY_KM;
-    const start = city ? settingOff(world, length) : null;
-    const runMs = city ? (finale?.runMs ?? start?.runMs ?? CITY_MS.run) : RUN_MS[scene.kind];
-    const nearMs = city ? (finale?.nearMs ?? CITY_MS.near) : NEAR_MS;
-    const leaveMs = (city && finale?.settleMs) || LEAVE_MS;
+    const { city, run: runMs, near: nearMs, leave: leaveMs } = lasting(scene.points, world.reach, trail);
+    const start = city ? settingOff(scene.points[0], length) : null;
     // By the clock, as in a replay, from start to finish.
     const timed = scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]);
     const clock = pacing(timed);
@@ -200,7 +223,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     let idle = 0; // a slow turn once it's over
     let shown = -1;
     const draw = (now: number) => {
-      const t = reduced ? Infinity : now - began;
+      const t = reduced ? Infinity : Math.max(0, now - began);
       const arrive = ease(Math.min(1, t / arriveMs));
       const ran = Math.max(0, t - arriveMs);
       const gone = Math.min(1, ran / runMs);
@@ -271,9 +294,14 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
 
     let frame = 0;
     let last = performance.now();
+    let done = false;
     const loop = (now: number) => {
       const t = draw(now);
-      if (t > arriveMs + runMs + leaveMs && !hand.current.held) idle += Math.min(50, now - last) * 0.00006;
+      if (t > arriveMs + runMs + leaveMs) {
+        if (!done) said.current.onDone?.();
+        done = true;
+        if (!hand.current.held) idle += Math.min(50, now - last) * 0.00006;
+      }
       last = now;
       frame = requestAnimationFrame(loop);
     };
@@ -284,12 +312,13 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     });
     observer.observe(box);
     if (reduced) {
-      onLeft?.(0);
+      said.current.onLeft?.(0);
+      said.current.onDone?.();
       draw(0);
       document.fonts?.ready.then(measure);
     } else {
-      began = performance.now();
-      onLeft?.(arriveMs + runMs + leaveMs);
+      began = performance.now() + wait;
+      said.current.onLeft?.(wait + arriveMs + runMs + leaveMs);
       frame = requestAnimationFrame(loop);
     }
     // By hand: one finger turns it, two bring it closer. With animations off, that's the only movement there is.
@@ -339,9 +368,19 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       cancelAnimationFrame(frame);
       observer.disconnect();
       for (const [name, f] of [["pointerdown", onDown], ["pointermove", onMove], ["pointerup", onUp], ["pointercancel", onUp], ["wheel", onWheel]] as const) el.removeEventListener(name, f as EventListener);
+      // Taken as it goes, while it's still on the page. What's on a canvas isn't copied with it, and is only there just after it's drawn.
+      if (said.current.onLeave && whole) {
+        draw(performance.now());
+        const picture = document.createElement("canvas");
+        [picture.width, picture.height] = [el.width, el.height];
+        picture.getContext("2d")?.drawImage(el, 0, 0);
+        const copy = whole.cloneNode(true) as HTMLElement;
+        copy.querySelector("canvas")?.replaceWith(picture);
+        said.current.onLeave({ copy, at: whole.getBoundingClientRect() });
+      }
       world.dispose();
     };
-  }, [scene, names, length, trail, reduced, theme, race, onLeft]);
+  }, [scene, names, length, trail, reduced, theme, race, wait]);
 
   // The numbers as they were at each point, as in a replay.
   const points = useMemo(() => scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]), [scene]);
@@ -374,7 +413,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
   ];
 
   return (
-    <div className={`${styles.best} ${styles.scene}`} style={{ "--trace": race ? "var(--gold)" : theme.pro ? "#1f66b5" : "#4a93e6" } as React.CSSProperties}>
+    <div ref={root} data-best className={`${styles.best} ${styles.scene} ${since !== null ? styles.bestOpens : ""}`} style={{ "--trace": race ? "var(--gold)" : theme.pro ? "#1f66b5" : "#4a93e6", "--late": `${Math.round(late)}ms` } as React.CSSProperties}>
       <header className={styles.bestHead}>
         <h2 className={styles.h2}>{run.name}</h2>
         <p>
@@ -408,17 +447,22 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
           <i className={styles.sceneRunner} />
           <i className={styles.sceneStart} />
         </div>
-        {broken && <p className={styles.sceneWait}>Your browser can&apos;t draw this in 3D.</p>}
         <small className={styles.sceneCredit}>{trail ? `Heights ×${TALLER} · NASA SRTM · ` : ""}© OpenStreetMap contributors{scene.survey && ` · ${scene.survey}`}</small>
       </div>
-      <div className={styles.bestClock}>
+      <div className={styles.bestClock} data-run={run.id}>
         <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(clock * seconds))}</strong>
         {race && <span>{trail ? `${Math.round(km)} km` : race.category === "Half Marathon" ? "Half" : race.category}</span>}
         {trail && !over && <span className={styles.sceneClimb}>↑ {fmtNumber(climbed)} m</span>}
-        {!trail && over && race?.is_pb && !race.first_time && (
+        {!trail && over && race && (race.first_time || race.is_pb) && (
           <span className={styles.bestResult}>
-            {race.previous_best_s && <b className={styles.raceSaved}>−{fmtDuration(race.previous_best_s - race.time_s)}</b>}
-            <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>
+            {race.first_time ? (
+              <span className={styles.pb}>{theme.plain ? "First" : "Debut"}</span>
+            ) : (
+              <>
+                {race.previous_best_s && <b className={styles.raceSaved}>−{fmtDuration(race.previous_best_s - race.time_s)}</b>}
+                <span className={`${styles.pb} ${styles.pbGood}`}>PB</span>
+              </>
+            )}
           </span>
         )}
       </div>

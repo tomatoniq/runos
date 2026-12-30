@@ -1,6 +1,6 @@
 import type { pacing } from "./pacing";
 import { KNOWN } from "./structures3d";
-import { decodeLine, type Scene, type World } from "./world3d";
+import { decodeLine, endAt, type Scene, type World } from "./world3d";
 
 /**
  * Where the camera goes on a long run through a city: in close among its tall buildings and landmarks, looking past the
@@ -164,13 +164,24 @@ const STARTS: Start[] = [
 const START_KM = 0.35; // from it, to be starting there
 const CLOSER = 0.7; // than a run would otherwise be seen from
 
-export function settingOff(world: World, length: number): (Start & { runMs: number }) | null {
-  const [x, , z] = world.track[0];
-  const start = STARTS.find((s) => {
-    const [sx, , sz] = world.place(s.lat, s.lng);
-    return Math.hypot(sx - x, sz - z) < START_KM && length > s.until * 2;
-  });
-  return start ? { ...start, runMs: Math.max(28_000, (start.msPerKm * length) / 1000) } : null;
+export function settingOff([lat, lng]: readonly (number | null)[], length: number): (Start & { runMs: number }) | null {
+  const start = STARTS.find((s) => Math.hypot(s.lat - lat!, (s.lng - lng!) * Math.cos((s.lat * Math.PI) / 180)) * 111.195 < START_KM && length > s.until * 2);
+  return start ? { ...start, runMs: Math.max(CITY_MS.run, (start.msPerKm * length) / 1000) } : null;
+}
+
+export const CITY_KM = 3; // a run reaching this far across a city is filmed as one, which takes longer
+export const CITY_MS = { arrive: 4200, run: 28_000, near: 2300 };
+export const RUN_MS = { trail: 26_000, town: 15_000 };
+const NEAR_MS = 900; // or, finishing at a landmark, in to that, from this long before the end
+export const LEAVE_MS = 2400; // back out to see all of it
+
+/** How long a run through a town or a city is filmed for: the run itself, going in to where it ends, and settling there. `reach` is how far it gets from its middle (km). */
+export function lasting(points: (readonly (number | null)[])[], reach: number, trail: boolean): { city: boolean; run: number; near: number; leave: number } {
+  const [first, last] = [points[0], points[points.length - 1]];
+  const city = !trail && reach > CITY_KM;
+  if (!city) return { city, run: RUN_MS[trail ? "trail" : "town"], near: NEAR_MS, leave: LEAVE_MS };
+  const end = endAt(last[0]!, last[1]!);
+  return { city, run: end?.runMs ?? settingOff(first, last[2]!)?.runMs ?? CITY_MS.run, near: end?.nearMs ?? CITY_MS.near, leave: end?.settleMs ?? LEAVE_MS };
 }
 
 /** Where the camera is as it sets out, given where it would otherwise be and how long the runner has been going (or is still to wait). */

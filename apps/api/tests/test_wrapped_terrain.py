@@ -10,7 +10,7 @@ import numpy as np
 from shapely.geometry import LineString, box
 
 from app.wrapped.cities import CITIES, city_in, surveyed
-from app.wrapped.terrain import HEART_M, _heart, _out_of_date, run_along, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.terrain import HEART_M, _heart, _name, _out_of_date, _version, run_along, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -135,8 +135,16 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual((city_in(whole), city_in((-33.9, 151.1, -33.8, 151.3)), set(CITIES)), ("melbourne", None, {"melbourne"}))
         here, across = [[50.45, 30.5], [50.46, 30.51]], [[50.4, 30.4], [50.5, 30.6]]
         self.assertTrue(_out_of_date({"kind": "town", "version": 7, "bounds": list(whole), "points": here}))
-        self.assertFalse(_out_of_date({"kind": "town", "version": 6, "bounds": [50.4, 30.4, 50.5, 30.6], "points": here}))
-        self.assertTrue(_out_of_date({"kind": "town", "version": 6, "bounds": [50.4, 30.4, 50.5, 30.6], "points": across}))  # its middle is in full now
+        self.assertFalse(_out_of_date({"kind": "town", "version": 6, "bounds": [-33.9, 151.1, -33.8, 151.3], "points": here}))
+        self.assertTrue(_out_of_date({"kind": "town", "version": 6, "bounds": [-33.9, 151.1, -33.8, 151.3], "points": across}))  # its middle is in full now
+
+    def test_names_in_ukraine_are_in_ukrainian(self):
+        street = {"name": "вулиця Лесі Українки", "name:en": "Lesi Ukrainky Street"}
+        self.assertEqual((_name(street, True), _name(street)), ("вулиця Лесі Українки", "Lesi Ukrainky Street"))
+        self.assertEqual(_name({"name": "Крещатик", "name:uk": "Хрещатик", "name:en": "Khreshchatyk"}, True), "Хрещатик")
+        # Over the border, on the same map or near it.
+        self.assertEqual(_name({"name": "Rzeszów", "name:uk": "Ряшів", "name:en": "Rzeszow"}, True), "Rzeszow")
+        self.assertEqual(_version([50.4, 30.4, 50.5, 30.6], [[50.45, 30.5], [50.46, 30.51]]), 9)
 
     def test_only_streets_run_along_are_named(self):
         m = 1 / 111_195

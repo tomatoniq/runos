@@ -80,6 +80,7 @@ export type Wrapped = {
   trail?: string | null; // the longest trail run, for showing in 3D
   best_race?: Recording | null; // the highest VDOT of the year's personal bests
   replays?: boolean; // whether runs can be replayed
+  scenes?: string[]; // on a shared link: the races it can show in 3D
   replayable?: string[]; // on a shared link, which ones
   hidden?: string[]; // on a shared link, what its owner left out
   previous_highlights: {
