@@ -80,6 +80,12 @@ function centreOn(p: Place): Rotation {
   return [-p.lng, -p.lat];
 }
 
+// Pins come in three sizes, by runs there against the place with the most: at least half as many, at least a tenth,
+// and the rest. Each is a share of the old largest pin. With the whole globe in view they're all half that.
+const pinSize = (share: number) => (share >= 0.5 ? 0.85 : share >= 0.1 ? 0.65 : 0.45);
+const PIN_FAR = 0.5;
+const PIN_FULL_ZOOM = 1.35; // full size from here in
+
 /** Zoom that fits a country's extent into ~75% of the globe disc. */
 function countryZoom(country: Country | undefined) {
   if (!country) return DEFAULT_ZOOM;
@@ -462,7 +468,9 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
               const hidden = geoDistance([p.lng, p.lat], centre) > Math.PI / 2 - 0.02;
               const xy = projection([p.lng, p.lat]);
               if (!xy) return null;
-              const radius = 3 + Math.sqrt(p.runs / maxRuns) * Math.max(8, size / 40);
+              const near = Math.min(1, Math.max(0, (zoom - 1) / (PIN_FULL_ZOOM - 1)));
+              const scale = PIN_FAR + (1 - PIN_FAR) * near;
+              const radius = (3 + Math.max(8, size / 40)) * pinSize(p.runs / maxRuns) * scale;
               const isFocus = focusIndex === i;
               return (
                 <g
@@ -474,7 +482,7 @@ export default function Globe({ data, onDone, onLeft }: { data: Wrapped; onDone:
                   <g className={styles.pinDrop}>
                     <circle r={radius * 2.4} className={styles.pinRipple} />
                     <circle r={radius * 1.6} className={styles.pinGlow} />
-                    <circle r={radius} className={`${styles.pin} ${isFocus ? styles.pinFocus : ""}`} />
+                    <circle r={radius} className={`${styles.pin} ${isFocus ? styles.pinFocus : ""}`} style={isFocus ? undefined : { strokeWidth: 0.75 + 0.75 * scale }} />
                   </g>
                 </g>
               );

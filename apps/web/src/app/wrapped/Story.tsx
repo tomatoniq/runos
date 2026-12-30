@@ -257,8 +257,6 @@ export default function Story({
     else next();
   }
 
-  // Every city keeps room for the longest key, so the map never changes size.
-  const keyRows = 1 + (cities?.some((c) => c.before.length) ? 1 : 0);
   const title =
     cityPlace !== null
       ? theme.fullMaps ? "Routes in" : "My routes in"
@@ -344,7 +342,7 @@ export default function Story({
         {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} onLeft={onLeft} />}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
-          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={keyRows} onLeft={onLeft} />
+          <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} onLeft={onLeft} />
         )}
         {slide === "totals" && (
           <Fit>
