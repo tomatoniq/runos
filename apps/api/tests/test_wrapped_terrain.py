@@ -7,9 +7,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from shapely.geometry import LineString
+from shapely.geometry import LineString, box
 
-from app.wrapped.terrain import _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.cities import CITIES, city_in, surveyed
+from app.wrapped.terrain import _out_of_date, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -119,6 +120,21 @@ class TerrainTests(unittest.TestCase):
                 self.assertEqual(ids(True), [1, 2, 3])
             with patch("app.wrapped.terrain._overpass", side_effect=ValueError("busy")), self.assertRaises(ValueError):
                 ids(True)  # no map at all, over one with no streets
+
+    def test_a_surveyed_city_takes_the_place_of_what_the_map_has_of_it(self):
+        south, west, north, east = whole = (-37.9, 144.9, -37.78, 145.0)
+        at = lambda lat, lng, m: box(lng - m / 88_000, lat - m / 111_000, lng + m / 88_000, lat + m / 111_000)  # noqa: E731
+        rialto, park, newer = (at(-37.8188, 144.9577, 12), 251.0, 0.0, False), (at(-37.85, 144.97, 10), 12.0, 0.0, False), (at(-37.8077, 144.96055, 6), 400.0, 0.0, False)
+        kept, survey = surveyed(whole, [rialto, park, newer])
+        self.assertEqual(kept, [park, newer])  # one the survey has, one outside it, and one built since
+        self.assertGreater(len(survey), 6000)
+        self.assertTrue(all(top > start for _, top, start, _, _ in survey))
+        self.assertAlmostEqual(max(b[1] for b in survey), 316, delta=2)  # Australia 108
+        self.assertEqual(surveyed((50.4, 30.4, 50.5, 30.6), [park]), ([park], []))
+        # Only a map with one on it is put together again.
+        self.assertEqual((city_in(whole), city_in((-33.9, 151.1, -33.8, 151.3)), set(CITIES)), ("melbourne", None, {"melbourne"}))
+        self.assertTrue(_out_of_date({"kind": "town", "version": 5, "bounds": list(whole)}))
+        self.assertFalse(_out_of_date({"kind": "town", "version": 5, "bounds": [50.4, 30.4, 50.5, 30.6]}))
 
     def test_picks_the_longest_trail_run_of_the_year(self):
         run = lambda i, km, kind, year: SimpleNamespace(id=i, km=km, type=kind, local=datetime(year, 5, 1))  # noqa: E731

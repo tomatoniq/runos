@@ -1,0 +1,83 @@
+"""Makes app/wrapped/surveys/melbourne.json.gz: the middle of Melbourne as surveyed, each building in its real steps.
+
+    curl -G 'https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints/exports/json' \
+        --data-urlencode 'where=in_bbox(geo_point_2d, -37.8320, 144.9360, -37.8045, 144.9775)' -o survey.json
+    python scripts/survey_melbourne.py survey.json app/wrapped/surveys/melbourne.json.gz
+
+2023 Building Footprints, City of Melbourne, CC BY 4.0. Only what can be made out from the air is kept.
+"""
+
+import collections
+import gzip
+import json
+import math
+import sys
+import zlib
+
+from shapely.geometry import Polygon, shape
+
+from app.wrapped.tracks import encode
+
+FLAT, SLOPING, POINTED = 0, 1, 2  # roofs
+ROOFS = {"Hip": SLOPING, "Gable": SLOPING, "Pyramid": POINTED}
+LOOKS = 4  # kinds of front (see world3d.ts): a grid, ribs, glass and bands, each in tones from 0 (dark) to 9
+GRID, RIBS, GLASS, BANDS = range(LOOKS)
+BRIGHT = 99
+# The best known, as they are. The rest get one of their own that never changes.
+KNOWN = {
+    "815210": (GLASS, 2),  # Eureka Tower
+    "900483": (GLASS, 1),  # Australia 108
+    "814763": (GRID, 8),  # 120 Collins Street
+    "804817": (GRID, 8),  # Flinders Street Station
+    "819362": (GRID, 6),  # St Paul's Cathedral
+}
+# Gold, on Eureka's top ten floors and round the waist of Australia 108: which building, from and to (metres).
+GOLD = {"815210": (261.0, 298.0), "900483": (211.0, 221.0)}
+STEEPLES = {"819362"}  # whose towers end in spires, which the survey has as blocks
+LEAST_M = 6.0  # lower buildings than this aren't worth drawing
+M = 111_195
+
+
+def main(source: str, target: str) -> None:
+    by: dict[str, list[dict]] = collections.defaultdict(list)
+    for row in json.load(open(source)):
+        if row["footprint_type"] == "Structure" and row["geo_shape"]:
+            by[row["structure_id"]].append(row)
+    out: list[list] = []
+    for which, rows in by.items():
+        foot = min(r["structure_min_elevation"] for r in rows)
+        tall = max(r["footprint_max_elevation"] for r in rows) - foot
+        if tall < LEAST_M:
+            continue
+        fine = 0.4 if tall > 60 else 0.8  # metres its outline may be off by
+        front, tone = KNOWN.get(which, (zlib.crc32(which.encode()) % LOOKS, zlib.crc32(which[::-1].encode()) % 10))
+        look = 1 + front + LOOKS * tone if tall > 25 else 0
+        for r in rows:
+            start, top = r["footprint_min_elevation"] - foot, r["footprint_max_elevation"] - foot
+            roof = ROOFS.get(r["roof_type"], FLAT)
+            spire = roof == POINTED and top > 20
+            if top - start < (1.4 if tall > 60 else 2.6) and not spire:
+                continue
+            whole = shape(r["geo_shape"]["geometry"])
+            for part in getattr(whole, "geoms", [whole]):
+                m2 = part.area * math.cos(math.radians(part.centroid.y)) * M * M
+                if m2 < (12 if spire else 35 if tall > 60 else 70):
+                    continue
+                line = Polygon(part.exterior).simplify(fine / M)
+                if not isinstance(line, Polygon) or len(line.exterior.coords) < 4:
+                    continue
+                slim = roof == FLAT and m2 < 160 and top - start > 3 * math.sqrt(m2)  # a spire or a mast
+                slim = slim or (which in STEEPLES and (start > 50 or (start > 25 and m2 < 100)))
+                low, high = GOLD.get(which, (0.0, 0.0))
+                for a, b, how in ((start, min(top, low), look), (max(start, low), min(top, high), BRIGHT), (max(start, high), top, look)):
+                    if b - a > 0.5:
+                        out.append([encode((y, x) for x, y in line.exterior.coords), round(b, 1), round(a, 1), POINTED if slim else roof, how])
+    out.sort(key=lambda b: -b[1])
+    body = {"credit": "City of Melbourne", "box": [-37.8320, 144.9360, -37.8045, 144.9775], "buildings": out}
+    with open(target, "wb") as f, gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as z:
+        z.write(json.dumps(body, separators=(",", ":")).encode())
+    print(len(out), "pieces of", len(by), "buildings")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

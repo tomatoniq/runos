@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Activity, Athlete, RunTerrain
 from app.db.session import SessionLocal
 from app.wrapped.best_race import _client
+from app.wrapped.cities import CREDITS, city_in, surveyed
 from app.wrapped.service import Run, load_year_activities
 from app.wrapped.tracks import encode, metres
 from app.wrapped.water import _overpass, build_water
@@ -56,12 +57,15 @@ HILLY_M = 260.0  # between the lowest and highest ground: more than this is coun
 MIN_3D_KM = 1.0
 BUILD_TIMEOUT_S = 420
 TOWN_VERSION = 5  # towns kept before this have fewer landmarks, towers and points, and are put together again
+SURVEYED_VERSION = 6  # the same for those with a surveyed city in them (see cities.py)
 MOST_BRIDGES = 260
 WIDTHS_M = {0: 14.0, 1: 9.0, 2: 4.0}  # by kind of road
 LANDMARKS = [  # drawn by hand (see structures3d.ts), and always named
     ("harbour-bridge", "Sydney Harbour Bridge", -33.85222, 151.21056, 134),
     ("opera-house", "Sydney Opera House", -33.8568, 151.2152, 67),
     ("mcg", "MCG", -37.82, 144.9834, 55),
+    ("hamer-hall", "Hamer Hall", -37.820134, 144.967981, 19),
+    ("music-bowl", "Sidney Myer Music Bowl", -37.823396, 144.974667, 22),
 ]
 ON_BRIDGE_M = 22.0  # from its middle, GPS being what it is among tall buildings and steel
 TOWN_GRID = 150
@@ -447,7 +451,8 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
             continue  # the roads over it have names of their own
         names.append({"name": name, "lat": round(spot.y, 6), "lng": round(spot.x / kx, 6), "ele": None, "kind": "bridge"})
     water = build_water(wet, bounds)
-    return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": _standing(made), "landmarks": [mark[0] for mark in landmarks], **crossings}
+    made, survey = surveyed(bounds, made)
+    return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": _standing(made) + survey, "landmarks": [mark[0] for mark in landmarks], **({"survey": CREDITS[city_in(bounds)]} if survey else {}), **crossings}
 
 
 def course(streams: dict[str, list], gain_m: float | None, trail: bool = True) -> list[list[float | None]]:
@@ -529,7 +534,7 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
     packed = np.clip((grid - low) * 10, 0, 65535).astype("<u2")
     return {
         "kind": "trail" if trail else "town",
-        "version": TOWN_VERSION,
+        "version": _version(bounds),
         "bounds": bounds,
         "cols": packed.shape[1],
         "rows": packed.shape[0],
@@ -540,8 +545,12 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
     }
 
 
+def _version(bounds: tuple[float, float, float, float]) -> int:
+    return SURVEYED_VERSION if city_in(bounds) else TOWN_VERSION
+
+
 def _out_of_date(data: dict[str, Any]) -> bool:
-    return data.get("kind") == "town" and data.get("version", 1) < TOWN_VERSION
+    return data.get("kind") == "town" and data.get("version", 1) < _version(data["bounds"])
 
 
 def _build(athlete_id: Any, activity_id: UUID, trail: bool) -> None:

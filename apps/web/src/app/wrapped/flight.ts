@@ -41,10 +41,10 @@ function eased(values: number[], spread: number): number[] {
 /** The camera at each moment of the run (0 to 1), and where it opens. Null without tall buildings to look at. */
 export function flight(world: World, scene: Scene, clock: ReturnType<typeof pacing>, at: (metres: number) => [number, number, number], runMs: number): { shot: (t: number) => Shot; opening: Shot | null } | null {
   // A tower counts for as much as many houses do.
-  const sights = (scene.buildings ?? []).map(([outline, metres]) => {
+  const sights = (scene.buildings ?? []).map(([outline, metres, up = 0, roof]) => {
     const [lat, lng] = decodeLine(outline)[0];
     const [x, , z] = world.place(lat, lng);
-    return { x, z, worth: (metres / 100) ** 2 };
+    return { x, z, worth: (metres / 100) ** 2 - (roof === undefined ? 0 : (up / 100) ** 2) }; // one surveyed in steps adds up to one
   });
   for (const n of scene.names)
     if (n.kind === "landmark") {
@@ -132,6 +132,107 @@ export function flight(world: World, scene: Scene, clock: ReturnType<typeof paci
   return { shot, opening: beside ? { target: [heart.x, world.height(heart.x, heart.z) + 0.09, heart.z], yaw: shots[0].yaw - 1, pitch: 0.24, radius: CLOSE_KM * 0.85 } : null };
 }
 
+/** Gentler still: it neither starts nor stops all at once, and nor does its speed. */
+const gentle = (t: number) => {
+  const k = Math.min(1, Math.max(0, t));
+  return k * k * k * (k * (6 * k - 15) + 10);
+};
+
+/** The film's own clock (0 to 1), which runs down over the finish rather than stopping dead with the runner. */
+export function windingDown(ran: number, runMs: number, over = 2500): number {
+  const x = Math.min(2 * over, Math.max(0, ran - (runMs - over)));
+  return Math.min(1, Math.max(0, (Math.min(ran, runMs - over) + x - (x * x) / (4 * over)) / runMs));
+}
+
+/** A start worth a closer look: along the streets behind the runner, low over a bridge, and then up and away. In metres along the run, and ms. At `corner` (where, how far either side, how much steeper) it goes up over the towers. */
+type Start = { lat: number; lng: number; bridge: [number, number]; until: number; early: number; ms: number; corner: [number, number, number]; low: { radius: number; pitch: number }; msPerKm: number };
+const STARTS: Start[] = [
+  // The Melbourne Marathon's, by Birrarung Marr: down Flinders Street and over Princes Bridge.
+  { lat: -37.81858, lng: 144.97562, bridge: [985, 1130], until: 1420, early: 2200, ms: 8400, corner: [770, 470, 0.44], low: { radius: 0.12, pitch: 0.27 }, msPerKm: 1066 },
+];
+const START_KM = 0.35; // from it, to be starting there
+const CLOSER = 0.7; // than a run would otherwise be seen from
+
+export function settingOff(world: World, length: number): (Start & { runMs: number }) | null {
+  const [x, , z] = world.track[0];
+  const start = STARTS.find((s) => {
+    const [sx, , sz] = world.place(s.lat, s.lng);
+    return Math.hypot(sx - x, sz - z) < START_KM && length > s.until * 2;
+  });
+  return start ? { ...start, runMs: Math.max(28_000, (start.msPerKm * length) / 1000) } : null;
+}
+
+/** Where the camera is as it sets out, given where it would otherwise be and how long the runner has been going (or is still to wait). */
+export function leaving(world: World, start: Start & { runMs: number }, film: (t: number) => Shot, at: (metres: number) => [number, number, number], length: number): (from: Shot, ran: number) => Shot {
+  const usual = film(0);
+  const averaged = (metres: number, spread: number) => {
+    const [sum, n] = [[0, 0, 0], 8];
+    for (let k = -n; k <= n; k++) at(Math.min(length, Math.max(0, metres + (k / n) * spread))).forEach((v, i) => (sum[i] += v / (2 * n + 1)));
+    return sum;
+  };
+  // Which way the run is going, taking the corners wide.
+  const turns = Array.from({ length: 60 }, (_, i) => {
+    const m = (i / 59) * start.until;
+    let [x, z] = [0, 0];
+    for (let k = -12; k <= 12; k++) {
+      const [a, b] = [at(Math.max(0, m + k * 45)), at(Math.max(60, m + k * 45 + 60))];
+      const w = Math.exp(-((k / 6) ** 2) / 2);
+      x += (b[0] - a[0]) * w;
+      z += (b[2] - a[2]) * w;
+    }
+    return Math.atan2(-x, -z);
+  });
+  for (let i = 1; i < turns.length; i++) turns[i] = turns[i - 1] + Math.atan2(Math.sin(turns[i] - turns[i - 1]), Math.cos(turns[i] - turns[i - 1]));
+  const spread = eased(turns, 6);
+  // It goes at the pace of what's in view, and so slowest over the bridge.
+  const down = (m: number) => gentle((m - start.bridge[0] * 0.62) / (start.bridge[0] * 0.4));
+  const radius = (m: number) => Math.exp(mix(Math.log(usual.radius * CLOSER), Math.log(start.low.radius), down(m)));
+  const step = 10;
+  const took = [0];
+  for (let m = 0; m < start.until; m += step) took.push(took[took.length - 1] + radius(m + step / 2) ** -0.6);
+  const when = (m: number) => {
+    const i = Math.min(took.length - 1.001, m / step);
+    return mix(took[Math.floor(i)], took[Math.floor(i) + 1], i % 1) / took[took.length - 1];
+  };
+  const whole = start.ms + start.early;
+  const START = 0.22; // of the way through by the time it's up to speed
+  const share = (t: number) => (t < START ? (t * t) / (2 * START) : t - START / 2) / (1 - START / 2);
+  const along = (ran: number) => {
+    const goal = share(Math.min(1, Math.max(0, (ran + start.early) / whole)));
+    let [low, high] = [0, start.until];
+    for (let k = 0; k < 24; k++) {
+      const mid = (low + high) / 2;
+      if (when(mid) < goal) low = mid;
+      else high = mid;
+    }
+    return low;
+  };
+  let over = 0; // when it has crossed the bridge
+  while (over < start.ms && along(over) < start.bridge[1]) over += 20;
+  // Round to its usual side whichever way is shorter to begin with, and then no changing its mind.
+  const yawAt = (m: number) => {
+    const i = Math.min(58.999, (m / start.until) * 59);
+    return mix(spread[Math.floor(i)], spread[Math.floor(i) + 1], i % 1);
+  };
+  const [mine, usually] = [yawAt(along(over)), film((over + 3000) / start.runMs).yaw];
+  const laps = mine + Math.atan2(Math.sin(usually - mine), Math.cos(usually - mine)) - usually;
+  return (from, ran) => {
+    if (ran > over + 11_500) return from;
+    const m = along(ran);
+    const [x, , z] = averaged(m, 80);
+    const chase: Shot = {
+      target: [x, world.height(x, z) + mix(0.05, 0.014, down(m)), z],
+      yaw: yawAt(m),
+      pitch: mix(usual.pitch, start.low.pitch, down(m)) + start.corner[2] * gentle(1 - Math.abs(m - start.corner[0]) / start.corner[1]),
+      radius: radius(m),
+    };
+    // Up first, then on after the runner, who's a long way ahead by now, and round to where it would be in its own time.
+    const [up, on, round] = [gentle((ran - over + 500) / 4200), gentle((ran - over - 700) / 4600), gentle((ran - over - 500) / 11_000)];
+    if (!up) return chase;
+    return { ...blend(chase, from, up), target: blend(chase, from, on).target, yaw: mix(chase.yaw, from.yaw + laps, round) };
+  };
+}
+
 /**
  * How a run ending at a landmark is filmed from there on: `from` is where the camera would otherwise be, and `after`
  * the milliseconds since the finish, or until it.
@@ -143,7 +244,7 @@ export function landing(world: World, clock: ReturnType<typeof pacing>, passed: 
   const slow = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const part = (t: number) => Math.min(1, Math.max(0, t));
   const { approach } = finale;
-  if (!approach) return (from, after) => blend(from, last, slow(part((after + nearMs) / (nearMs + leaveMs))));
+  if (!approach) return (from, after) => blend(from, last, gentle((after + nearMs) / (nearMs + leaveMs)));
   const starts = (passed(length - approach.metres) / clock.seconds - 1) * runMs; // when the runner gets to the last stretch
   const along = (metres: number): Shot["target"] => {
     const sum = [0, 0];

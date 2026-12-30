@@ -1,3 +1,5 @@
+import { princesBridge } from "./melbourne";
+
 /**
  * Bridges, and the landmarks no map has the shape of, as triangles for world3d. Distances are in km: x east, y up,
  * z south. Landmarks are at their true size, from their published dimensions and their outlines on the map.
@@ -242,44 +244,34 @@ export type Known = {
   piers?: number[]; // 0 to 1, along it
   every?: number; // or one this often
   open?: [number, number]; // without any between these
-  dress?: (into: Solid, bridge: Bridge, thin: number, foot: number) => void;
+  past?: number; // how much of the road at either end is drawn with it (km), where the map's bridge stops short
+  dress?: (kit: Kit, bridge: Bridge, thin: number, foot: number) => void;
 };
+const PAST = 0.03;
 export const KNOWN: Known[] = [
   // Parkovyi, Kyiv: the footbridge to Trukhaniv island. A suspension bridge with 180 m between its towers.
-  { lat: 50.45662, lng: 30.53408, tall: 50, least: 0.35, wide: 0.007, clear: 0.024, ramp: 0.11, thick: 0.002, every: 0.032, open: [0.055, 0.345], dress: (into, b, thin, foot) => hung(into, b, [0.11, 0.29], 0.06, 0.024, thin, foot) },
+  { lat: 50.45662, lng: 30.53408, tall: 50, least: 0.35, wide: 0.007, clear: 0.024, ramp: 0.11, thick: 0.002, every: 0.032, open: [0.055, 0.345], dress: ({ shell }, b, thin, foot) => hung(shell, b, [0.11, 0.29], 0.06, 0.024, thin, foot) },
   // Pivnichnyi, Kyiv: one 119 m tower near the left bank, and a 300 m span hanging from it. Then 63 m spans.
-  { lat: 50.49065, lng: 30.5359, tall: 119, close: [0.46, 0.8], least: 0.6, wide: 0.0314, clear: 0.019, ramp: 0.2, thick: 0.0035, every: 0.063, open: [0.37, 0.78], dress: (into, b, thin, foot) => stayed(into, b, b.nearest(...b.spot!).s, 0.1, [0.285, 0.1], 7, thin * 1.3, foot) },
+  { lat: 50.49065, lng: 30.5359, tall: 119, close: [0.46, 0.8], least: 0.6, wide: 0.0314, clear: 0.019, ramp: 0.2, thick: 0.0035, every: 0.063, open: [0.37, 0.78], dress: ({ shell }, b, thin, foot) => stayed(shell, b, b.nearest(...b.spot!).s, 0.1, [0.285, 0.1], 7, thin * 1.3, foot) },
   // Havanskyi, Kyiv: a plain road bridge on piers.
   { lat: 50.46926, lng: 30.5274, least: 0.3, wide: 0.026, clear: 0.013, ramp: 0.12, thick: 0.0025, every: 0.045 },
   // Khvylia Azovu ("wave"), Kyiv: a footbridge humped like one, on five piers.
   { lat: 50.5025, lng: 30.52213, close: [0.62, 1.1], least: 0.1, wide: 0.0045, clear: 0.0075, ramp: 0.073, thick: 0.0011, piers: [0.18, 0.33, 0.5, 0.67, 0.84] },
   // The glass bridge over Volodymyrskyi Descent, Kyiv: a steel beam between two hills, on two piers.
   { lat: 50.4549, lng: 30.5297, least: 0.15, wide: 0.006, clear: 0.001, ramp: 0.03, thick: 0.0022, piers: [0.3, 0.7] },
+  // Princes Bridge, Melbourne.
+  { lat: -37.819291, lng: 144.968348, least: 0.09, wide: 0.031, clear: 0.004, ramp: 0.028, thick: 0.0009, piers: [], past: PAST, dress: (kit, b, _, foot) => princesBridge(kit, b, PAST, foot) },
 ];
 
-/**
- * Towers whose tops the map has wrong, or only as a box: where each is, how high the map has it, and its real storeys as
- * [up to, share of its footprint], from its published heights and photographs. A mast is [off east, off north, from, to].
- */
-export type Tower = { lat: number; lng: number; mapped: number; tiers: [number, number][]; masts?: [number, number, number, number][] };
-export const TOWERS: Tower[] = [
-  // Melbourne
-  { lat: -37.82315, lng: 144.96396, mapped: 317, tiers: [[258, 1], [268, 0.86], [312, 0.66], [317, 0.5]] }, // Australia 108
-  { lat: -37.81383, lng: 144.96951, mapped: 266, tiers: [[188, 1], [203, 0.84], [214, 0.66], [222, 0.46], [232, 0.16]], masts: [[0, 0, 232, 265]] }, // 120 Collins Street
-  { lat: -37.81491, lng: 144.97065, mapped: 260, tiers: [[172, 1], [186, 0.84], [195, 0.66]], masts: [[0, 0, 195, 260]] }, // 101 Collins Street
-  { lat: -37.81606, lng: 144.95591, mapped: 223, tiers: [[202, 1], [213, 0.72], [224, 0.42]], masts: [[-6, 4, 224, 254]] }, // Bourke Place
-  { lat: -37.82295, lng: 144.96134, mapped: 244, tiers: [[232, 1], [244, 0.88], [254, 0.68]] }, // Prima Pearl
-  { lat: -37.81886, lng: 144.95778, mapped: 251, tiers: [[243, 1], [251, 0.86]] }, // Rialto
-  { lat: -37.81081, lng: 144.96216, mapped: 211, tiers: [[194, 1], [211, 0.78]], masts: [[-9, 0, 211, 246], [9, 0, 211, 246]] }, // Melbourne Central
-  { lat: -37.81739, lng: 144.9537, mapped: 246, tiers: [[38, 1], [95, 0.74], [128, 0.66], [170, 0.62], [205, 0.68], [246, 0.74]] }, // Premier Tower
-];
-// Drawn white, as they're the parts that stand out: the ledge round Australia 108, and the top of Eureka Tower.
-export const BRIGHT: { lat: number; lng: number; from: number }[] = [
-  { lat: -37.82313, lng: 144.96404, from: 208 },
-  { lat: -37.82159, lng: 144.96454, from: 261 },
+/** Masts on towers, which no survey has: metres east and north of the middle, and the heights they're between. */
+export const MASTS: { lat: number; lng: number; at: [number, number, number, number][] }[] = [
+  { lat: -37.81385, lng: 144.96951, at: [[0, 0, 214, 265]] }, // 120 Collins Street
+  { lat: -37.81492, lng: 144.97074, at: [[0, 0, 190, 260]] }, // 101 Collins Street
+  { lat: -37.81606, lng: 144.95591, at: [[-6, 4, 196, 254]] }, // Bourke Place
+  { lat: -37.81082, lng: 144.96215, at: [[-9, 0, 205, 246], [9, 0, 205, 246]] }, // Melbourne Central
 ];
 
-export const ARTS_CENTRE = { lat: -37.82149, lng: 144.96842, mapped: 100 }; // the map has a column there, at least so high
+export const ARTS_CENTRE = { lat: -37.82149, lng: 144.96842, over: 7 }; // metres: what the map has over the theatres is only a column
 /** The Arts Centre Melbourne's spire: a steel lattice that spreads into a skirt at its foot, 162 m high. */
 export function artsCentre(into: Solid, place: (east: number, north: number) => [number, number], ground: number) {
   // How far out it is at each height.

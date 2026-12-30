@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, fmtDuration, fmtNumber, fmtPace, OFFICIAL_M } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { groupSplits, Splits, whereAt } from "./Replay";
-import { blend, flight, landing, type Shot } from "./flight";
+import { blend, flight, landing, leaving, settingOff, windingDown, type Shot } from "./flight";
 import { pacing } from "./pacing";
 import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
@@ -160,8 +160,10 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     const shot = SHOTS[scene.kind === "town" && world.reach > 2.5 ? "city" : scene.kind];
     const { finale } = world;
     const city = scene.kind === "town" && world.reach > CITY_KM;
-    const runMs = city ? (finale?.runMs ?? CITY_MS.run) : RUN_MS[scene.kind];
-    const nearMs = city ? CITY_MS.near : NEAR_MS;
+    const start = city ? settingOff(world, length) : null;
+    const runMs = city ? (finale?.runMs ?? start?.runMs ?? CITY_MS.run) : RUN_MS[scene.kind];
+    const nearMs = city ? (finale?.nearMs ?? CITY_MS.near) : NEAR_MS;
+    const leaveMs = (city && finale?.settleMs) || LEAVE_MS;
     // By the clock, as in a replay, from start to finish.
     const timed = scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]);
     const clock = pacing(timed);
@@ -172,7 +174,9 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       return [0, 1, 2].map((k) => mix(track[a][k], track[a + 1][k], t)) as [number, number, number];
     };
     const film = city ? flight(world, scene, clock, at, runMs) : null;
-    const land = landing(world, clock, (m) => whereAt(timed, m).seconds, at, length, runMs, nearMs, LEAVE_MS);
+    const land = landing(world, clock, (m) => whereAt(timed, m).seconds, at, length, runMs, nearMs, leaveMs);
+    const away = film && start ? leaving(world, start, film.shot, at, length) : null;
+    const opening = away && film?.opening ? { ...film.opening, yaw: away(film.shot(0), 0).yaw - 0.75 } : film?.opening;
     const arriveMs = film?.opening ? CITY_MS.arrive : ARRIVE_MS;
     // What the camera follows: the runner, averaged over a stretch, so that it doesn't jerk round every corner.
     const lead = (m: number) => {
@@ -185,7 +189,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const [x, y, z] = world.place(n.lat, n.lng);
       return [x, y + ((n.tall ?? 0) / 1000) * world.up, z] as [number, number, number];
     });
-    const [dot, start] = marks.splice(names.length, 2);
+    const [dot, pin] = marks.splice(names.length, 2);
     let sizes: [number, number][] = [];
     const measure = () => {
       world.resize(box.clientWidth, box.clientHeight, Math.min(2, window.devicePixelRatio || 1));
@@ -203,15 +207,16 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const seconds = gone * clock.seconds;
       const m = clock.metres(seconds);
       const p = m / length;
-      const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (ran - runMs) / LEAVE_MS)));
+      const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (ran - runMs) / leaveMs)));
       const runner = at(m);
       const rise = reduced ? 1 : Math.max(0.02, film?.opening ? ease(Math.min(1, t / 1800)) : arrive);
       const all = world.reach * (trail ? 1.04 : 1.14);
       let from: Shot;
       if (film) {
-        const now = film.shot(gone);
+        const usual = film.shot(land ? windingDown(ran, runMs) : gone);
+        const now = away ? away(usual, t - arriveMs) : usual;
         const over: Shot = { target: world.centre, yaw: now.yaw, pitch: 0.82, radius: all };
-        from = blend(blend(film.opening ?? { ...over, yaw: now.yaw - 0.7, pitch: 1.15 }, now, arrive), over, leave);
+        from = blend(blend(opening ?? { ...over, yaw: now.yaw - 0.7, pitch: 1.15 }, now, arrive), over, leave);
       } else {
         const inClose = arrive * (1 - leave);
         const eyeOn = lead(m);
@@ -255,8 +260,8 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       dot.style.transform = `translate(${here.x}px, ${here.y}px) scale(${1 - 0.5 * home})`;
       dot.style.opacity = arrive < 0.5 ? "0" : here.hidden ? "0.55" : "1";
       const first = world.project(at(0), rise, world.lift);
-      start.style.transform = `translate(${first.x}px, ${first.y}px)`;
-      start.style.opacity = arrive < 0.5 || p === 0 ? "0" : first.hidden ? "0.25" : "0.9";
+      pin.style.transform = `translate(${first.x}px, ${first.y}px)`;
+      pin.style.opacity = arrive < 0.5 || p === 0 ? "0" : first.hidden ? "0.25" : "0.9";
       if (seconds !== shown) {
         shown = seconds;
         setShown({ metres: m, clock: seconds / clock.seconds });
@@ -268,7 +273,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     let last = performance.now();
     const loop = (now: number) => {
       const t = draw(now);
-      if (t > arriveMs + runMs + LEAVE_MS && !hand.current.held) idle += Math.min(50, now - last) * 0.00006;
+      if (t > arriveMs + runMs + leaveMs && !hand.current.held) idle += Math.min(50, now - last) * 0.00006;
       last = now;
       frame = requestAnimationFrame(loop);
     };
@@ -284,7 +289,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       document.fonts?.ready.then(measure);
     } else {
       began = performance.now();
-      onLeft?.(arriveMs + runMs + LEAVE_MS);
+      onLeft?.(arriveMs + runMs + leaveMs);
       frame = requestAnimationFrame(loop);
     }
     // By hand: one finger turns it, two bring it closer. With animations off, that's the only movement there is.
@@ -404,7 +409,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
           <i className={styles.sceneStart} />
         </div>
         {broken && <p className={styles.sceneWait}>Your browser can&apos;t draw this in 3D.</p>}
-        <small className={styles.sceneCredit}>{trail ? `Heights ×${TALLER} · NASA SRTM · ` : ""}© OpenStreetMap contributors</small>
+        <small className={styles.sceneCredit}>{trail ? `Heights ×${TALLER} · NASA SRTM · ` : ""}© OpenStreetMap contributors{scene.survey && ` · ${scene.survey}`}</small>
       </div>
       <div className={styles.bestClock}>
         <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(clock * seconds))}</strong>
