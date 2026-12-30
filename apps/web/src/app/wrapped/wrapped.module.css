@@ -471,6 +471,7 @@
 }
 .tickerDone { border-color: rgb(var(--tint) / 0.25); animation: reveal 0.4s ease; }
 .tickerDone .tickerTag { color: var(--muted); }
+.tickerDone, .tickerDone .tickerName { overflow: visible; } /* the result grows a little as it lands: nothing trims it */
 
 .chart {
   flex: 1;
