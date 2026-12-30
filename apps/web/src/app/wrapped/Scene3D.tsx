@@ -14,8 +14,7 @@ import styles from "./wrapped.module.css";
 const ARRIVE_MS = 2200; // the ground rises and the camera comes in
 const RUN_MS = { trail: 26000, town: 15000 };
 const LEAVE_MS = 2400; // back out to see all of it
-const FINALE_M = 5000; // or, finishing at a landmark, slower and slower up to it over this much of the run
-const FINALE_MS = 7500;
+const NEAR_MS = 900; // or, finishing at a landmark, in to that, from this long before the end
 /** How long one takes, start to finish. */
 export const scene3dMs = (kind: Scene["kind"]) => ARRIVE_MS + RUN_MS[kind] + LEAVE_MS;
 
@@ -154,13 +153,9 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     }
     const shot = SHOTS[scene.kind === "town" && world.reach > 2.5 ? "city" : scene.kind];
     const { finale } = world;
-    const slowMs = finale ? FINALE_MS : 0;
-    const slowM = finale ? Math.min(FINALE_M, length / 4) : 0;
-    const runMs = RUN_MS[scene.kind] + slowMs;
-    // By the clock, as in a replay. The last stretch up to a landmark is slowed down, or it would be over in a blink.
-    const timed = scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]);
-    const clock = pacing(timed);
-    const slowFrom = slowM ? whereAt(timed, length - slowM).seconds : clock.seconds;
+    const runMs = RUN_MS[scene.kind];
+    // By the clock, as in a replay, from start to finish.
+    const clock = pacing(scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]));
     const track = world.track;
     const at = (m: number) => {
       const i = Math.min(scene.points.length - 1.001, (Math.max(0, m) / length) * (scene.points.length - 1)); // they're evenly spaced
@@ -192,12 +187,10 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const t = reduced ? Infinity : now - began;
       const arrive = ease(Math.min(1, t / ARRIVE_MS));
       const ran = Math.max(0, t - ARRIVE_MS);
-      const slow = finale ? Math.min(1, Math.max(0, (ran - runMs + slowMs) / slowMs)) : 0;
-      // Slowing down from the speed it was going at, not all at once.
-      const seconds = Math.min(clock.seconds, slow > 0 ? clock.seconds - (clock.seconds - slowFrom) * (1 - slow) ** 3 : (ran / (runMs - slowMs)) * slowFrom);
+      const seconds = Math.min(1, ran / runMs) * clock.seconds;
       const m = clock.metres(seconds);
       const p = m / length;
-      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + slowMs - 500) / 3800))) : 0;
+      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + NEAR_MS) / (NEAR_MS + LEAVE_MS)))) : 0;
       const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (t - ARRIVE_MS - runMs) / LEAVE_MS)));
       const full = world.standOff(world.reach) * (trail ? 1.04 : 1.14);
       const inClose = arrive * (1 - leave);
