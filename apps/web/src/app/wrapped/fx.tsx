@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onePixel, useTheme } from "./themes";
 import styles from "./wrapped.module.css";
 
@@ -32,8 +32,12 @@ function subscribe(onChange: () => void) {
 
 /** Whether to skip animations: the device asks for less motion, and nobody chose to play them anyway. */
 export function usePrefersReducedMotion() {
-  return useSyncExternalStore(subscribe, () => systemReduced() && !animationsForced(), () => false);
+  const still = useContext(StillContext);
+  return useSyncExternalStore(subscribe, () => systemReduced() && !animationsForced(), () => false) || still;
 }
+
+/** Set round a picture of a slide: it's drawn as it looks once finished. */
+export const StillContext = createContext(false);
 
 /** For devices with animations turned off: whether they are, and the choice to play these anyway. */
 export function useMotionChoice() {
