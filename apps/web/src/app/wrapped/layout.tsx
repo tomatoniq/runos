@@ -8,7 +8,7 @@ const roadDisplay = Barlow_Condensed({ variable: "--font-road-display", subsets:
 
 export const metadata: Metadata = {
   title: "Wrapped · Treximos",
-  description: "My year in running.",
+  description: "Your year in running.",
   // Already dark: ask Dark Reader not to recolour it (it turns black-on-yellow text white).
   other: { "darkreader-lock": "true" },
 };

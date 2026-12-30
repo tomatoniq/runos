@@ -158,7 +158,7 @@ def _run(athlete_id: UUID) -> None:
                 .first()
             )
             if athlete is None or connection is None:
-                raise IntervalsActivitySyncError("No active Intervals.icu connection is configured.")
+                raise IntervalsActivitySyncError("You haven't connected Intervals.icu yet. You can do that in your account.")
             client = IntervalsClient(decrypt_api_key(connection.encrypted_api_key))
             intervals_athlete_id = connection.intervals_athlete_id
 

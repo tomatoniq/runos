@@ -57,7 +57,7 @@ export default function LoginPage() {
 
       if (mode === "register") {
         setMessage(
-          "Account created. You can sign in now."
+          "Your account is ready. You can sign in now."
         );
         setMode("login");
         setPassword("");
@@ -66,7 +66,7 @@ export default function LoginPage() {
 
       window.location.href = "/";
     } catch {
-      setMessage("Unable to connect to Treximos.");
+      setMessage("Couldn't reach Treximos. Check your connection and try again.");
     } finally {
       setLoading(false);
     }

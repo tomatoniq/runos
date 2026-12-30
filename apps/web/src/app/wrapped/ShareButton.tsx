@@ -6,16 +6,16 @@ import styles from "./wrapped.module.css";
 type Share = { token: string; hidden: string[] };
 
 /** What a link can leave out, by the names in share.py. */
-const PARTS: { key: string; label: string; note?: string }[] = [
+const PARTS: { key: string; label: string; note: string }[] = [
   { key: "races", label: "Races", note: "The list, times and PBs. Without them, races look like any other run." },
-  { key: "replays", label: "Run animations", note: "My best race and any run to watch. They show exact routes, so can hint at where I live." },
-  { key: "maps", label: "City route maps", note: "With routes from previous years. These can hint at where I live too." },
+  { key: "replays", label: "Run animations", note: "Your best race and any run to watch. They show exact routes, so can hint at where you live." },
+  { key: "maps", label: "City route maps", note: "With routes from previous years. These can hint at where you live too." },
   { key: "places", label: "Places", note: "The globe, flags and place names. Leaving these out takes the maps and animations with them." },
-  { key: "heart_rate", label: "Heart rate" },
-  { key: "times", label: "When I run", note: "Start times and weekdays." },
-  { key: "intensity", label: "Training split", note: "With my FTP." },
-  { key: "weather", label: "Weather" },
-  { key: "other", label: "Other training" },
+  { key: "heart_rate", label: "Heart rate", note: "On each run, and as the red line in run animations." },
+  { key: "times", label: "When you run", note: "Your start times and weekdays." },
+  { key: "intensity", label: "Training split", note: "With your FTP." },
+  { key: "weather", label: "Weather", note: "The conditions and temperatures you ran in." },
+  { key: "other", label: "Other training", note: "Your hours of anything besides running." },
 ];
 // A new link starts without whatever shows exact routes.
 const AT_FIRST = ["replays", "maps"];
@@ -29,6 +29,7 @@ export default function ShareButton({ year }: { year: number }) {
   const latest = useRef(0); // so a slow answer doesn't undo a newer choice
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
+  const [explained, setExplained] = useState(""); // the part whose note is showing
 
   async function call(method: "GET" | "PUT" | "DELETE", choice = hidden) {
     const asked = ++latest.current;
@@ -92,30 +93,33 @@ export default function ShareButton({ year }: { year: number }) {
           <h2>Share {year}</h2>
           <p>
             {share
-              ? "Anyone with this link can watch it, without logging in. It updates as new runs sync, and as soon as a box is changed."
-              : "Create a link anyone can watch without logging in. It shows this year and how it compares with the last, and I can turn it off whenever I like."}
+              ? "Anyone with your link can watch it, without logging in. It updates as your new runs sync, and as soon as you change a box."
+              : "Create a link anyone can watch without logging in. It shows your year and how it compares with the last, and you can turn it off whenever you like."}
           </p>
           <fieldset className={styles.shareParts}>
-            <legend>What it shows</legend>
+            <legend>Choose what it shows</legend>
             {PARTS.map(({ key, label, note }) => {
               const goesWithPlaces = hidden.includes("places") && (key === "maps" || key === "replays");
               return (
-                <label key={key}>
-                  <input
-                    type="checkbox"
-                    checked={!hidden.includes(key) && !goesWithPlaces}
-                    disabled={goesWithPlaces}
-                    onChange={(e) => {
-                      const choice = e.target.checked ? hidden.filter((k) => k !== key) : [...hidden, key];
-                      setHidden(choice);
-                      if (share) call("PUT", choice);
-                    }}
-                  />
-                  <span>
-                    {label}
-                    {note && <small>{note}</small>}
-                  </span>
-                </label>
+                <div key={key} className={styles.sharePart}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!hidden.includes(key) && !goesWithPlaces}
+                      disabled={goesWithPlaces}
+                      onChange={(e) => {
+                        const choice = e.target.checked ? hidden.filter((k) => k !== key) : [...hidden, key];
+                        setHidden(choice);
+                        if (share) call("PUT", choice);
+                      }}
+                    />
+                    <span>{label}</span>
+                  </label>
+                  <button type="button" className={styles.shareInfo} aria-label={`About ${label}`} aria-expanded={explained === key} aria-controls={`about-${key}`} onClick={() => setExplained(explained === key ? "" : key)}>
+                    <span>i</span>
+                  </button>
+                  {explained === key && <small id={`about-${key}`}>{note}</small>}
+                </div>
               );
             })}
           </fieldset>

@@ -1625,13 +1625,21 @@
 .shareBody h2 { font-size: var(--t-name); font-weight: 700; margin: 0; }
 .shareBody p { margin: 0; color: var(--muted); }
 .share { max-height: calc(100dvh - 24px); overflow-y: auto; }
-.shareParts { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; }
+.shareParts { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; border: 0; }
 .shareParts legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
 .shareParts input { flex: none; width: 18px; height: 18px; }
 .shareParts label:has(:disabled) { opacity: 0.5; cursor: default; }
 .shareBody label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .shareBody label input { margin: 3px 0 0; accent-color: var(--pink); }
-.shareBody label small { font-size: var(--t-small); display: block; color: var(--muted); }
+.sharePart { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.sharePart label { min-height: 36px; align-items: center; }
+.sharePart label input { margin: 0; }
+.sharePart small { grid-column: 1 / -1; margin: 0 0 8px 28px; font-size: var(--t-small); color: var(--muted); animation: reveal 0.2s ease; }
+/* A small ring, with room round it for a finger. */
+.shareInfo { display: grid; place-items: center; width: 40px; height: 36px; margin-right: -10px; padding: 0; border: 0; background: none; color: var(--muted); font: italic 700 12px/1 Georgia, serif; cursor: pointer; }
+.shareInfo::before { content: ""; grid-area: 1 / 1; width: 19px; height: 19px; border: 1px solid currentColor; border-radius: 50%; }
+.shareInfo > span { grid-area: 1 / 1; }
+.shareInfo:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
 .shareBody > input {
   font-size: var(--t-small);
   width: 100%;

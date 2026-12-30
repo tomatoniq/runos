@@ -28,16 +28,16 @@ export default function ForgotPasswordPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Unable to process request.");
+        setMessage(data.detail || "Your request didn't go through. Please try again.");
         return;
       }
 
       setMessage(
-        "If an account exists for that email, a password reset link has been sent."
+        "If you have an account with that email, we've sent you a link to reset your password."
       );
     } catch (error) {
       console.error(error);
-      setMessage("Unable to connect to Treximos.");
+      setMessage("Couldn't reach Treximos. Check your connection and try again.");
     } finally {
       setLoading(false);
     }

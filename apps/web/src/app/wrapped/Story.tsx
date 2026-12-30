@@ -496,7 +496,7 @@ function titleOf(id: SlideId, data: Wrapped, theme: Theme, atRuns: boolean) {
 function slideName(id: SlideId, data: Wrapped) {
   const place = placeOf(id);
   if (place !== null) return `${data.places[place].label ?? "Routes"}${id.startsWith("cityall-") ? ", zoomed out" : ""}`;
-  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", map: "Globe", totals: "Totals", rhythm: "When I run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}` | `cityall-${number}`>];
+  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", map: "Globe", totals: "Totals", rhythm: "When you run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}` | `cityall-${number}`>];
 }
 
 /** The small title at the top of each slide, always in the same spot. */
@@ -571,7 +571,7 @@ function Intro({
         </button>
         {motion.off && (
           <p className={styles.motionAsk}>
-            {motion.forced ? "Playing animations, though this device has them off." : "This device has animations turned off."}
+            {motion.forced ? "Playing animations, though your device has them off." : "Your device has animations turned off."}
             <button className={styles.ghostBtn} onClick={() => motion.setForced(!motion.forced)}>
               {motion.forced ? "Turn them off" : "Play animations anyway"}
             </button>
@@ -594,7 +594,7 @@ function Intro({
             <ShareButton year={data.year} />
             <ResyncButton onResynced={onResynced} />
           </div>
-          {data.as_of && <p className={styles.asOf}>Synced through {fmtDate(data.as_of, false)} {data.as_of.slice(0, 4)}</p>}
+          {data.as_of && <p className={styles.asOf}>Your runs are synced to {fmtDate(data.as_of, false)} {data.as_of.slice(0, 4)}</p>}
         </div>
       )}
     </div>
@@ -626,8 +626,8 @@ function resyncSummary(s: ResyncStatus) {
   if (s.located) parts.push(`${s.located} newly located`);
   const checked = (s.updated ?? 0) + (s.inserted ?? 0);
   return parts.length
-    ? `Resynced ${checked} activities from Intervals.icu: ${parts.join(", ")}.`
-    : `Resynced ${checked} activities from Intervals.icu: everything was already up to date.`;
+    ? `Resynced ${checked} of your activities from Intervals.icu: ${parts.join(", ")}.`
+    : `Resynced ${checked} of your activities from Intervals.icu: everything was already up to date.`;
 }
 
 /** Re-pulls all activities from Intervals.icu, showing progress, then reloads the wrapped. */
@@ -664,9 +664,9 @@ function ResyncButton({ onResynced }: { onResynced: (summary: string) => void })
     setState({ status: "running", stage: "starting" });
     try {
       const response = await fetch("/api/wrapped/resync", { method: "POST", credentials: "include" });
-      setState(response.ok ? await response.json() : { status: "error", error: "Couldn't start the resync." });
+      setState(response.ok ? await response.json() : { status: "error", error: "Couldn't start your resync. Please try again." });
     } catch {
-      setState({ status: "error", error: "Couldn't start the resync." });
+      setState({ status: "error", error: "Couldn't start your resync. Please try again." });
     }
   }
 
@@ -692,7 +692,7 @@ function ResyncButton({ onResynced }: { onResynced: (summary: string) => void })
         </div>
       )}
       {state?.status === "error" && <small className={styles.resyncError}>{state.error}</small>}
-      {!state && <small className={styles.resyncHint}>Re-pulls every run from Intervals.icu, <br />including edits to old ones</small>}
+      {!state && <small className={styles.resyncHint}>Fetches all your runs again from Intervals.icu, <br />with any edits you&apos;ve made</small>}
     </div>
   );
 }

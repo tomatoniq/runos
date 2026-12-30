@@ -18,7 +18,7 @@ export default function ResetPasswordPage() {
     if (value) {
       setToken(value);
     } else {
-      setMessage("The password reset link is missing its token.");
+      setMessage("Your password reset link is incomplete. Open it again from your email.");
     }
   }, []);
 
@@ -43,16 +43,16 @@ export default function ResetPasswordPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Unable to reset your password.");
+        setMessage(data.detail || "Couldn't reset your password. Please try again.");
         return;
       }
 
       setSuccess(true);
       setPassword("");
-      setMessage("Your password has been changed successfully.");
+      setMessage("Your password has been changed.");
     } catch (error) {
       console.error(error);
-      setMessage("Unable to connect to Treximos.");
+      setMessage("Couldn't reach Treximos. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -87,11 +87,11 @@ export default function ResetPasswordPage() {
             />
 
             <p className="password-hint">
-              Password must be at least 12 characters.
+              Your password needs at least 12 characters.
             </p>
 
             <button type="submit" disabled={loading || !token}>
-              {loading ? "Changing password..." : "Change password"}
+              {loading ? "Changing your password…" : "Change password"}
             </button>
 
             {message && (
@@ -102,7 +102,7 @@ export default function ResetPasswordPage() {
           </form>
         ) : (
           <div className="verification-content">
-            <h2>Password changed</h2>
+            <h2>Your password is changed</h2>
 
             <p className="login-message">{message}</p>
 

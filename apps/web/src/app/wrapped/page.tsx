@@ -13,14 +13,14 @@ type Phase = "auth" | "syncing" | "loading" | "ready" | "empty" | "error";
 
 const PHASE_TEXT: Record<string, string> = {
   auth: "Warming up…",
-  syncing: "Pulling my latest runs from Intervals.icu…",
-  loading: "Lacing up my year…",
+  syncing: "Pulling your latest runs from Intervals.icu…",
+  loading: "Lacing up your year…",
 };
 
 const PLAIN_PHASE_TEXT: typeof PHASE_TEXT = {
   auth: "Loading…",
-  syncing: "Getting new runs from Intervals.icu…",
-  loading: "Loading runs…",
+  syncing: "Getting your new runs from Intervals.icu…",
+  loading: "Loading your runs…",
 };
 
 const NO_YEARS: number[] = [];
@@ -88,12 +88,12 @@ export default function WrappedPage() {
           const sync = await fetch("/api/wrapped/refresh", { method: "POST", credentials: "include" });
           if (sync.ok) {
             const result = await sync.json();
-            if (result.status === "not_connected") setNotice("Connect Intervals.icu in Account to sync new runs.");
+            if (result.status === "not_connected") setNotice("Connect Intervals.icu in your account to sync your new runs.");
           } else {
-            setNotice("Couldn't reach Intervals.icu, so this shows the runs already synced.");
+            setNotice("Couldn't reach Intervals.icu, so you're seeing the runs you've already synced.");
           }
         } catch {
-          setNotice("Couldn't reach Intervals.icu, so this shows the runs already synced.");
+          setNotice("Couldn't reach Intervals.icu, so you're seeing the runs you've already synced.");
         }
 
         setPhase("loading");
@@ -150,11 +150,11 @@ export default function WrappedPage() {
       </div>
       {phase === "error" ? (
         <p className={styles.loaderText}>
-          Something tripped us up. <a href="/wrapped">Try again</a> or open <a href="/account">your account</a>.
+          Something tripped us up. You can <a href="/wrapped">try again</a> or open <a href="/account">your account</a>.
         </p>
       ) : phase === "empty" ? (
         <p className={styles.loaderText}>
-          No runs found yet. Connect Intervals.icu in <a href="/account">your account</a> and come back.
+          You don&apos;t have any runs here yet. Connect Intervals.icu in <a href="/account">your account</a> and come back.
         </p>
       ) : (
         <>

@@ -16,7 +16,7 @@ export default function VerifyEmailPage() {
 
     if (!token) {
       setStatus("error");
-      setMessage("The verification link is missing its token.");
+      setMessage("Your verification link is incomplete. Open it again from your email.");
       return;
     }
 
@@ -34,7 +34,7 @@ export default function VerifyEmailPage() {
 
         if (!response.ok) {
           setStatus("error");
-          setMessage(data.detail || "Unable to verify your email.");
+          setMessage(data.detail || "Couldn't verify your email. Please try again.");
           return;
         }
 
@@ -45,7 +45,7 @@ export default function VerifyEmailPage() {
       } catch (error) {
         console.error(error);
         setStatus("error");
-        setMessage("Unable to connect to Treximos.");
+        setMessage("Couldn't reach Treximos. Check your connection and try again.");
       }
     }
 
@@ -67,10 +67,10 @@ export default function VerifyEmailPage() {
         <div className="verification-content">
           <h2>
             {status === "verifying"
-              ? "Verifying email"
+              ? "Verifying your email"
               : status === "success"
-                ? "Email verified"
-                : "Verification failed"}
+                ? "Your email is verified"
+                : "Your email couldn't be verified"}
           </h2>
 
           <p className="login-message">{message}</p>

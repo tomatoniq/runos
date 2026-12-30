@@ -57,7 +57,7 @@ def register_user(
     )
 
     if existing is not None:
-        raise ValueError("An account with that email already exists.")
+        raise ValueError("You already have an account with that email. Try signing in.")
 
     user = User(
         email=email,

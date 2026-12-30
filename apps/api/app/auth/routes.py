@@ -65,7 +65,7 @@ def register(
         )
 
     return MessageResponse(
-        message="Account created. You can sign in now."
+        message="Your account is ready. You can sign in now."
     )
 
 
@@ -87,13 +87,13 @@ def login(
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
+            detail="Your email or password isn't right.",
         )
 
     if not user.email_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Email address has not been verified.",
+            detail="You haven't verified your email address yet.",
         )
 
     token = create_session(db, user)
@@ -131,7 +131,7 @@ def logout(
     )
 
     return MessageResponse(
-        message="Logged out.",
+        message="You're signed out.",
     )
 
 
@@ -146,11 +146,11 @@ def verify(
     if not verify_email(db, request.token):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token.",
+            detail="Your verification link is invalid or has expired.",
         )
 
     return MessageResponse(
-        message="Email address verified.",
+        message="Your email address is verified.",
     )
 
 
@@ -166,7 +166,7 @@ def password_reset_request(
 
     # Deliberately don't reveal whether the email exists.
     return MessageResponse(
-        message="If an account exists for that email, a password reset link has been sent.",
+        message="If you have an account with that email, we've sent you a link to reset your password.",
     )
 
 
@@ -185,11 +185,11 @@ def password_reset_confirm(
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired password reset token.",
+            detail="Your password reset link is invalid or has expired.",
         )
 
     return MessageResponse(
-        message="Password has been reset.",
+        message="Your password has been reset.",
     )
 
 

@@ -235,8 +235,8 @@ export default function Reorder<T extends string>({
       <header className={styles.reorderHead} data-skin={theme.key}>
         <h1>Reorder slides</h1>
         <p>
-          <span className={styles.byTouch}>Hold and drag to move a slide. Tap one to leave it out of the video.</span>
-          <span className={styles.byMouse}>Drag to move a slide. Click one to leave it out of the video.</span>
+          <span className={styles.byTouch}>Hold and drag to move a slide. Tap one to leave it out of your video.</span>
+          <span className={styles.byMouse}>Drag to move a slide. Click one to leave it out of your video.</span>
         </p>
       </header>
       <div ref={scroller} className={styles.reorderScroll}>

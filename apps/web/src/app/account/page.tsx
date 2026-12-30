@@ -22,12 +22,12 @@ type Athlete = {
 type Connection = { connected: boolean; last_successful_sync_at?: string | null; last_error?: string | null };
 
 function syncText(connection: Connection | null) {
-  if (!connection) return "Couldn't check the connection";
+  if (!connection) return "Couldn't check your connection";
   if (!connection.connected) return "Not connected";
-  if (connection.last_error) return "Connected, but the last sync failed";
+  if (connection.last_error) return "Connected, but your last sync failed";
   const at = connection.last_successful_sync_at;
   if (!at) return "Connected";
-  return `Connected, last synced ${new Date(at).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`;
+  return `Connected, your runs last synced ${new Date(at).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`;
 }
 
 export default function Account() {
@@ -59,14 +59,14 @@ export default function Account() {
         if (connectionResponse.ok) setConnection(await connectionResponse.json());
 
         if (!athleteResponse.ok) {
-          setMessage("No athlete profile is linked to this account.");
+          setMessage("Your account doesn't have an athlete profile yet.");
           return;
         }
 
         const athleteData = await athleteResponse.json();
         setAthlete(athleteData);
       } catch {
-        setMessage("Unable to load your account.");
+        setMessage("Couldn't load your account. Please try again.");
       } finally {
         setLoading(false);
       }
@@ -126,7 +126,7 @@ export default function Account() {
 
         <dl>
           <div>
-            <dt>My year in running</dt>
+            <dt>Your year in running</dt>
             <dd>
               <Link href="/wrapped">Open</Link>
             </dd>

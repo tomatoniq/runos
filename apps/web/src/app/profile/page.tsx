@@ -39,7 +39,7 @@ export default function ProfilePage() {
         setDisplayName(data.display_name);
         setTimezone(data.timezone);
       } catch {
-        setMessage("Unable to load your profile.");
+        setMessage("Couldn't load your profile. Please try again.");
       } finally {
         setLoading(false);
       }
@@ -70,16 +70,16 @@ export default function ProfilePage() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Unable to save your profile.");
+        setMessage(data.detail || "Couldn't save your profile. Please try again.");
         return;
       }
 
       setAthlete(data);
       setDisplayName(data.display_name);
       setTimezone(data.timezone);
-      setMessage("Profile saved.");
+      setMessage("Your profile is saved.");
     } catch {
-      setMessage("Unable to connect to Treximos.");
+      setMessage("Couldn't reach Treximos. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -88,7 +88,7 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <main className="dashboard-page">
-        <div className="dashboard-loading">Loading profile...</div>
+        <div className="dashboard-loading">Loading your profile…</div>
       </main>
     );
   }
@@ -98,7 +98,7 @@ export default function ProfilePage() {
       <main className="dashboard-page">
         <div className="dashboard-content">
           <p className="dashboard-message">
-            {message || "No athlete profile found."}
+            {message || "You don't have an athlete profile yet."}
           </p>
           <Link href="/account" className="verification-button">
             Back to account
@@ -129,7 +129,7 @@ export default function ProfilePage() {
         <div className="dashboard-heading">
           <div>
             <p className="eyebrow">PROFILE</p>
-            <h2>Athlete profile</h2>
+            <h2>Your athlete profile</h2>
           </div>
         </div>
 

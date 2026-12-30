@@ -75,8 +75,8 @@ export default function IntervalsIntegrationPage() {
           if (active) {
             setPageError(
               error?.detail === "No active athlete membership found."
-                ? "Your account does not have an active athlete profile."
-                : "Unable to load your Intervals.icu connection.",
+                ? "Your account doesn't have an athlete profile yet."
+                : "Couldn't load your Intervals.icu connection.",
             );
           }
           return;
@@ -84,14 +84,14 @@ export default function IntervalsIntegrationPage() {
 
         if (response.status === 502) {
           if (active) {
-            setPageError("Intervals.icu is unavailable right now. Try again shortly.");
+            setPageError("Intervals.icu isn't available right now. Please try again shortly.");
           }
           return;
         }
 
         if (!response.ok) {
           if (active) {
-            setPageError("Unable to load your Intervals.icu connection.");
+            setPageError("Couldn't load your Intervals.icu connection.");
           }
           return;
         }
@@ -99,7 +99,7 @@ export default function IntervalsIntegrationPage() {
         const data = await readJson<Connection>(response);
         if (!data) {
           if (active) {
-            setPageError("Treximos returned an invalid connection response.");
+            setPageError("Something went wrong checking your connection. Please try again.");
           }
           return;
         }
@@ -112,7 +112,7 @@ export default function IntervalsIntegrationPage() {
         }
       } catch {
         if (active) {
-          setPageError("Unable to connect to Treximos.");
+          setPageError("Couldn't reach Treximos. Check your connection and try again.");
         }
       } finally {
         if (active) {
@@ -157,22 +157,22 @@ export default function IntervalsIntegrationPage() {
 
       if (!response.ok || !data) {
         if (response.status === 400 || response.status === 401) {
-          setMessage("Intervals.icu rejected the athlete ID or API key.");
+          setMessage("Intervals.icu didn't accept your athlete ID or API key.");
         } else if (response.status === 422) {
-          setMessage("Check that the athlete ID and API key are valid values.");
+          setMessage("Check that you typed your athlete ID and API key correctly.");
         } else if (response.status === 502) {
-          setMessage("Intervals.icu is unavailable right now. Try again shortly.");
+          setMessage("Intervals.icu isn't available right now. Please try again shortly.");
         } else {
-          setMessage("Treximos could not save this connection. Try again.");
+          setMessage("Couldn't save your connection. Please try again.");
         }
         return;
       }
 
       setConnection(data);
       setApiKey("");
-      setMessage("Intervals.icu connected successfully.");
+      setMessage("Your Intervals.icu account is connected.");
     } catch {
-      setMessage("Unable to connect to Treximos. Check your connection and try again.");
+      setMessage("Couldn't reach Treximos. Check your connection and try again.");
     } finally {
       setConnecting(false);
     }
@@ -198,16 +198,16 @@ export default function IntervalsIntegrationPage() {
       }
 
       if (!response.ok) {
-        setMessage("Treximos could not disconnect Intervals.icu. Try again.");
+        setMessage("Couldn't disconnect your Intervals.icu account. Please try again.");
         return;
       }
 
       setConnection({ connected: false });
       setAthleteId("");
       setApiKey("");
-      setMessage("Intervals.icu has been disconnected.");
+      setMessage("Your Intervals.icu account is disconnected.");
     } catch {
-      setMessage("Unable to connect to Treximos. Check your connection and try again.");
+      setMessage("Couldn't reach Treximos. Check your connection and try again.");
     } finally {
       setDisconnecting(false);
     }
@@ -216,7 +216,7 @@ export default function IntervalsIntegrationPage() {
   if (loading) {
     return (
       <main className="dashboard-page">
-        <div className="dashboard-loading">Loading integrations...</div>
+        <div className="dashboard-loading">Loading your connection…</div>
       </main>
     );
   }
@@ -251,7 +251,7 @@ export default function IntervalsIntegrationPage() {
         ) : connection?.connected ? (
           <article className="dashboard-card integration-card">
             <p className="card-label">CONNECTED</p>
-            <h3>Intervals.icu account connected</h3>
+            <h3>Your Intervals.icu account is connected</h3>
             <dl className="integration-details">
               <div>
                 <dt>Athlete ID</dt>
