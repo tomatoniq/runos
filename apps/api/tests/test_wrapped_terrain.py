@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 from shapely.geometry import LineString
 
-from app.wrapped.terrain import _building_filter, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.terrain import _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -103,6 +103,22 @@ class TerrainTests(unittest.TestCase):
         with patch("app.wrapped.terrain._overpass", return_value=answer(90000, 90000, 90000, 90000)):
             self.assertIsNone(_building_filter("(1,2,3,4)"))
         self.assertEqual([n for n in (9, 14, 15, 19, 20, 108) if re.fullmatch(re.search(r'~"(.*)"', _taller(15)).group(1), str(n))], [15, 19, 20, 108])
+
+    def test_only_a_big_place_is_asked_for_in_layers(self):
+        layers = ["buildings;", "streets;", "water;"]
+        way = lambda i: {"type": "way", "id": i}  # noqa: E731
+        ids = lambda big, layers=layers: [el["id"] for el in _elements(layers, big)]  # noqa: E731
+        with patch("app.wrapped.terrain._overpass", side_effect=lambda q: [way(1), way(2)]) as ask:
+            self.assertEqual(ids(False), [1, 2])
+            self.assertIn("(buildings;streets;water;);", ask.call_args.args[0])
+            self.assertEqual(ask.call_count, 1)
+        with patch("app.wrapped.terrain._overpass", side_effect=[[way(1), way(2)], [way(2), way(3)]]) as ask:
+            self.assertEqual(ids(True, ["", *layers[1:]]), [1, 2, 3])  # nothing to ask of an empty one, and nothing twice
+        with patch("app.wrapped.terrain.time.sleep"):
+            with patch("app.wrapped.terrain._overpass", side_effect=[[way(1)], ValueError("busy"), [way(2)], [way(3)]]):
+                self.assertEqual(ids(True), [1, 2, 3])
+            with patch("app.wrapped.terrain._overpass", side_effect=ValueError("busy")), self.assertRaises(ValueError):
+                ids(True)  # no map at all, over one with no streets
 
     def test_picks_the_longest_trail_run_of_the_year(self):
         run = lambda i, km, kind, year: SimpleNamespace(id=i, km=km, type=kind, local=datetime(year, 5, 1))  # noqa: E731

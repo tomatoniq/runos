@@ -14,7 +14,9 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 import zlib
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -45,12 +47,14 @@ MIN_KM = 10.0
 SMALL_STREAM_KM = 1.2
 CLOSE_KM = 7.0  # across the course: up to this every street is drawn, and beyond it only the main roads
 MOST_BUILDINGS = 9000
+RETRY_S = 8
+BIG_KM2 = 300.0  # a box larger than this is asked for a layer at a time: a whole New York at once is more than the server has room for
 TOWER_M = 60.0
 PODIUM_M = 20.0
 TALLER_THAN = (0, 4, 8, 15)  # storeys: where there are too many buildings, only the taller ones
 HILLY_M = 260.0  # between the lowest and highest ground: more than this is country worth seeing
 MIN_3D_KM = 1.0
-BUILD_TIMEOUT_S = 240
+BUILD_TIMEOUT_S = 420
 TOWN_VERSION = 5  # towns kept before this have fewer landmarks, towers and points, and are put together again
 MOST_BRIDGES = 260
 WIDTHS_M = {0: 14.0, 1: 9.0, 2: 4.0}  # by kind of road
@@ -237,6 +241,28 @@ def _storeys(tags: dict[str, str], area_m2: float) -> float:
     return 9.0 if area_m2 > 600 else 6.0
 
 
+def _elements(layers: list[str], big: bool) -> Iterator[dict[str, Any]]:
+    """What's in these layers of the map: from one request, or for a big place one each, so that only one is held at a time."""
+    had: set[tuple[str, int]] = set()  # a bridge on a main road is in two of them
+    for query in [layer for layer in layers if layer] if big else ["".join(layers)]:
+        ask = f"[out:json][timeout:80];({query});out geom;"
+        try:
+            found = _overpass(ask)
+        except (requests.RequestException, ValueError):
+            if not big:
+                raise
+            time.sleep(RETRY_S)  # with several to get, one being refused shouldn't lose the rest
+            found = _overpass(ask)
+        found.reverse()
+        while found:
+            el = found.pop()  # let go of as it's used
+            if big:
+                if (el["type"], el["id"]) in had:
+                    continue
+                had.add((el["type"], el["id"]))
+            yield el
+
+
 def _metres(text: str | None) -> float:
     try:
         return max(0.0, float((text or "0").replace("m", "").strip()))
@@ -336,19 +362,22 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     where = f"({south},{west},{north},{east})"
     which = _building_filter(where)
     buildings_too = f'way["building"]{which}{where};' + (f'relation["building"]{which}{where};' if close else "") if which is not None else ""
+    towers = ""
     if which is not None and not close:
         # The tallest are often mapped in parts, or with a height and no count of floors.
-        buildings_too += f'way["building"]["height"~"^[1-9][0-9][0-9]"]{where};way["building:part"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"]{where};'
-    streets_too = "" if close else '~"^(motorway|trunk|primary|secondary|tertiary)$"'
-    found = _overpass(
-        "[out:json][timeout:80];("
-        f'{buildings_too}way["highway"{streets_too}]{where};'
+        towers = f'way["building"]["height"~"^[1-9][0-9][0-9]"]{where};way["building:part"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"]{where};'
+    streets = [""] if close else [f'~"^({kinds})$"' for kinds in ("motorway|trunk|primary", "secondary", "tertiary")]
+    layers = [
+        buildings_too,
+        towers,
+        *(f'way["highway"{kinds}]{where};' for kinds in streets),
         f'way["highway"]["bridge"]["bridge"!="no"]{where};way["railway"~"^(rail|light_rail|subway)$"]["bridge"]["bridge"!="no"]{where};'
-        f'way["railway"="rail"]{where};way["waterway"="river"]{where};'
-        f'way["natural"="water"]{where};relation["natural"="water"]{where};way["natural"="coastline"]{where};'
-        f'node["place"~"^({"quarter|neighbourhood|suburb|square|village|hamlet" if close else "town|suburb|village"})$"]["name"]{where};'
-        ");out geom;"
-    )
+        f'way["railway"="rail"]{where};',
+        f'way["waterway"="river"]{where};way["natural"="water"]{where};relation["natural"="water"]{where};way["natural"="coastline"]{where};'
+        f'node["place"~"^({"quarter|neighbourhood|suburb|square|village|hamlet" if close else "town|suburb|village"})$"]["name"]{where};',
+    ]
+    big = (north - south) * (east - west) * math.cos(math.radians(south)) * 111.195**2 > BIG_KM2
+    wet: list[dict[str, Any]] = []
     area = box(west, south, east, north)
     kx = math.cos(math.radians((south + north) / 2))
     line_run = LineString([(p[1] * kx, p[0]) for p in points])
@@ -359,8 +388,10 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     streets: dict[str, list[LineString]] = {}
     spans: dict[tuple[Any, ...], list[LineString]] = {}
     shapes: dict[tuple[Any, ...], str] = {}
-    for el in found:
+    for el in _elements(layers, big):
         tags = el.get("tags") or {}
+        if tags.get("natural") in ("water", "coastline") or tags.get("waterway"):
+            wet.append(el)
         if el["type"] == "node":
             names.append({"name": _name(tags), "lat": round(el["lat"], 5), "lng": round(el["lon"], 5), "ele": None, "kind": "place"})
             continue
@@ -415,7 +446,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         if landmarks and metres((spot.y, spot.x / kx), (LANDMARKS[0][2], LANDMARKS[0][3])) < 900:
             continue  # the roads over it have names of their own
         names.append({"name": name, "lat": round(spot.y, 6), "lng": round(spot.x / kx, 6), "ele": None, "kind": "bridge"})
-    water = build_water([el for el in found if (el.get("tags") or {}).get("natural") in ("water", "coastline") or (el.get("tags") or {}).get("waterway")], bounds)
+    water = build_water(wet, bounds)
     return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": _standing(made), "landmarks": [mark[0] for mark in landmarks], **crossings}
 
 

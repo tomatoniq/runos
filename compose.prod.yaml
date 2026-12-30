@@ -22,7 +22,7 @@ services:
     environment:
       APP_BASE_URL: https://treximos.com
     cpus: 1.0 # of 2, so a flood here leaves room for everything else
-    mem_limit: 384m # room to put a 3D map together beside the server
+    mem_limit: 448m # room to put a 3D map together beside the server
     logging: *logging
 
   web:
