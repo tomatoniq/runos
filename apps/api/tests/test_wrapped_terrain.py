@@ -7,10 +7,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import requests
 from shapely.geometry import LineString, box
 
 from app.wrapped.cities import CITIES, city_in, surveyed
-from app.wrapped.terrain import HEART_M, _heart, beside_the_run, _name, _out_of_date, _version, run_along, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.terrain import HEART_M, _heart, beside_the_run, _name, _out_of_date, _patiently, _version, run_along, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -104,6 +105,17 @@ class TerrainTests(unittest.TestCase):
         with patch("app.wrapped.terrain._overpass", return_value=answer(90000, 90000, 90000, 90000)):
             self.assertIsNone(_building_filter("(1,2,3,4)"))
         self.assertEqual([n for n in (9, 14, 15, 19, 20, 108) if re.fullmatch(re.search(r'~"(.*)"', _taller(15)).group(1), str(n))], [15, 19, 20, 108])
+
+    def test_waits_when_the_open_map_is_busy(self):
+        busy, wrong = (requests.HTTPError(response=SimpleNamespace(status_code=code)) for code in (429, 400))
+        with patch("app.wrapped.terrain.time.sleep") as sleep:
+            with patch("app.wrapped.terrain._overpass", side_effect=[busy, ["found"]]):
+                self.assertEqual(_patiently("q"), ["found"])
+            sleep.assert_called_once_with(12)
+            for error, times in ((busy, 3), (wrong, 1)):  # not for ever, and not when it's the question that's wrong
+                with patch("app.wrapped.terrain._overpass", side_effect=error) as ask, self.assertRaises(requests.HTTPError):
+                    _patiently("q")
+                self.assertEqual(ask.call_count, times)
 
     def test_only_a_big_place_is_asked_for_in_layers(self):
         layers = ["buildings;", "streets;", "water;"]

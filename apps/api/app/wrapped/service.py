@@ -723,7 +723,8 @@ def build_wrapped(
         "geo": geo_summary(places),
         "other_activities": sorted(
             ({"type": t, **v} for t, v in other.items()),
-            key=lambda item: item["moving_s"],
+            # By whole hours, as they're shown. Between two that show the same, the one done more often comes first.
+            key=lambda item: (int(item["moving_s"] / 3600 + 0.5), item["count"], item["moving_s"]),
             reverse=True,
         ),
     }

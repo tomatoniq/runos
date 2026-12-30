@@ -126,6 +126,11 @@ class BuildWrappedTests(unittest.TestCase):
     def test_fastest_excludes_virtual_and_short_runs(self):
         self.assertEqual(self.wrapped["highlights"]["fastest_run"]["name"], "10k 2026")
 
+    def test_other_training_with_the_same_hours_goes_by_how_often(self):
+        other = [("VirtualRide", 4700), ("Yoga", 1400), ("Yoga", 1500), ("Yoga", 1400), ("Hike", 9700), ("Walk", 200_000)]
+        listed = [o["type"] for o in build_wrapped(2026, [], other, None)["other_activities"]]
+        self.assertEqual(listed, ["Walk", "Hike", "Yoga", "VirtualRide"])
+
     def test_totals_and_previous_year(self):
         totals = self.wrapped["totals"]
         self.assertEqual(totals["runs"], 4)

@@ -52,6 +52,7 @@ HEART_M = (1700.0, 1250.0)  # the middle of a city, north and south and to eithe
 MOST_IN_HEART = 5000
 TALL_IN_HEART = 12  # towers it takes to be one
 RETRY_S = 8
+BUSY_WAITS_S = (12, 30)
 BIG_KM2 = 300.0  # a box larger than this is asked for a layer at a time: a whole New York at once is more than the server has room for
 TOWER_M = 60.0
 PODIUM_M = 20.0
@@ -268,18 +269,30 @@ def _storeys(tags: dict[str, str], area_m2: float) -> float:
     return 9.0 if area_m2 > 600 else 6.0
 
 
+def _patiently(query: str) -> list[dict[str, Any]]:
+    """Asks the open map, and when it says it's busy, waits and asks again. It's free and shared, so that's fair."""
+    for wait in BUSY_WAITS_S:
+        try:
+            return _overpass(query)
+        except requests.HTTPError as exc:
+            if exc.response is None or exc.response.status_code not in (429, 502, 503, 504):
+                raise
+            time.sleep(wait)
+    return _overpass(query)
+
+
 def _elements(layers: list[str], big: bool) -> Iterator[dict[str, Any]]:
     """What's in these layers of the map: from one request, or for a big place one each, so that only one is held at a time."""
     had: set[tuple[str, int]] = set()  # a bridge on a main road is in two of them
     for query in [layer for layer in layers if layer] if big else ["".join(layers)]:
         ask = f"[out:json][timeout:80];({query});out geom;"
         try:
-            found = _overpass(ask)
+            found = _patiently(ask)
         except (requests.RequestException, ValueError):
             if not big:
                 raise
             time.sleep(RETRY_S)  # with several to get, one being refused shouldn't lose the rest
-            found = _overpass(ask)
+            found = _patiently(ask)
         found.reverse()
         while found:
             el = found.pop()  # let go of as it's used
@@ -387,7 +400,7 @@ def beside_the_run(beaches: list[dict[str, Any]], points: list[list[float | None
 
 def _building_filter(where: str, most: int = MOST_BUILDINGS) -> str | None:
     """Which buildings to ask for: all of them, or in a city only those tall enough to stand out. None if still too many."""
-    counted = [e for e in _overpass("[out:json][timeout:60];" + "".join(f'way["building"]{_taller(n)}{where};out count;' for n in TALLER_THAN)) if e["type"] == "count"]
+    counted = [e for e in _patiently("[out:json][timeout:60];" + "".join(f'way["building"]{_taller(n)}{where};out count;' for n in TALLER_THAN)) if e["type"] == "count"]
     return next((_taller(n) for n, c in zip(TALLER_THAN, counted) if int(c["tags"]["total"]) <= most), None)
 
 
