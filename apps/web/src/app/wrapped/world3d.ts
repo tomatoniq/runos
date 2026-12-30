@@ -29,6 +29,17 @@ export type Scene = {
 
 export type Colours = { ground: RGB; low: RGB; high: RGB; ink: RGB; water: RGB; road: RGB; building: RGB; trace: RGB; green: RGB; snow: RGB };
 export type RGB = [number, number, number]; // 0 to 1
+/** A landmark at the finish, and how to look at it: from which way, how closely, and at what height over the ground. */
+export type Finale = {
+  at: Vec;
+  km: number;
+  yaw: number;
+  pitch: number;
+  up: number;
+  runMs?: number; // how long the run takes, if not as long as any other
+  approach?: { metres: number; yaw: number; pitch: number; km: number; lateMs: number }; // flying the last of the course behind the runner, and getting there this long after them
+  turn?: number; // then turning this far round it and back, rather than round and round
+};
 export type View = { yaw: number; pitch: number; distance: number; target: [number, number, number]; metres: number; rise: number };
 
 const FIELD = (34 * Math.PI) / 180; // of view, up and down
@@ -150,7 +161,7 @@ export class World {
   readonly reach: number; // km from there to its furthest point
   readonly lift: number;
   readonly up: number; // how much buildings are stretched
-  readonly finale: { at: Vec; km: number; yaw: number; pitch: number; up: number } | null; // a landmark at the finish, and how to look at it
+  readonly finale: Finale | null;
   readonly track: Vec[]; // the run, over the ground and its bridges
   private gl: WebGL2RenderingContext;
   private grid: Float32Array; // heights in world units
@@ -186,9 +197,13 @@ export class World {
     this.up = this.reach > 2.5 ? 1.1 : 1.5;
     const last = track[track.length - 1];
     const ends = ([
-      ["opera-house", OPERA, { km: 0.24, yaw: 0.72, pitch: 0.18, up: 0.05 }], // from across the forecourt, with the Harbour Bridge behind,
-      ["mcg", MCG, { km: 0.185, yaw: -0.55, pitch: 0.8, up: 0.02 }],
-    ] as const).flatMap(([id, { lat, lng }, how]) => (scene.landmarks?.includes(id) ? [{ at: this.place(lat, lng), ...how }] : []));
+      ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: -0.236, pitch: 0.13, up: 0.03, runMs: 36_000, turn: 0.86, approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 1900 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it,
+      ["mcg", MCG, { off: [0, 0], km: 0.185, yaw: -0.55, pitch: 0.8, up: 0.02 }],
+    ] as const).flatMap(([id, { lat, lng }, how]) => {
+      if (!scene.landmarks?.includes(id)) return [];
+      const [x, y, z] = this.place(lat, lng);
+      return [{ ...how, at: [x + how.off[0] / 1000, y, z - how.off[1] / 1000] as Vec }];
+    });
     this.finale = ends.find(({ at }) => Math.hypot(at[0] - last[0], at[2] - last[2]) < FINALE_KM) ?? null;
     this.programs = { ground: this.program(GROUND_VS, GROUND_FS), block: this.program(BLOCK_VS, BLOCK_FS), run: this.program(RUN_VS, RUN_FS) };
     this.buildGround();

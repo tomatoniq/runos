@@ -1,4 +1,5 @@
 import type { pacing } from "./pacing";
+import { KNOWN } from "./structures3d";
 import { decodeLine, type Scene, type World } from "./world3d";
 
 /**
@@ -50,7 +51,18 @@ export function flight(world: World, scene: Scene, clock: ReturnType<typeof paci
       const [x, , z] = world.place(n.lat, n.lng);
       sights.push({ x, z, worth: 25 * ((n.tall ?? 50) / 100) ** 2 });
     }
+  const [south, west, north, east] = scene.bounds;
+  for (const { lat, lng, tall } of KNOWN)
+    if (tall && lat > south && lat < north && lng > west && lng < east) {
+      const [x, , z] = world.place(lat, lng);
+      sights.push({ x, z, worth: 25 * (tall / 100) ** 2 });
+    }
   if (sights.length < 30) return null;
+  const closer = KNOWN.flatMap(({ lat, lng, close }) => {
+    if (!close) return [];
+    const [x, , z] = world.place(lat, lng);
+    return [{ x, z, view: close[0], within: close[1] }];
+  });
   /** How much there is to see from here, and the middle of it. */
   const round = (x: number, z: number, reach: number) => {
     let [all, sx, sz] = [1e-6, x * 1e-6, z * 1e-6];
@@ -73,6 +85,14 @@ export function flight(world: World, scene: Scene, clock: ReturnType<typeof paci
   const most = [...near].map((n) => n.all).sort((a, b) => a - b)[Math.floor(N * 0.93)];
   const second = N / (runMs / 1000); // places in one
   const close = eased(near.map((n) => smooth(1 + Math.log(n.all / most) / Math.log(9))), second * 1.1);
+  // Closer again by a few places: how much, and to what.
+  const passing = runner.map(([x, , z]) => {
+    const each = closer.map((c) => ({ view: c.view, much: Math.exp(-(((c.x - x) ** 2 + (c.z - z) ** 2) / c.within ** 2)) }));
+    const all = each.reduce((sum, c) => sum + c.much, 0);
+    return { much: Math.min(1, all), view: all > 1e-6 ? Math.exp(each.reduce((sum, c) => sum + Math.log(c.view) * c.much, 0) / all) : CLOSE_KM };
+  });
+  const much = eased(passing.map((b) => b.much), second * 0.9);
+  const view = eased(passing.map((b) => b.view), second * 0.9);
   const [px, pz] = [0, 2].map((axis) => eased(runner.map((p) => p[axis]), second * 0.8));
   // From beyond the runner, looking back over them at what's beside them, or at the city in the distance.
   const facing = runner.map(([x, , z], i) => {
@@ -98,7 +118,8 @@ export function flight(world: World, scene: Scene, clock: ReturnType<typeof paci
   const shots = runner.map((_, i): Shot => {
     const k = close[i];
     const [x, z] = [mix(px[i], mx[i], 0.3 * k), mix(pz[i], mz[i], 0.3 * k)];
-    return { target: [x, world.height(x, z) + 0.05 * k, z], yaw: turned[i], pitch: mix(0.66, 0.42, k), radius: Math.exp(mix(Math.log(wide), Math.log(CLOSE_KM), k)) };
+    const radius = Math.exp(mix(mix(Math.log(wide), Math.log(CLOSE_KM), k), Math.log(view[i]), much[i]));
+    return { target: [x, world.height(x, z) + 0.05 * k, z], yaw: turned[i], pitch: mix(mix(0.66, 0.42, k), 0.34, much[i]), radius };
   });
   const shot = (t: number): Shot => {
     const i = Math.min(N - 1.001, Math.max(0, t) * (N - 1));
@@ -109,4 +130,37 @@ export function flight(world: World, scene: Scene, clock: ReturnType<typeof paci
   const [sx, , sz] = runner[0];
   const beside = Math.hypot(sx - heart.x, sz - heart.z) < 2.5;
   return { shot, opening: beside ? { target: [heart.x, world.height(heart.x, heart.z) + 0.09, heart.z], yaw: shots[0].yaw - 1, pitch: 0.24, radius: CLOSE_KM * 0.85 } : null };
+}
+
+/**
+ * How a run ending at a landmark is filmed from there on: `from` is where the camera would otherwise be, and `after`
+ * the milliseconds since the finish, or until it.
+ */
+export function landing(world: World, clock: ReturnType<typeof pacing>, passed: (metres: number) => number, at: (metres: number) => [number, number, number], length: number, runMs: number, nearMs: number, leaveMs: number): ((from: Shot, after: number) => Shot) | null {
+  const { finale } = world;
+  if (!finale) return null;
+  const last: Shot = { target: [finale.at[0], finale.at[1] + finale.up, finale.at[2]], yaw: finale.yaw, pitch: finale.pitch, radius: finale.km };
+  const slow = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const part = (t: number) => Math.min(1, Math.max(0, t));
+  const { approach } = finale;
+  if (!approach) return (from, after) => blend(from, last, slow(part((after + nearMs) / (nearMs + leaveMs))));
+  const starts = (passed(length - approach.metres) / clock.seconds - 1) * runMs; // when the runner gets to the last stretch
+  const along = (metres: number): Shot["target"] => {
+    const sum = [0, 0];
+    for (let k = -4; k <= 4; k++) {
+      const p = at(Math.min(length, metres + k * 45));
+      sum[0] += p[0] / 9;
+      sum[1] += p[2] / 9;
+    }
+    return [sum[0], world.height(sum[0], sum[1]) + 0.03, sum[1]];
+  };
+  return (from, after) => {
+    const near = slow(part((after - starts + 1700) / 1900));
+    if (!near) return from;
+    // Off at the runner's speed, and then gently in.
+    const t = part((after - starts) / (approach.lateMs - starts));
+    const behind = Math.min(length, after < starts ? clock.metres((1 + after / runMs) * clock.seconds) : length - approach.metres * (1 - t) ** 2);
+    const chase: Shot = { target: along(behind), yaw: approach.yaw, pitch: approach.pitch, radius: approach.km };
+    return blend(from, blend(chase, last, smooth(t)), near);
+  };
 }

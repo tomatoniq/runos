@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, fmtDuration, fmtNumber, fmtPace, OFFICIAL_M } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { groupSplits, Splits, whereAt } from "./Replay";
-import { blend, flight, type Shot } from "./flight";
+import { blend, flight, landing, type Shot } from "./flight";
 import { pacing } from "./pacing";
 import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
@@ -16,7 +16,7 @@ import styles from "./wrapped.module.css";
 const ARRIVE_MS = 2200; // the ground rises and the camera comes in
 const RUN_MS = { trail: 26000, town: 15000 };
 const LEAVE_MS = 2400; // back out to see all of it
-const CITY_KM = 4.3; // a run reaching this far across a city is filmed as one (see flight.ts), which takes longer:
+const CITY_KM = 3; // a run reaching this far across a city is filmed as one (see flight.ts), which takes longer:
 const CITY_MS = { arrive: 4200, run: 28000, near: 2300 };
 const NEAR_MS = 900; // or, finishing at a landmark, in to that, from this long before the end
 /** How long one takes, start to finish. */
@@ -160,10 +160,11 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     const shot = SHOTS[scene.kind === "town" && world.reach > 2.5 ? "city" : scene.kind];
     const { finale } = world;
     const city = scene.kind === "town" && world.reach > CITY_KM;
-    const runMs = city ? CITY_MS.run : RUN_MS[scene.kind];
+    const runMs = city ? (finale?.runMs ?? CITY_MS.run) : RUN_MS[scene.kind];
     const nearMs = city ? CITY_MS.near : NEAR_MS;
     // By the clock, as in a replay, from start to finish.
-    const clock = pacing(scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]));
+    const timed = scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]);
+    const clock = pacing(timed);
     const track = world.track;
     const at = (m: number) => {
       const i = Math.min(scene.points.length - 1.001, (Math.max(0, m) / length) * (scene.points.length - 1)); // they're evenly spaced
@@ -171,6 +172,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       return [0, 1, 2].map((k) => mix(track[a][k], track[a + 1][k], t)) as [number, number, number];
     };
     const film = city ? flight(world, scene, clock, at, runMs) : null;
+    const land = landing(world, clock, (m) => whereAt(timed, m).seconds, at, length, runMs, nearMs, LEAVE_MS);
     const arriveMs = film?.opening ? CITY_MS.arrive : ARRIVE_MS;
     // What the camera follows: the runner, averaged over a stretch, so that it doesn't jerk round every corner.
     const lead = (m: number) => {
@@ -220,12 +222,11 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
           radius: all * mix(1, shot.close, inClose),
         };
       }
-      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + nearMs) / (nearMs + LEAVE_MS)))) : 0;
-      if (finale && dive) from = blend(from, { target: [finale.at[0], finale.at[1] + finale.up, finale.at[2]], yaw: finale.yaw, pitch: finale.pitch, radius: finale.km }, dive);
+      if (land) from = land(from, ran - runMs);
       const by = hand.current;
       const view: View = {
-        yaw: from.yaw + idle + by.yaw,
-        pitch: Math.min(1.5, Math.max(0.16, from.pitch + by.pitch)),
+        yaw: from.yaw + (finale?.turn ? (finale.turn / 2) * (1 - Math.cos((idle / finale.turn) * Math.PI)) : idle) + by.yaw,
+        pitch: Math.min(1.5, Math.max(Math.min(0.16, from.pitch), from.pitch + by.pitch)),
         distance: world.standOff(from.radius) * by.zoom,
         target: [from.target[0], from.target[1] * rise, from.target[2]],
         metres: m,

@@ -213,6 +213,8 @@ function stayed(into: Solid, bridge: Bridge, at: number, tall: number, reach: [n
 export type Known = {
   lat: number;
   lng: number;
+  tall?: number; // metres to the top of its towers, if it's worth looking at
+  close?: [number, number]; // how much is in view (km) as a run goes by it, from about how far off
   least: number;
   wide: number;
   clear: number;
@@ -225,13 +227,13 @@ export type Known = {
 };
 export const KNOWN: Known[] = [
   // Parkovyi, Kyiv: the footbridge to Trukhaniv island. A suspension bridge with 180 m between its towers.
-  { lat: 50.45662, lng: 30.53408, least: 0.35, wide: 0.007, clear: 0.024, ramp: 0.11, thick: 0.002, every: 0.032, open: [0.055, 0.345], dress: (into, b, thin, foot) => hung(into, b, [0.11, 0.29], 0.06, 0.024, thin, foot) },
+  { lat: 50.45662, lng: 30.53408, tall: 50, least: 0.35, wide: 0.007, clear: 0.024, ramp: 0.11, thick: 0.002, every: 0.032, open: [0.055, 0.345], dress: (into, b, thin, foot) => hung(into, b, [0.11, 0.29], 0.06, 0.024, thin, foot) },
   // Pivnichnyi, Kyiv: one 119 m tower near the left bank, and a 300 m span hanging from it. Then 63 m spans.
-  { lat: 50.49065, lng: 30.5359, least: 0.6, wide: 0.0314, clear: 0.019, ramp: 0.2, thick: 0.0035, every: 0.063, open: [0.37, 0.78], dress: (into, b, thin, foot) => stayed(into, b, b.nearest(...b.spot!).s, 0.1, [0.285, 0.1], 7, thin * 1.3, foot) },
+  { lat: 50.49065, lng: 30.5359, tall: 119, close: [0.46, 0.8], least: 0.6, wide: 0.0314, clear: 0.019, ramp: 0.2, thick: 0.0035, every: 0.063, open: [0.37, 0.78], dress: (into, b, thin, foot) => stayed(into, b, b.nearest(...b.spot!).s, 0.1, [0.285, 0.1], 7, thin * 1.3, foot) },
   // Havanskyi, Kyiv: a plain road bridge on piers.
   { lat: 50.46926, lng: 30.5274, least: 0.3, wide: 0.026, clear: 0.013, ramp: 0.12, thick: 0.0025, every: 0.045 },
   // Khvylia Azovu ("wave"), Kyiv: a footbridge humped like one, on five piers.
-  { lat: 50.5025, lng: 30.52213, least: 0.1, wide: 0.0045, clear: 0.0075, ramp: 0.073, thick: 0.0011, piers: [0.18, 0.33, 0.5, 0.67, 0.84] },
+  { lat: 50.5025, lng: 30.52213, close: [0.62, 1.1], least: 0.1, wide: 0.0045, clear: 0.0075, ramp: 0.073, thick: 0.0011, piers: [0.18, 0.33, 0.5, 0.67, 0.84] },
   // The glass bridge over Volodymyrskyi Descent, Kyiv: a steel beam between two hills, on two piers.
   { lat: 50.4549, lng: 30.5297, least: 0.15, wide: 0.006, clear: 0.001, ramp: 0.03, thick: 0.0022, piers: [0.3, 0.7] },
 ];
