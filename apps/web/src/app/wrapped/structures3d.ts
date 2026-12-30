@@ -1,6 +1,6 @@
 /**
- * Bridges, and a couple of landmarks no map has the shape of, as triangles for world3d.
- * Distances are in km: x east, y up, z south. `up` is how much heights are stretched.
+ * Bridges, and the landmarks no map has the shape of, as triangles for world3d. Distances are in km: x east, y up,
+ * z south. Landmarks are at their true size, from their published dimensions and their outlines on the map.
  */
 
 export type Vec = [number, number, number];
@@ -16,6 +16,25 @@ export class Solid {
     const flip = outward && n[0] * outward[0] + n[1] * outward[1] + n[2] * outward[2] < 0 ? -1 : 1;
     n = n.map((k) => (k / long) * flip);
     for (const p of [a, b, c]) this.out.push(...p, n[0], n[1], n[2], p[1] - foot);
+  }
+
+  /** Part of a curved surface: each corner has a facing of its own. */
+  curved(corners: [Vec, Vec][], foot: number) {
+    for (const [p, n] of corners) this.out.push(...p, ...n, p[1] - foot);
+  }
+
+  /** A block standing on `foot`, tapering from one size to another: `dir` is the way its depth runs. */
+  block(at: [number, number], dir: [number, number], from: [number, number, number], to: [number, number, number], foot: number) {
+    const corner = ([wide, deep, y]: [number, number, number], i: number): Vec => {
+      const [s, t] = [[-1, 1, 1, -1][i] * (wide / 2), [-1, -1, 1, 1][i] * (deep / 2)];
+      return [at[0] - dir[1] * s + dir[0] * t, y, at[1] + dir[0] * s + dir[1] * t];
+    };
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const [p, q] = [corner(from, i), corner(from, j)];
+      this.quad(p, q, corner(to, j), corner(to, i), foot, [(p[0] + q[0]) / 2 - at[0], 0, (p[2] + q[2]) / 2 - at[1]]);
+    }
+    this.quad(corner(to, 0), corner(to, 1), corner(to, 2), corner(to, 3), foot, [0, 1, 0]);
   }
 
   quad(a: Vec, b: Vec, c: Vec, d: Vec, foot: number, outward?: Vec) {
@@ -49,6 +68,7 @@ const smooth = (t: number) => {
 /** A bridge: its line over the ground, and how high its deck is along it. */
 export class Bridge {
   readonly length: number;
+  spot?: [number, number]; // where its tower is, if the map says
   private at: number[] = [0];
 
   constructor(
@@ -92,7 +112,7 @@ export class Bridge {
   }
 
   /** Its deck, and legs down to `ground` wherever it's high enough to need them, except between `open`. */
-  build(into: Solid, ground: (x: number, z: number) => number, thick: number, legs: number, open?: [number, number]) {
+  build(into: Solid, ground: (x: number, z: number) => number, thick: number, legs: number, open?: [number, number], piers?: number[]) {
     const steps = Math.max(2, Math.ceil(this.length / Math.max(0.012, this.length / 60)));
     const rows = Array.from({ length: steps + 1 }, (_, i) => {
       const s = (i / steps) * this.length;
@@ -109,8 +129,7 @@ export class Bridge {
       into.quad(a.left, b.left, down(b.left), down(a.left), a.foot, [-a.side[0], 0, -a.side[2]]);
     }
     const count = Math.floor(this.length / legs);
-    for (let i = 1; i <= count; i++) {
-      const s = (i / (count + 1)) * this.length;
+    for (const s of piers ?? Array.from({ length: count }, (_, i) => ((i + 1) / (count + 1)) * this.length)) {
       if (open && s > open[0] && s < open[1]) continue;
       const { x, z } = this.along(s);
       const foot = ground(x, z);
@@ -120,110 +139,383 @@ export class Bridge {
   }
 }
 
-/** Two towers with cables down to the deck, or an arch over it, for bridges known to be built that way. */
-export function dress(into: Solid, bridge: Bridge, how: string, up: number, thin: number, foot: number) {
-  const { length, wide } = bridge;
-  const at = (s: number, side: number, y: number): Vec => {
-    const { x, z, dx, dz } = bridge.along(s);
-    return [x - dz * wide * 0.5 * side, y, z + dx * wide * 0.5 * side];
-  };
+/** An arch over the deck, or two towers with cables down to it, for bridges only known to be built that way. */
+export function dress(into: Solid, bridge: Bridge, how: string, thin: number, foot: number) {
+  const { length } = bridge;
   if (how === "arch") {
-    const tall = Math.min(0.06, length * 0.18) * up;
+    const tall = Math.min(0.06, length * 0.18);
     for (const side of [-1, 1])
       for (let i = 0; i < 16; i++) {
-        const [a, b] = [i / 16, (i + 1) / 16].map((t) => at(length * (0.1 + 0.8 * t), side, bridge.deck(length * (0.1 + 0.8 * t)) + tall * 4 * t * (1 - t)));
+        const [a, b] = [i / 16, (i + 1) / 16].map((t) => beside(bridge, length * (0.1 + 0.8 * t), side, tall * 4 * t * (1 - t)));
         into.beam(a, b, thin, thin, foot);
-        if (i && i % 2 === 0) into.beam([a[0], bridge.deck(length * (0.1 + (0.8 * i) / 16)), a[2]], a, thin * 0.4, thin * 0.4, foot);
+        if (i && i % 2 === 0) into.beam(beside(bridge, length * (0.1 + (0.8 * i) / 16), side), a, thin * 0.4, thin * 0.4, foot);
       }
-    return;
-  }
-  const tall = Math.min(0.12, length * 0.2) * up;
-  for (const tower of [0.25, 0.75])
-    for (const side of [-1, 1]) {
-      const top = at(length * tower, side, bridge.deck(length * tower) + tall);
-      into.beam([top[0], foot, top[2]], top, thin * 1.6, thin * 1.6, foot);
-      for (let k = 1; k <= 5; k++) for (const way of [-1, 1]) into.beam(top, at(length * (tower + way * 0.05 * k), side, bridge.deck(length * (tower + way * 0.05 * k))), thin * 0.35, thin * 0.35, foot);
-    }
+  } else if (how === "suspension") hung(into, bridge, [length * 0.25, length * 0.75], length * 0.22, length * 0.07, thin, foot);
+  else for (const tower of [0.25, 0.75]) stayed(into, bridge, length * tower, length * 0.12, [length * 0.23, length * 0.23], 5, thin, foot);
 }
 
-// Sydney Harbour Bridge: metres above the water and along from the middle of its arch.
-export const HARBOUR = { lat: -33.85222, lng: 151.21056, half: 251.5, deck: 52, wide: 49 };
+/** A place on a bridge: this far along, on one side of it (-1 or 1), this high over its deck. */
+function beside(bridge: Bridge, s: number, side: number, over = 0): Vec {
+  const { x, z, dx, dz } = bridge.along(s);
+  return [x - dz * bridge.wide * 0.5 * side, bridge.deck(s) + over, z + dx * bridge.wide * 0.5 * side];
+}
 
-/** The arch of the Harbour Bridge and its four pylons, over a deck already built. `middle` is how far along that is. */
-export function harbourBridge(into: Solid, bridge: Bridge, middle: number, up: number, thin: number, water: number) {
-  const y = (metres: number) => water + (metres / 1000) * up;
-  const half = HARBOUR.half / 1000;
-  const across = bridge.wide * 0.5;
-  const at = (t: number, side: number, metres: number): Vec => {
-    const { x, z, dx, dz } = bridge.along(middle + t * half);
-    return [x - dz * across * side, y(metres), z + dx * across * side];
+/** A suspension bridge: a gateway at each tower, and a cable each side over both, holding the deck up by its hangers. */
+function hung(into: Solid, bridge: Bridge, [a, b]: [number, number], back: number, tall: number, thin: number, foot: number) {
+  const low = tall * 0.08;
+  // Over the deck: straight down from a tower to where it's anchored, and hanging in a curve between the two.
+  const cable = (s: number) => {
+    if (s < a) return tall * Math.max(0, 1 - (a - s) / back);
+    if (s > b) return tall * Math.max(0, 1 - (s - b) / back);
+    const t = (2 * (s - a)) / (b - a) - 1;
+    return low + (tall - low) * t * t;
   };
-  const low = (t: number) => 8 + 110 * (1 - t * t);
-  const high = (t: number) => 66 + 68 * (1 - t * t);
-  const panels = 14;
-  for (let i = 0; i < panels; i++) {
-    const [a, b] = [(i / panels) * 2 - 1, ((i + 1) / panels) * 2 - 1];
-    for (const side of [-1, 1]) {
-      into.beam(at(a, side, low(a)), at(b, side, low(b)), thin, thin, water);
-      into.beam(at(a, side, high(a)), at(b, side, high(b)), thin, thin, water);
-      into.beam(at(a, side, low(a)), at(a, side, high(a)), thin * 0.6, thin * 0.6, water);
-      // The web leans towards the middle from both sides.
-      if (a < -1e-6) into.beam(at(a, side, high(a)), at(b, side, low(b)), thin * 0.5, thin * 0.5, water);
-      else into.beam(at(a, side, low(a)), at(b, side, high(b)), thin * 0.5, thin * 0.5, water);
-      if (i && low(a) > HARBOUR.deck) into.beam(at(a, side, HARBOUR.deck), at(a, side, low(a)), thin * 0.35, thin * 0.35, water);
+  const [from, to] = [Math.max(0, a - back), Math.min(bridge.length, b + back)];
+  const n = Math.max(12, Math.round((to - from) / 0.009));
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < n; i++) {
+      const [s, t] = [i, i + 1].map((k) => from + ((to - from) * k) / n);
+      into.beam(beside(bridge, s, side, cable(s)), beside(bridge, t, side, cable(t)), thin * 0.4, thin * 0.4, foot);
+      if (i && cable(s) > tall * 0.03) into.beam(beside(bridge, s, side), beside(bridge, s, side, cable(s)), thin * 0.16, thin * 0.16, foot);
     }
-    into.beam(at(a, -1, high(a)), at(a, 1, high(a)), thin * 0.5, thin * 0.5, water);
+    for (const s of [a, b]) {
+      const top = beside(bridge, s, side * 1.15, tall);
+      into.beam([top[0], foot, top[2]], top, thin, thin * 1.2, foot);
+    }
   }
-  for (const side of [-1, 1]) into.beam(at(1, side, low(1)), at(1, side, high(1)), thin * 0.6, thin * 0.6, water);
-  for (const end of [-1.06, 1.06]) for (const side of [-1.15, 1.15]) into.beam(at(end, side, 0), at(end, side, 89), Math.max(0.016, thin * 2.4), Math.max(0.022, thin * 3.2), water);
+  for (const s of [a, b]) for (const over of [tall * 0.97, tall * 0.6, -0.003]) into.beam(beside(bridge, s, -1.15, over), beside(bridge, s, 1.15, over), thin * 0.8, thin, foot);
 }
 
-// Sydney Opera House: its podium (metres east and north of here) as mapped, and its sails by eye.
-export const OPERA = { lat: -33.8568, lng: 151.2152 };
-const PODIUM: [number, number][] = [[12, -126], [-71, -106], [-47, -3], [-50, 32], [-42, 52], [-16, 55], [8, 49], [14, 14], [29, 34], [48, 30], [64, 19], [57, -10], [47, -23], [27, -105]];
-// Each hall: the middle of its harbour end, the bearing it faces, its size, and its sails from that end: where each
-// springs from and reaches to (metres back from the end), how high and how wide. The last ones face the city.
-const SAILS: [number, number, number][] = [[-34, 4, 36], [-58, -17, 52], [-84, -40, 66], [-74, -104, 44]];
-const HALLS: { at: [number, number]; bearing: number; size: number; sails: [number, number, number][] }[] = [
-  { at: [-21, 47], bearing: 6, size: 1, sails: SAILS },
-  { at: [45, 25], bearing: 21, size: 0.82, sails: SAILS },
-  { at: [-44, -72], bearing: 13, size: 0.36, sails: [[-34, 4, 46], [-24, -62, 40]] },
+/** A cable-stayed bridge's tower: two legs leaning together into one mast, with a fan of cables each way along the deck. */
+function stayed(into: Solid, bridge: Bridge, at: number, tall: number, reach: [number, number], stays: number, thin: number, foot: number) {
+  const { x, z } = bridge.along(at);
+  const deck = bridge.deck(at);
+  const joint: Vec = [x, deck + tall * 0.7, z];
+  const top: Vec = [x, deck + tall, z];
+  for (const side of [-1, 1]) {
+    const base = beside(bridge, at, side * 1.45);
+    into.beam([base[0], foot, base[2]], joint, thin * 1.5, thin * 1.7, foot);
+    for (let k = 1; k <= stays; k++)
+      reach.forEach((far, way) => {
+        const s = at + (way ? 1 : -1) * far * (k / stays);
+        if (s < 0 || s > bridge.length) return;
+        into.beam([x, joint[1] + ((top[1] - joint[1]) * (0.1 + 0.85 * k)) / stays, z], beside(bridge, s, side * 0.92), thin * 0.22, thin * 0.22, foot);
+      });
+  }
+  into.beam([joint[0], joint[1] - tall * 0.03, joint[2]], top, thin * 2, thin * 2, foot);
+  into.beam(beside(bridge, at, -1.3, -0.004), beside(bridge, at, 1.3, -0.004), thin * 1.4, thin * 1.4, foot);
+}
+
+/**
+ * Bridges whose real shape is known: where each is, at least how long (km), how wide and high its deck is and how
+ * soon it gets that high, where its piers stand, and what holds it up. All in km, from its western or southern end.
+ */
+export type Known = {
+  lat: number;
+  lng: number;
+  least: number;
+  wide: number;
+  clear: number;
+  ramp: number;
+  thick: number;
+  piers?: number[]; // 0 to 1, along it
+  every?: number; // or one this often
+  open?: [number, number]; // without any between these
+  dress?: (into: Solid, bridge: Bridge, thin: number, foot: number) => void;
+};
+export const KNOWN: Known[] = [
+  // Parkovyi, Kyiv: the footbridge to Trukhaniv island. A suspension bridge with 180 m between its towers.
+  { lat: 50.45662, lng: 30.53408, least: 0.35, wide: 0.007, clear: 0.024, ramp: 0.11, thick: 0.002, every: 0.032, open: [0.055, 0.345], dress: (into, b, thin, foot) => hung(into, b, [0.11, 0.29], 0.06, 0.024, thin, foot) },
+  // Pivnichnyi, Kyiv: one 119 m tower near the left bank, and a 300 m span hanging from it. Then 63 m spans.
+  { lat: 50.49065, lng: 30.5359, least: 0.6, wide: 0.0314, clear: 0.019, ramp: 0.2, thick: 0.0035, every: 0.063, open: [0.37, 0.78], dress: (into, b, thin, foot) => stayed(into, b, b.nearest(...b.spot!).s, 0.1, [0.285, 0.1], 7, thin * 1.3, foot) },
+  // Havanskyi, Kyiv: a plain road bridge on piers.
+  { lat: 50.46926, lng: 30.5274, least: 0.3, wide: 0.026, clear: 0.013, ramp: 0.12, thick: 0.0025, every: 0.045 },
+  // Khvylia Azovu ("wave"), Kyiv: a footbridge humped like one, on five piers.
+  { lat: 50.5025, lng: 30.52213, least: 0.1, wide: 0.0045, clear: 0.0075, ramp: 0.073, thick: 0.0011, piers: [0.18, 0.33, 0.5, 0.67, 0.84] },
+  // The glass bridge over Volodymyrskyi Descent, Kyiv: a steel beam between two hills, on two piers.
+  { lat: 50.4549, lng: 30.5297, least: 0.15, wide: 0.006, clear: 0.001, ramp: 0.03, thick: 0.0022, piers: [0.3, 0.7] },
 ];
 
-export function operaHouse(into: Solid, place: (east: number, north: number) => [number, number], up: number, ground: number) {
-  const y = (metres: number) => ground + (metres / 1000) * up;
-  const podium = 11;
-  const ring = PODIUM.map(([e, n]) => place(e, n));
-  const middle = place(0, -35);
-  ring.forEach((a, i) => {
-    const b = ring[(i + 1) % ring.length];
-    into.quad([a[0], y(0), a[1]], [b[0], y(0), b[1]], [b[0], y(podium), b[1]], [a[0], y(podium), a[1]], ground, [(a[0] + b[0]) / 2 - middle[0], 0, (a[1] + b[1]) / 2 - middle[1]]);
-    into.triangle([a[0], y(podium), a[1]], [b[0], y(podium), b[1]], [middle[0], y(podium), middle[1]], ground, [0, 1, 0]);
+// Sydney Harbour Bridge, in metres: half its arch, and its deck.
+export const HARBOUR = { lat: -33.85222, lng: 151.21056, half: 251.5, deck: 52, wide: 49 };
+
+/** The materials landmarks are made of. */
+export type Kit = { shell: Solid; stone: Solid; glass: Solid; field: Solid };
+
+/** The Harbour Bridge's arch, its pylons and the steel under its approaches, round a deck already built. `middle` is how far along that is. */
+export function harbourBridge(kit: Kit, bridge: Bridge, middle: number, thin: number, water: number) {
+  const into = kit.shell;
+  const half = HARBOUR.half / 1000;
+  const at = (t: number, side: number, metres: number): Vec => {
+    const { x, z, dx, dz } = bridge.along(middle + t * half);
+    return [x - dz * 0.015 * side, water + metres / 1000, z + dx * 0.015 * side]; // its two trusses are 30 m apart
+  };
+  // 57 m deep at the ends and 18 at the crown, which is 134 m over the water. The top flattens out towards the pylons.
+  const low = (t: number) => 10 + 106 * (1 - t * t);
+  const high = (t: number) => 67 + 67 * Math.pow(1 - t * t, 1.15);
+  const panels = 28;
+  for (let i = 0; i <= panels; i++) {
+    const [a, b] = [(i / panels) * 2 - 1, ((i + 1) / panels) * 2 - 1];
+    for (const side of [-1, 1]) {
+      into.beam(at(a, side, low(a)), at(a, side, high(a)), thin * 0.4, thin * 0.4, water);
+      if (i && i < panels && low(a) > HARBOUR.deck) into.beam(at(a, side, HARBOUR.deck), at(a, side, low(a)), thin * 0.28, thin * 0.28, water);
+      if (i === panels) continue;
+      into.beam(at(a, side, low(a)), at(b, side, low(b)), thin, thin, water);
+      into.beam(at(a, side, high(a)), at(b, side, high(b)), thin * 0.85, thin * 0.85, water);
+      // The web leans towards the middle from both sides.
+      if (i < panels / 2) into.beam(at(a, side, high(a)), at(b, side, low(b)), thin * 0.38, thin * 0.38, water);
+      else into.beam(at(a, side, low(a)), at(b, side, high(b)), thin * 0.38, thin * 0.38, water);
+    }
+    for (const chord of [high, low]) into.beam(at(a, -1, chord(a)), at(a, 1, chord(a)), thin * 0.35, thin * 0.35, water);
+  }
+  for (const end of [-1, 1]) {
+    // A granite base the width of the road, and two pylons standing on it, 89 m high.
+    const { x, z, dx, dz } = bridge.along(middle + end * (half + 0.022));
+    const dir: [number, number] = [dx, dz];
+    kit.stone.block([x, z], dir, [0.058, 0.036, water], [0.056, 0.034, water + 0.047], water);
+    for (const side of [-1, 1]) {
+      const foot: [number, number] = [x - dz * 0.0285 * side, z + dx * 0.0285 * side];
+      kit.stone.block(foot, dir, [0.0155, 0.025, water], [0.0135, 0.0215, water + 0.08], water);
+      kit.stone.block(foot, dir, [0.0155, 0.0235, water + 0.08], [0.0155, 0.0235, water + 0.083], water);
+      kit.stone.block(foot, dir, [0.0115, 0.019, water + 0.083], [0.0105, 0.018, water + 0.089], water);
+    }
+    // Five steel spans up to it, each a truss under the road, on pairs of piers.
+    for (let span = 0; span < 5; span++) {
+      const s = (k: number) => middle + end * (half + 0.042 + 0.05 * (span + k));
+      if (s(1) < 0 || s(1) > bridge.length) break;
+      for (const side of [-1, 1]) {
+        const deck = (k: number, down: number) => {
+          const p = bridge.along(s(k));
+          return [p.x - p.dz * 0.015 * side, bridge.deck(s(k)) - down, p.z + p.dx * 0.015 * side] as Vec;
+        };
+        into.beam(deck(0, 0.0095), deck(1, 0.0095), thin * 0.5, thin * 0.5, water);
+        for (let k = 0; k < 6; k++) into.beam(deck(k / 6, k % 2 ? 0.0095 : 0.002), deck((k + 1) / 6, k % 2 ? 0.002 : 0.0095), thin * 0.3, thin * 0.3, water);
+        const pier = deck(1, 0.01);
+        if (pier[1] > water + 0.004) kit.stone.beam([pier[0], water, pier[2]], pier, 0.006, 0.006, water);
+      }
+    }
+  }
+}
+
+// Sydney Opera House. Metres east and north of here, with its podium as mapped.
+export const OPERA = { lat: -33.8568, lng: 151.2152 };
+const PODIUM: [number, number][] = [[17, -105], [-66, -85], [-47, -3], [-50, 32], [-42, 52], [-16, 55], [8, 49], [14, 14], [29, 34], [48, 30], [64, 19], [57, -10], [47, -23], [27, -103]];
+const STEPS: [[number, number], [number, number]] = [[12, -126], [-71, -106]];
+const SPHERE = 75.2; // every shell is a piece of one ball, which is how they could be built at all
+
+/**
+ * A shell: where its ridge starts and where it peaks (metres along the hall, and up), and its feet (along, out to each
+ * side, and up). Its ribs fan out from each foot to the ridge.
+ */
+type Shell = { back: [number, number]; peak: [number, number]; feet: [number, number, number]; flare?: number };
+/** The halls: where, the bearing they face, and their shells: the main one, those in front of it, and the one facing the city. */
+const HALLS: { at: [number, number]; bearing: number; shells: Shell[] }[] = [
+  {
+    at: [-20, 0],
+    bearing: 1,
+    shells: [
+      { back: [-33, 25], peak: [12, 67], feet: [-9, 25, 12] },
+      { back: [2, 24], peak: [31, 53], feet: [12, 26, 12] },
+      { back: [23, 19], peak: [49, 38], feet: [31, 22, 12], flare: 10 },
+      { back: [-32, 26], peak: [-62, 47], feet: [-45, 20, 12], flare: 7 },
+    ],
+  },
+  {
+    at: [21, -34],
+    bearing: 24,
+    shells: [
+      { back: [-2, 23], peak: [35, 56], feet: [18, 20, 12] },
+      { back: [28, 21], peak: [51, 44], feet: [36, 20, 12] },
+      { back: [45, 17], peak: [66, 32], feet: [51, 17, 12], flare: 8 },
+      { back: [-1, 23], peak: [-25, 39], feet: [-11, 16, 12], flare: 6 },
+    ],
+  },
+  {
+    at: [-47, -80],
+    bearing: 13,
+    shells: [
+      { back: [-3, 17], peak: [16, 27], feet: [6, 11, 11], flare: 4 },
+      { back: [-3, 17], peak: [-21, 29], feet: [-10, 12, 11], flare: 4 },
+    ],
+  },
+];
+
+type V = [number, number, number]; // along a hall, out from its middle, up: metres
+const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const inner = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const outer = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** One side of a shell: `at(u, v)` is u along its ridge from the back, and v up a rib from the foot. */
+function half({ back, peak, feet }: Shell) {
+  const [f, b, p]: V[] = [feet, [back[0], 0, back[1]], [peak[0], 0, peak[1]]];
+  // The middle of the ball through all three, on the side that has the shell bulging up and out.
+  const [x, y] = [sub(b, f), sub(p, f)];
+  const n = outer(x, y);
+  const nn = inner(n, n);
+  const flat = add(add([0, 0, 0], outer(n, x), inner(y, y) / (2 * nn)), outer(y, n), inner(x, x) / (2 * nn));
+  const off = Math.sqrt(Math.max(0, SPHERE * SPHERE - inner(flat, flat)) / nn);
+  const [c] = [off, -off].map((k) => add(add(f, flat), n, k)).sort((q, w) => q[1] + q[2] - w[1] - w[2]);
+  const r = Math.sqrt(Math.max(0, SPHERE * SPHERE - c[1] * c[1]));
+  const angle = (q: V) => Math.atan2(q[2] - c[2], q[0] - c[0]);
+  const [from, to] = [angle(b), angle(p)];
+  return (u: number, v: number): { p: V; n: V } => {
+    const a = from + (to - from) * u;
+    const [m, q] = [sub(f, c), sub([c[0] + r * Math.cos(a), 0, c[2] + r * Math.sin(a)], c)];
+    const w = Math.acos(Math.min(1, inner(m, q) / (SPHERE * SPHERE)));
+    const out = add(add([0, 0, 0], m, Math.sin((1 - v) * w) / Math.sin(w)), q, Math.sin(v * w) / Math.sin(w));
+    return { p: add(c, out), n: [out[0] / SPHERE, out[1] / SPHERE, out[2] / SPHERE] };
+  };
+}
+
+export function operaHouse(kit: Kit, place: (east: number, north: number) => [number, number], ground: number) {
+  const y = (metres: number) => ground + metres / 1000;
+  const floor = 12;
+  const spot = ([e, n]: [number, number], up: number): Vec => {
+    const [x, z] = place(e, n);
+    return [x, y(up), z];
+  };
+  const middle = spot([0, -35], floor);
+  PODIUM.forEach((a, i) => {
+    const b = PODIUM[(i + 1) % PODIUM.length];
+    kit.stone.quad(spot(a, 0), spot(b, 0), spot(b, floor), spot(a, floor), ground, [a[0] + b[0], 0, -(a[1] + b[1]) - 70]);
+    kit.stone.triangle(spot(a, floor), spot(b, floor), middle, ground, [0, 1, 0]);
   });
-  for (const { at, bearing, size, sails } of HALLS) {
+  // The great steps up from the forecourt.
+  const flights = 9;
+  const step = (k: number, end: 0 | 1): [number, number] => [0, 1].map((i) => STEPS[end][i] + (PODIUM[end][i] - STEPS[end][i]) * (k / flights)) as [number, number];
+  for (let k = 0; k < flights; k++) {
+    const [h, was] = [((k + 1) / flights) * floor, (k / flights) * floor];
+    kit.stone.quad(spot(step(k, 0), was), spot(step(k, 1), was), spot(step(k, 1), h), spot(step(k, 0), h), ground, [-0.23, 0, 0.97]);
+    kit.stone.quad(spot(step(k, 0), h), spot(step(k, 1), h), spot(step(k + 1, 1), h), spot(step(k + 1, 0), h), ground, [0, 1, 0]);
+    for (const end of [0, 1] as const) kit.stone.quad(spot(step(k, end), 0), spot(step(k + 1, end), 0), spot(step(k + 1, end), h), spot(step(k, end), h), ground, [end ? -1 : 1, 0, 0]);
+  }
+  for (const { at, bearing, shells } of HALLS) {
     const turn = (bearing * Math.PI) / 180;
-    for (const [from, to, tall] of sails) {
-      const [reach, wide] = [to - from, tall * 0.92];
-      // Along the ridge from where it springs to its tip, and down either side of it to the podium.
-      const point = (u: number, v: number, side: number): Vec => {
-        const bend = (u * 72 * Math.PI) / 180;
-        const ridge = [from + (reach * (1 - Math.cos(bend))) / (1 - Math.cos((72 * Math.PI) / 180)), (tall * Math.sin(bend)) / Math.sin((72 * Math.PI) / 180)];
-        const foot = from + reach * 0.6 * u;
-        const w = (v * Math.PI) / 2;
-        const a = (ridge[0] * Math.cos(w) + foot * (1 - Math.cos(w))) * size;
-        const b = (side * wide * 0.5 * Math.pow(u, 0.6) * Math.sin(w) + 0) * size;
-        const [x, z] = place(at[0] + Math.sin(turn) * a + Math.cos(turn) * b, at[1] + Math.cos(turn) * a - Math.sin(turn) * b);
-        return [x, y(podium + ridge[1] * Math.pow(Math.cos(w), 0.75) * size), z];
-      };
-      const [n, m] = [7, 6];
-      for (const side of [-1, 1])
+    const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+    const put = ([a, b, up]: V): Vec => spot([at[0] + sin * a + cos * b, at[1] + cos * a - sin * b], up);
+    const face = ([a, b, up]: V): Vec => [sin * a + cos * b, up, -(cos * a - sin * b)];
+    const mirror = (v: V, side: number): V => [v[0], v[1] * side, v[2]];
+    const made = shells.map(half);
+    /** A surface stretched between two edges, each from 0 to 1. */
+    const between = (into: Solid, one: (t: number) => V, two: (t: number) => V, side: number) => {
+      const n = 8;
+      for (let i = 0; i < n; i++) into.quad(...([one(i / n), two(i / n), two((i + 1) / n), one((i + 1) / n)].map((p) => put(mirror(p, side))) as [Vec, Vec, Vec, Vec]), ground, face([0, side, 0.2]));
+    };
+    made.forEach((shell, k) => {
+      const way = shells[k].peak[0] > shells[k].back[0] ? 1 : -1;
+      const [n, m] = [12, 12];
+      for (const side of [-1, 1]) {
         for (let i = 0; i < n; i++)
           for (let j = 0; j < m; j++) {
-            const [p, q, r, s] = [point(i / n, j / m, side), point((i + 1) / n, j / m, side), point((i + 1) / n, (j + 1) / m, side), point(i / n, (j + 1) / m, side)];
-            const [ox, oz] = place(Math.cos(turn) * side, -Math.sin(turn) * side);
-            const [zx, zz] = place(0, 0);
-            into.quad(p, q, r, s, ground, [ox - zx, 0.0004, oz - zz]);
+            const [a, b, c, d] = [shell(i / n, j / m), shell((i + 1) / n, j / m), shell((i + 1) / n, (j + 1) / m), shell(i / n, (j + 1) / m)].map(({ p, n }) => [put(mirror(p, side)), face(mirror(n, side))] as [Vec, Vec]);
+            kit.shell.curved([a, b, c, a, c, d], ground);
           }
+        // The edge round its mouth, which is as thick as a room is high.
+        for (let j = 0; j < m; j++) kit.shell.beam(put(mirror(shell(1, j / m).p, side)), put(mirror(shell(1, (j + 1) / m).p, side)), 0.0014, 0.0014, ground);
+      }
+      // Its mouth is walled in glass, set back under the edge and spreading out at the foot of the outermost ones.
+      const pane = (u: number, t: number) => {
+        const { p } = shell(1, t);
+        return put([p[0] + way * (-2.5 + (shells[k].flare ?? 0) * (1 - u * u) * (1 - t) ** 2), p[1] * u * 0.98, p[2] - 0.6]);
+      };
+      const [across, up] = [8, 10];
+      for (let i = 0; i < across; i++)
+        for (let j = 0; j < up; j++) {
+          const [u, w] = [i, i + 1].map((q) => (q / across) * 2 - 1);
+          kit.glass.quad(pane(u, j / up), pane(w, j / up), pane(w, (j + 1) / up), pane(u, (j + 1) / up), ground, face([way, 0, 0.15]));
+        }
+    });
+    // The low shells at the sides: between the main one and the one facing the city, and then glass on towards the harbour.
+    const city = made.length - 1;
+    for (const side of [-1, 1]) {
+      between(kit.shell, (t) => made[0](0, t).p, (t) => made[city](0, t).p, side);
+      for (let k = 0; k + 1 < city; k++) between(kit.glass, (t) => made[k](1, t * 0.45).p, (t) => made[k + 1](0, t).p, side);
     }
+  }
+}
+
+// Melbourne Cricket Ground. Metres east and north of here: the middle of its oval, how far the fence is from that each
+// way, and how far out the stands go every ten degrees from east round by north.
+export const MCG = { lat: -37.82, lng: 144.9834, middle: [5, 2] as [number, number], oval: [87, 74] as [number, number], clear: 0.165 };
+const STANDS = [146, 142, 139, 144, 152, 154, 152, 147, 141, 142, 146, 149, 149, 148, 146, 148, 155, 160, 158, 149, 138, 130, 127, 126, 128, 130, 130, 127, 125, 128, 131, 132, 134, 137, 140, 143];
+const LIGHTS: [number, number][] = [[11, 142], [0, -132], [-120, -50], [-112, 86], [132, 64], [125, -72]];
+// The stands in section: how far from the fence to the back wall, and how high (metres).
+const TIERS: [number, number][][] = [
+  [[0.02, 1.5], [0.36, 11]],
+  [[0.34, 15], [0.6, 26]],
+  [[0.56, 31], [0.93, 47]],
+];
+const TUNNEL = [205, 221]; // degrees: the way in for the marathon, under the stands
+
+/** How far (metres) from the middle of the oval the fence and the back of the stands are, in this direction. */
+function rims(angle: number): [number, number] {
+  const [a, b] = MCG.oval;
+  const k = ((((angle * 18) / Math.PI) % 36) + 36) % 36;
+  const i = Math.floor(k);
+  return [1 / Math.hypot(Math.cos(angle) / a, Math.sin(angle) / b), STANDS[i] + (STANDS[(i + 1) % 36] - STANDS[i]) * (k - i)];
+}
+
+/** Whether somewhere (metres east and north) is on the grass, or in the stadium at all. */
+export function inMcg(east: number, north: number): "oval" | "stands" | null {
+  const [x, y] = [east - MCG.middle[0], north - MCG.middle[1]];
+  const [fence, wall] = rims(Math.atan2(y, x));
+  const away = Math.hypot(x, y);
+  return away < fence ? "oval" : away < wall + 6 ? "stands" : null;
+}
+
+export function mcg(kit: Kit, place: (east: number, north: number) => [number, number], ground: number) {
+  const n = 108;
+  /** A point `f` of the way from the fence to the back wall; below nought it's on the oval. */
+  const at = (k: number, f: number, up: number): Vec => {
+    const angle = (k / n) * 2 * Math.PI;
+    const [fence, wall] = rims(angle);
+    const r = f < 0 ? fence * (1 + f) : fence + (wall - fence) * f;
+    const [x, z] = place(MCG.middle[0] + Math.cos(angle) * r, MCG.middle[1] + Math.sin(angle) * r);
+    return [x, ground + up / 1000, z];
+  };
+  for (let k = 0; k < n; k++) {
+    const angle = ((k + 0.5) / n) * 2 * Math.PI;
+    const way: Vec = [Math.cos(angle), 0, -Math.sin(angle)];
+    const back: Vec = [-way[0], 0, -way[2]];
+    const tunnel = (angle * 180) / Math.PI > TUNNEL[0] && (angle * 180) / Math.PI < TUNNEL[1];
+    /** A band right round, from one place in the section to another. */
+    const band = (into: Solid, [f, h]: [number, number], [g, i]: [number, number], facing: Vec) => into.quad(at(k, f, h), at(k + 1, f, h), at(k + 1, g, i), at(k, g, i), ground, facing);
+    // The grass, mown in rings, inside its fence.
+    band(kit.field, [-1, 0.5], [-0.06, 0.5], [0, 1, 0]);
+    band(kit.stone, [-0.06, 0.4], [0.02, 0.4], [0, 1, 0]);
+    if (!tunnel) band(kit.shell, [0, 0.4], [0, 1.7], back);
+    TIERS.forEach((tier, i) => {
+      if (tunnel && !i) return;
+      band(kit.stone, tier[0], tier[1], [back[0], 1, back[2]]);
+      const next = TIERS[i + 1];
+      if (next) {
+        band(kit.glass, [next[0][0] + 0.03, tier[1][1] - 1], [next[0][0] + 0.03, next[0][1]], back); // boxes, in the shade
+        band(kit.shell, [next[0][0], next[0][1] - 1.5], [next[0][0], next[0][1] + 1], back); // the front of the tier above
+      }
+    });
+    if (tunnel) band(kit.glass, [0.34, 14], [0.98, 14], [0, -1, 0]);
+    // The wall outside, in glass and concrete bands, and the roof out over the back of the seats.
+    for (const [from, to, solid] of [[tunnel ? 14 : 0, 16, false], [16, 19, true], [19, 31, false], [31, 34, true], [34, 47, false], [47, 51, true]] as [number, number, boolean][]) band(solid ? kit.shell : kit.stone, [1, from], [1, to], way);
+    band(kit.shell, [1, 51], [0.52, 55], [0, 1, 0]);
+    band(kit.shell, [0.52, 53.6], [0.52, 55], back);
+    if (k % 6 === 0) kit.shell.beam(at(k, 0.9, 46), at(k, 0.56, 54), 0.0009, 0.0009, ground);
+  }
+  // The wicket square, and the six light towers.
+  const corner = (e: number, m: number): Vec => {
+    const [x, z] = place(MCG.middle[0] + e, MCG.middle[1] + m);
+    return [x, ground + 0.0007, z];
+  };
+  kit.stone.quad(corner(-12, -14), corner(12, -14), corner(12, 14), corner(-12, 14), ground, [0, 1, 0]);
+  for (const [e, m] of LIGHTS) {
+    const away = Math.hypot(e - MCG.middle[0], m - MCG.middle[1]);
+    const [de, dn] = [(MCG.middle[0] - e) / away, (MCG.middle[1] - m) / away];
+    const [x, z] = place(e, m);
+    kit.shell.beam([x, ground, z], [x, ground + 0.076, z], 0.0032, 0.0032, ground);
+    const lamp = (across: number, up: number): Vec => {
+      const [lx, lz] = place(e - dn * across + de * (4 - up * 0.12), m + de * across + dn * (4 - up * 0.12));
+      return [lx, ground + (74 + up) / 1000, lz];
+    };
+    kit.shell.quad(lamp(-9, -5), lamp(9, -5), lamp(9, 11), lamp(-9, 11), ground, [de, 0.3, -dn]);
   }
 }

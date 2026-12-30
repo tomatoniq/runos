@@ -49,6 +49,8 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(points[-1][6], 750)
         self.assertTrue(all(p[5] == 150 for p in points))
         self.assertTrue(all(a[6] <= b[6] for a, b in zip(points, points[1:])))
+        far = {"distance": list(range(0, 20_000, 4)), "time": list(range(5000)), "latlng": [[50 + i / 1e5, 30.5] for i in range(5000)]}
+        self.assertEqual((len(course(far, 0)), len(course(far, 0, trail=False))), (1800, 3600))  # a long run in town keeps its corners
         self.assertEqual(course({"distance": [1], "time": [1], "latlng": [[1, 1]]}, 1), [])
 
     def test_box_has_room_and_isnt_a_sliver(self):

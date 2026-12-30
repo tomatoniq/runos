@@ -14,6 +14,8 @@ import styles from "./wrapped.module.css";
 const ARRIVE_MS = 2200; // the ground rises and the camera comes in
 const RUN_MS = { trail: 26000, town: 15000 };
 const LEAVE_MS = 2400; // back out to see all of it
+const FINALE_M = 1500; // or, finishing at a landmark, slowly up to it over this much of the run
+const FINALE_MS = 7500;
 /** How long one takes, start to finish. */
 export const scene3dMs = (kind: Scene["kind"]) => ARRIVE_MS + RUN_MS[kind] + LEAVE_MS;
 
@@ -151,7 +153,10 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       return;
     }
     const shot = SHOTS[scene.kind === "town" && world.reach > 2.5 ? "city" : scene.kind];
-    const runMs = RUN_MS[scene.kind];
+    const { finale } = world;
+    const slowMs = finale ? FINALE_MS : 0;
+    const slowM = finale ? Math.min(FINALE_M, length / 4) : 0;
+    const runMs = RUN_MS[scene.kind] + slowMs;
     const track = world.track;
     const at = (m: number) => {
       const i = Math.min(scene.points.length - 1.001, (Math.max(0, m) / length) * (scene.points.length - 1)); // they're evenly spaced
@@ -182,8 +187,11 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     const draw = (now: number) => {
       const t = reduced ? Infinity : now - began;
       const arrive = ease(Math.min(1, t / ARRIVE_MS));
-      const p = Math.min(1, Math.max(0, (t - ARRIVE_MS) / runMs));
-      const leave = ease(Math.min(1, Math.max(0, (t - ARRIVE_MS - runMs) / LEAVE_MS)));
+      const ran = Math.max(0, t - ARRIVE_MS);
+      const slow = finale ? Math.min(1, Math.max(0, (ran - runMs + slowMs) / slowMs)) : 0;
+      const p = Math.min(1, slow > 0 ? 1 - (slowM / length) * (1 - slow) ** 2 : (ran / (runMs - slowMs)) * (1 - slowM / length));
+      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + slowMs + 700) / 3800))) : 0;
+      const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (t - ARRIVE_MS - runMs) / LEAVE_MS)));
       const m = p * length;
       const full = world.standOff(world.reach) * (trail ? 1.04 : 1.14);
       const inClose = arrive * (1 - leave);
@@ -191,12 +199,13 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const runner = at(m);
       const eyeOn = lead(m);
       const rise = reduced ? 1 : Math.max(0.02, arrive);
-      const target = world.centre.map((v, k) => mix(v, eyeOn[k], follow) * (k === 1 ? rise : 1)) as View["target"];
+      const target = world.centre.map((v, k) => mix(mix(v, eyeOn[k], follow), finale ? finale.at[k] + (k === 1 ? 0.02 : 0) : 0, dive) * (k === 1 ? rise : 1)) as View["target"];
       const by = hand.current;
       const view: View = {
-        yaw: shot.yaw - 0.7 * (1 - arrive) + shot.swing * p + idle + by.yaw,
-        pitch: Math.min(1.5, Math.max(0.16, mix(mix(1.15, shot.pitch, arrive), 0.82, leave) + by.pitch)),
-        distance: full * mix(1, shot.close, inClose) * by.zoom,
+        yaw: mix(shot.yaw - 0.7 * (1 - arrive) + shot.swing * p, finale?.yaw ?? 0, dive) + idle + by.yaw,
+        pitch: Math.min(1.5, Math.max(0.16, mix(mix(mix(1.15, shot.pitch, arrive), 0.82, leave), finale?.pitch ?? 0, dive) + by.pitch)),
+        // Evenly in proportion, so that it nears a landmark without a rush at the end.
+        distance: Math.pow(full * mix(1, shot.close, inClose), 1 - dive) * Math.pow(finale ? world.standOff(finale.km) : 1, dive) * by.zoom,
         target,
         metres: m,
         rise,

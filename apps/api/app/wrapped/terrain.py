@@ -40,6 +40,7 @@ MIN_MARGIN_KM = 1.5
 GRID = 420  # squares along the longer side
 MAX_TILES = 36
 POINTS = 1800
+LONG_M = 15_000  # a run in town longer than this keeps twice as many, or it would cut the corners
 MIN_KM = 10.0
 SMALL_STREAM_KM = 1.2
 CLOSE_KM = 7.0  # across the course: up to this every street is drawn, and beyond it only the main roads
@@ -48,12 +49,13 @@ TALLER_THAN = (0, 4, 8, 15)  # storeys: where there are too many buildings, only
 HILLY_M = 260.0  # between the lowest and highest ground: more than this is country worth seeing
 MIN_3D_KM = 1.0
 BUILD_TIMEOUT_S = 240
-TOWN_VERSION = 3  # towns kept before this have no bridges, and are put together again
+TOWN_VERSION = 4  # towns kept before this have fewer landmarks and points, and are put together again
 MOST_BRIDGES = 260
 WIDTHS_M = {0: 14.0, 1: 9.0, 2: 4.0}  # by kind of road
 LANDMARKS = [  # drawn by hand (see structures3d.ts), and always named
     ("harbour-bridge", "Sydney Harbour Bridge", -33.85222, 151.21056, 134),
     ("opera-house", "Sydney Opera House", -33.8568, 151.2152, 67),
+    ("mcg", "MCG", -37.82, 144.9834, 55),
 ]
 ON_BRIDGE_M = 22.0  # from its middle, GPS being what it is among tall buildings and steel
 TOWN_GRID = 150
@@ -389,7 +391,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": buildings, "landmarks": [mark[0] for mark in landmarks], **crossings}
 
 
-def course(streams: dict[str, list], gain_m: float | None) -> list[list[float | None]]:
+def course(streams: dict[str, list], gain_m: float | None, trail: bool = True) -> list[list[float | None]]:
     """[lat, lng, metres, seconds, height, heart rate, climbed] evenly along the run, by distance."""
     rows = [
         (d, t, p, a, h)
@@ -406,7 +408,7 @@ def course(streams: dict[str, list], gain_m: float | None) -> list[list[float | 
         return []
     at = np.array([r[0] for r in rows], float) - rows[0][0]
     clock = np.array([r[1] for r in rows], float) - rows[0][1]
-    even = np.linspace(0, at[-1], min(POINTS, len(rows)))
+    even = np.linspace(0, at[-1], min(POINTS if trail or at[-1] < LONG_M else 2 * POINTS, len(rows)))
 
     def along(values: list[Any]) -> np.ndarray | None:
         known = [(i, v) for i, v in enumerate(values) if v is not None]
@@ -492,7 +494,9 @@ def _build(athlete_id: Any, activity_id: UUID, trail: bool) -> None:
         client, activity = _client(db, athlete_id), db.get(Activity, activity_id)
         if client is None or activity is None:
             raise ValueError("Nothing to build from.")
-        points = stored.data["points"] if stored is not None else course(client.get_streams(str((activity.source_data or {}).get("id")), STREAMS), activity.elevation_gain_meters)
+        points = stored.data["points"] if stored is not None else []
+        if not points or points[-1][2] >= LONG_M and len(points) <= POINTS:
+            points = course(client.get_streams(str((activity.source_data or {}).get("id")), STREAMS), activity.elevation_gain_meters, trail)
         db.merge(RunTerrain(activity_id=activity_id, data=build_scene(points, trail), fetched_at=datetime.now(timezone.utc)))
         db.commit()
 
