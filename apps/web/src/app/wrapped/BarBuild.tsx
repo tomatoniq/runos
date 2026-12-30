@@ -23,16 +23,16 @@ import styles from "./wrapped.module.css";
 const FIRST_DELAY = 400;
 // The ending: the wave and big total, then the result against last year.
 // The celebration's own steps are timed in the stylesheet (.chartCheer, .cheer) to fit CHEER_MS.
-const CHEER_MS = 2200;
+const CHEER_MS = 3200;
 // The opening: the heading, large, settling into place (see Opening), then the two years on the start
 // line, their race, and a look at the result.
 const OPENING_READY_MS = 1700;
-const OPENING_RACE_MS = 3000;
-const RESULT_MS = 1200;
-const CLEAR_MS = 500; // and their lines fading away, before the runs
-// 30 runs a second, or 11 while a race's card is up. Just under, as each waits for the next frame.
-const FLOW_STEP_MS = 33;
-const CARD_STEP_MS = 90;
+const OPENING_RACE_MS = 5200;
+const RESULT_MS = 2000;
+const CLEAR_MS = 700; // and their lines fading away, before the runs
+// 15 runs a second, or 5 while a race's card is up. Just under, as each waits for the next frame.
+const FLOW_STEP_MS = 61;
+const CARD_STEP_MS = 195;
 
 /**
  * This year against last year comes first, then every run stacks up by month, and they end up on show. Races don't stop
@@ -387,7 +387,7 @@ type Point = [number, number];
 type RaceCard = { id: string; leaving?: boolean; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;
 const TOTAL_H = 18; // the total above a column
-const CARD_HOLD_MS = 1500;
+const CARD_HOLD_MS = 2000;
 const CARD_LINGER_MS = 300; // still up as the runs speed up again
 const CARD_FADE_MS = 500;
 
@@ -421,7 +421,8 @@ function placeCard(run: RunItem, block: { from: number; height: number }, others
     const middle: Point = [near, top + CARD_H / 2];
     let cost = Math.abs(middle[1] - y);
     for (const [from, to] of heads) if (top < to && top + CARD_H > from) cost += 600;
-    for (const o of others) {
+    // One that's already fading doesn't count: the new card may take its place.
+    for (const o of others.filter((c) => !c.leaving)) {
       if (Math.abs(o.top - top) < CARD_H + 8 && o.left < left + width && left < o.left + o.width) cost += 10000;
       if (crossing(at, middle, o.block, o.edge)) cost += 1000;
     }

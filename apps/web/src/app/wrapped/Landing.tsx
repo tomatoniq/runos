@@ -7,6 +7,8 @@ import styles from "./wrapped.module.css";
 
 const HOLD_MS = 450; // the large card, before it moves
 const MOVE_MS = 800;
+const GOLD_MS = 400; // the landed row keeps its gold edge this long
+const FADE_MS = 1800; // and then it eases back to match the others
 export const LANDING_MS = HOLD_MS + MOVE_MS;
 
 /** The best race, having just played, draws down into its own card on the race list. */
@@ -26,6 +28,7 @@ export default function Landing({ recording, race, title }: { recording: Recordi
     row.style.visibility = "hidden";
     const played: Animation[] = [];
     let list: HTMLOListElement | null = null;
+    let fade: number | undefined;
     const timer = window.setTimeout(() => {
       row.style.animation = "none";
       row.style.opacity = "1";
@@ -53,10 +56,16 @@ export default function Landing({ recording, race, title }: { recording: Recordi
       move.onfinish = () => {
         row.style.visibility = "";
         setLanded(true);
+        fade = window.setTimeout(() => {
+          row.style.transition = `border-color ${FADE_MS}ms ease, box-shadow ${FADE_MS}ms ease`;
+          row.classList.remove(styles.raceLit);
+        }, GOLD_MS);
       };
     }, HOLD_MS);
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(fade);
+      row.classList.remove(styles.raceLit);
       played.forEach((p) => p.cancel());
       list?.remove();
       row.style.visibility = "";
