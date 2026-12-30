@@ -16,11 +16,12 @@ from datetime import date, datetime, timezone
 from statistics import median
 from typing import Any
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, Athlete, IntervalsConnection, PowerThreshold, RunPower, RunSpeed
-from app.intervals.client import IntervalsAPIError, IntervalsClient
-from app.intervals.security import decrypt_api_key
+from app.db.models import Activity, Athlete, AthleteSettings, IntervalsConnection, PowerThreshold, RunPower, RunSpeed
+from app.intervals.client import IntervalsAPIError
+from app.intervals.service import client_for
 from app.wrapped.service import RUN_TYPES, Run
 
 BIN_MS = 0.02  # speed histogram step, m/s
@@ -50,6 +51,38 @@ def fetch_missing_powers(db: Session, athlete: Athlete, limit: int = 30, time_bu
     return _fetch_missing(db, athlete, RunPower, "watts", 1, limit, time_budget_s)
 
 
+def fetch_missing_details(db: Session, athlete: Athlete, limit: int = 40, time_budget_s: float = 20.0) -> int:
+    """Pace and power together, for runs that have neither yet: one request a run instead of two."""
+    connection = db.query(IntervalsConnection).filter_by(athlete_id=athlete.id, status="active").first()
+    if connection is None:
+        return 0
+    client = client_for(connection)
+    missing = (
+        db.query(Activity)
+        .outerjoin(RunSpeed, RunSpeed.activity_id == Activity.id)
+        .outerjoin(RunPower, RunPower.activity_id == Activity.id)
+        .filter(Activity.athlete_id == athlete.id, Activity.activity_type.in_(RUN_TYPES), or_(RunSpeed.activity_id.is_(None), RunPower.activity_id.is_(None)))
+    )
+    began, fetched = time.monotonic(), 0
+    for activity in missing.order_by(Activity.started_at.desc()).limit(limit).all():
+        if time.monotonic() - began > time_budget_s:
+            break
+        streams: dict[str, list] = {}
+        try:
+            streams = client.get_streams(str((activity.source_data or {}).get("id")), "time,velocity_smooth,watts")
+        except IntervalsAPIError as exc:
+            if exc.status_code not in (404, 422):
+                break
+        except Exception:
+            break
+        for table, stream, step in ((RunSpeed, "velocity_smooth", BIN_MS), (RunPower, "watts", 1)):
+            if db.get(table, activity.id) is None:
+                db.add(table(activity_id=activity.id, bins=histogram(streams.get("time") or [], streams.get(stream) or [], step), fetched_at=datetime.now(timezone.utc)))
+        db.commit()
+        fetched += 1
+    return fetched
+
+
 def _fetch_missing(
     db: Session, athlete: Athlete, table: Any, stream: str, step: float, limit: int, time_budget_s: float
 ) -> dict[str, int]:
@@ -67,7 +100,7 @@ def _fetch_missing(
     )
     if connection is None:
         return {"fetched": 0, "remaining": missing.count()}
-    client = IntervalsClient(decrypt_api_key(connection.encrypted_api_key))
+    client = client_for(connection)
     began, fetched = time.monotonic(), 0
     for activity in missing.order_by(Activity.started_at.desc()).limit(limit).all():
         if time.monotonic() - began > time_budget_s:
@@ -170,12 +203,15 @@ def intensity_summary(
     speeds: dict[str, dict[str, int]],
     powers: dict[str, dict[str, int]] | None = None,
     power_thresholds: list[tuple[date, int]] | None = None,
+    pace: int | None = None,
+    chosen: str | None = None,
 ) -> list[dict[str, Any]]:
-    """One entry per measure that has enough runs this year."""
+    """One entry per measure that has enough runs this year. ``pace`` is a threshold pace set by hand (seconds per km), and
+    ``chosen`` the measure to go by."""
 
     def year_of(which: int) -> dict[str, dict[str, Any]]:
         runs = sorted((r for r in runs_all if r.local.year == which), key=lambda r: r.local)
-        speed = threshold_speed(runs)
+        speed = 1000 / pace if pace else threshold_speed(runs)
         found: dict[str, dict[str, Any]] = {
             key: {"total": [0.0] * 3, "months": [[0.0] * 3 for _ in range(12)], "runs": 0, "threshold": [], "manual": False, "easy_to": None}
             for key in ("hr", "power", "pace")
@@ -226,6 +262,8 @@ def intensity_summary(
             if entry["threshold"]
             else None,
             "previous": describe(before[key]["total"]) if key in before else None,
+            "own": key == "pace" and bool(pace),  # set by hand, not worked out from races
+            "chosen": key == chosen,
         }
         for key, entry in now.items()
     ]
@@ -248,4 +286,7 @@ def load_intensity(db: Session, year: int, runs_all: list[Run]) -> list[dict[str
         .filter(PowerThreshold.athlete_id.in_(db.query(Activity.athlete_id).filter(Activity.id.in_(ids))))
         .order_by(PowerThreshold.starts_on)
     ]
-    return intensity_summary(year, runs_all, sources, speeds, powers, thresholds)
+    whose = db.query(Activity.athlete_id).filter(Activity.id.in_(ids[:1])).scalar()
+    settings = db.get(AthleteSettings, whose) if whose else None
+    pace, chosen = (settings.threshold_pace_s, settings.intensity_by) if settings else (None, None)
+    return intensity_summary(year, runs_all, sources, speeds, powers, thresholds, pace, chosen)

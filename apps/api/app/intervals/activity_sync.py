@@ -53,6 +53,11 @@ def _started_at(value: Any) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+def withheld(activity: dict[str, Any]) -> bool:
+    """Whether it's only a placeholder. Strava doesn't let Intervals pass on what came from there."""
+    return isinstance(activity, dict) and ("_note" in activity or (activity.get("source") == "STRAVA" and not activity.get("start_date")))
+
+
 def map_intervals_activity(activity: dict[str, Any]) -> dict[str, Any]:
     """Map one Intervals activity to Activity fields without mutating its payload."""
     if not isinstance(activity, dict):
@@ -165,7 +170,7 @@ def sync_intervals_activities(
         raise IntervalsActivitySyncError("No active Intervals.icu connection is configured.")
 
     intervals_athlete_id = connection.intervals_athlete_id
-    encrypted_api_key = connection.encrypted_api_key
+    encrypted_api_key, connection_kind = connection.encrypted_api_key, connection.kind
     import_state = None
     if import_state_id is not None:
         import_state = (
@@ -192,12 +197,12 @@ def sync_intervals_activities(
     try:
         if raw_activities is None:
             api_key = decrypt_api_key(encrypted_api_key)
-            raw_activities = IntervalsClient(api_key).get_activities(
+            raw_activities = IntervalsClient(api_key, kind=connection_kind).get_activities(
                 intervals_athlete_id,
                 oldest=oldest_date.isoformat(),
                 newest=newest_date.isoformat(),
             )
-        mapped_activities = [map_intervals_activity(item) for item in raw_activities]
+        mapped_activities = [map_intervals_activity(item) for item in raw_activities if not withheld(item)]
     except Exception as exc:
         detail = _failure_detail(exc)
         _record_failure(db, athlete_id, sync_started_at, detail)

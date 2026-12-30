@@ -31,9 +31,9 @@ from app.intervals.activity_sync import (
     IntervalsActivitySyncError,
     map_intervals_activity,
     sync_intervals_activities,
+    withheld,
 )
-from app.intervals.client import IntervalsClient
-from app.intervals.security import decrypt_api_key
+from app.intervals.service import client_for
 from app.wrapped.locations import fetch_missing_locations
 
 _jobs: dict[UUID, dict[str, Any]] = {}
@@ -159,7 +159,7 @@ def _run(athlete_id: UUID) -> None:
             )
             if athlete is None or connection is None:
                 raise IntervalsActivitySyncError("You haven't connected Intervals.icu yet. You can do that in your account.")
-            client = IntervalsClient(decrypt_api_key(connection.encrypted_api_key))
+            client = client_for(connection)
             intervals_athlete_id = connection.intervals_athlete_id
 
             earliest = db.query(func.min(Activity.started_at)).filter(Activity.athlete_id == athlete_id).scalar()
@@ -186,6 +186,7 @@ def _run(athlete_id: UUID) -> None:
             for i, (start, end) in enumerate(windows):
                 raw = client.get_activities(intervals_athlete_id, oldest=start.isoformat(), newest=end.isoformat())
                 window_ids = []
+                raw = [item for item in raw if not withheld(item)]
                 for item in raw:
                     window_ids.append(map_intervals_activity(item)["external_id"])
                     returned_ids.add(window_ids[-1])

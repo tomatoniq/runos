@@ -15,6 +15,7 @@ os.environ["INTERVALS_ENCRYPTION_KEY"] = Fernet.generate_key().decode("ascii")
 from app.auth.dependencies import get_current_user  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.models import (  # noqa: E402
+    Activity,
     Athlete,
     AthleteMembership,
     IntervalsConnection,
@@ -64,6 +65,9 @@ class IntervalsRoutesTests(unittest.TestCase):
                 updated_at=now,
             )
         )
+        # Somebody whose runs came in with their own key, who may give a new one.
+        self.first_run = Activity(athlete_id=self.athlete.id, source="intervals_icu", external_id="r1", started_at=now, activity_type="Run", source_data={}, created_at=now, updated_at=now)
+        self.db.add(self.first_run)
         self.db.commit()
 
         def override_db():
@@ -87,6 +91,14 @@ class IntervalsRoutesTests(unittest.TestCase):
             .filter(IntervalsConnection.athlete_id == (athlete_id or self.athlete.id))
             .one_or_none()
         )
+
+    def test_a_new_person_cannot_hand_over_a_key(self):
+        self.db.delete(self.first_run)
+        self.db.commit()
+        response = self.client.post("/intervals/connect", json={"intervals_athlete_id": "i123", "api_key": "their-key"})
+        self.assertEqual(response.status_code, 403)
+        self.assertIsNone(self._connection())
+        self.assertFalse(self.client.get("/intervals/connection").json()["can_use_key"])
 
     @patch("app.intervals.service.IntervalsClient")
     def test_successful_connect_encrypts_key_and_does_not_return_it(self, client_class):

@@ -1,0 +1,7 @@
+.page { min-height: 100dvh; padding: 28px clamp(18px, 6vw, 64px) 60px; background: #232628; color: #f1f0ec; line-height: 1.6; font-size: 16px; }
+.page > * { max-width: 640px; margin-inline: auto; }
+.page h1 { margin-block: 20px 12px; font-size: 32px; }
+.page h2 { margin-block: 28px 8px; font-size: 19px; }
+.page ul { padding-left: 22px; }
+.page li + li { margin-top: 6px; }
+.page a { color: inherit; }

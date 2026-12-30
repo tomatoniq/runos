@@ -102,7 +102,7 @@ export default function WrappedPage() {
         const { years: available } = (await yearsResponse.json()) as { years: number[] };
         setYears(available);
         if (!available.length) {
-          setPhase("empty");
+          window.location.replace("/welcome"); // nothing to show yet: that's where it's set up
           return;
         }
         const params = new URLSearchParams(window.location.search);
@@ -154,7 +154,7 @@ export default function WrappedPage() {
         </p>
       ) : phase === "empty" ? (
         <p className={styles.loaderText}>
-          You don&apos;t have any runs here yet. Connect Intervals.icu in <a href="/account">your account</a> and come back.
+          You don&apos;t have any runs here yet. <a href="/welcome">Carry on setting up</a>.
         </p>
       ) : (
         <>

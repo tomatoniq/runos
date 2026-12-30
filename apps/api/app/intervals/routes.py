@@ -3,7 +3,7 @@ from requests import RequestException
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
-from app.db.models import Athlete, AthleteMembership, IntervalsConnection, User
+from app.db.models import Activity, Athlete, AthleteMembership, IntervalsConnection, User
 from app.db.session import get_db
 from app.intervals.client import IntervalsAPIError
 from app.intervals.schemas import (
@@ -22,6 +22,12 @@ from app.intervals.service import (
 router = APIRouter(prefix="/intervals", tags=["intervals"])
 
 
+def _can_connect() -> bool:
+    from app.intervals.oauth import configured
+
+    return configured()
+
+
 def _current_athlete(db: Session, user: User) -> Athlete:
     membership = (
         db.query(AthleteMembership)
@@ -37,6 +43,15 @@ def _current_athlete(db: Session, user: User) -> Athlete:
             detail="No active athlete membership found.",
         )
     return membership.athlete
+
+
+def _may_use_key(db: Session, athlete: Athlete) -> bool:
+    """An API key is for its owner's own use: Intervals' terms don't let an app collect other people's. So only somebody
+    whose runs already came in with one can give a new one. Everybody else presses Connect (see oauth.py)."""
+    connection = get_intervals_connection(db, athlete)
+    if connection is not None:
+        return connection.kind == "key"
+    return db.query(Activity.id).filter(Activity.athlete_id == athlete.id).first() is not None
 
 
 def _upstream_error(exc: IntervalsAPIError) -> HTTPException:
@@ -59,6 +74,8 @@ def connect(
     db: Session = Depends(get_db),
 ):
     athlete = _current_athlete(db, user)
+    if not _may_use_key(db, athlete):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Please connect with the Connect button instead of a key.")
     try:
         connection, intervals_athlete = connect_intervals(
             db,
@@ -110,9 +127,12 @@ def connection(
         ) from None
 
     if record is None:
-        return IntervalsConnectionResponse(connected=False)
+        return IntervalsConnectionResponse(connected=False, can_use_key=_may_use_key(db, athlete), can_connect=_can_connect())
     return IntervalsConnectionResponse(
         connected=True,
+        kind=record.kind,
+        can_use_key=record.kind == "key",
+        can_connect=_can_connect(),
         intervals_athlete_id=record.intervals_athlete_id,
         status=record.status,
         last_sync_at=record.last_sync_at,

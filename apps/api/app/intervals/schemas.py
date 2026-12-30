@@ -23,6 +23,9 @@ class IntervalsConnectResponse(BaseModel):
 
 class IntervalsConnectionResponse(BaseModel):
     connected: bool
+    kind: str | None = None
+    can_use_key: bool = False
+    can_connect: bool = False
     intervals_athlete_id: str | None = None
     status: str | None = None
     last_sync_at: datetime | None = None

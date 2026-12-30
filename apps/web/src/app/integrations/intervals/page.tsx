@@ -7,6 +7,8 @@ import Mark from "@/app/Mark";
 
 type Connection = {
   connected: boolean;
+  can_use_key?: boolean;
+  can_connect?: boolean;
   intervals_athlete_id?: string | null;
   athlete_name?: string | null;
   status?: string | null;
@@ -168,7 +170,7 @@ export default function IntervalsIntegrationPage() {
         return;
       }
 
-      setConnection(data);
+      setConnection({ ...connection, ...data });
       setApiKey("");
       setMessage("Your Intervals.icu account is connected.");
     } catch {
@@ -202,7 +204,8 @@ export default function IntervalsIntegrationPage() {
         return;
       }
 
-      setConnection({ connected: false });
+      const now = await fetch("/api/intervals/connection", { credentials: "include" }).catch(() => null);
+      setConnection((now?.ok && (await readJson<Connection>(now))) || { connected: false });
       setAthleteId("");
       setApiKey("");
       setMessage("Your Intervals.icu account is disconnected.");
@@ -297,6 +300,16 @@ export default function IntervalsIntegrationPage() {
         ) : (
           <article className="dashboard-card integration-card">
             <h3>Connect your Intervals.icu account</h3>
+            {connection?.can_connect ? (
+              <>
+                <p>You&apos;ll go to Intervals.icu to say yes, and come straight back.</p>
+                <a href="/api/intervals/oauth/start" className="verification-button">Connect Intervals.icu</a>
+              </>
+            ) : (
+              !connection?.can_use_key && <p>Connecting isn&apos;t open just yet. Please come back soon.</p>
+            )}
+            {connection?.can_use_key && (
+            <>
             <p>
               Use your Intervals.icu athlete ID and personal API key to connect
               your training data.
@@ -326,6 +339,8 @@ export default function IntervalsIntegrationPage() {
                 {connecting ? "Connecting..." : "Connect Intervals.icu"}
               </button>
             </form>
+            </>
+            )}
             {message && <p className="login-message" role="alert">{message}</p>}
           </article>
         )}

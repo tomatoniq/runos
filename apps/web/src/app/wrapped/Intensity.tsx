@@ -34,9 +34,9 @@ function threshold(m: IntensityMeasure) {
   return m.key === "power" ? `${steps.join(" → ")} W` : `${steps.map(fmtPace).join(" → ")} /km`;
 }
 
-/** Judged by power, or by pace for a runner without it. Heart rate lags too much to compare. */
+/** Judged by what they chose when they set up. Otherwise by power, or by pace for a runner without it. Heart rate lags too much to compare. */
 export const intensityBy = (measures: IntensityMeasure[]) =>
-  measures.find((m) => m.key === "power") ?? measures.find((m) => m.key === "pace");
+  measures.find((m) => m.chosen) ?? measures.find((m) => m.key === "power") ?? measures.find((m) => m.key === "pace");
 
 /** Where part `i` starts and ends, as shares of them all. */
 function between(parts: number[], i: number) {
@@ -98,7 +98,7 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
       )}
       {limit && (
         <p className={`${styles.zoneMeans} ${styles.zoneLimit} ${styles.rise}`} style={{ "--d": "240ms" } as React.CSSProperties}>
-          {m.key === "power" ? "Functional Threshold Power (FTP)" : "Threshold pace, from my races"} <b>{limit}</b>
+          {m.key === "power" ? "Functional Threshold Power (FTP)" : m.own ? "Threshold pace" : "Threshold pace, from my races"} <b>{limit}</b>
         </p>
       )}
       <div className={styles.zoneRows}>

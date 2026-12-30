@@ -1,11 +1,16 @@
+import os
+import time
 from typing import Any
 from urllib.parse import quote
 
 import requests
 
 
-BASE_URL = "https://intervals.icu/api/v1"
+SITE_URL = os.getenv("INTERVALS_URL", "https://intervals.icu")  # another address only for tests
+BASE_URL = f"{SITE_URL}/api/v1"
 DEFAULT_TIMEOUT = 15.0
+TRIES = 3
+MOST_WAIT_S = 20.0  # when asked to slow down
 
 
 class IntervalsAPIError(Exception):
@@ -19,17 +24,21 @@ class IntervalsAPIError(Exception):
 class IntervalsClient:
     """Small, standalone client for the Intervals.icu REST API."""
 
-    def __init__(self, api_key: str, timeout: float = DEFAULT_TIMEOUT):
-        self._api_key = api_key
+    def __init__(self, api_key: str, timeout: float = DEFAULT_TIMEOUT, kind: str = "key"):
+        """``api_key`` is somebody's own key or, with ``kind="oauth"``, the token from their pressing Connect."""
+        self._sign = {"headers": {"Authorization": f"Bearer {api_key}"}} if kind == "oauth" else {"auth": ("API_KEY", api_key)}
         self._timeout = timeout
 
     def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
-        response = requests.get(
-            f"{BASE_URL}{path}",
-            auth=("API_KEY", self._api_key),
-            params=params,
-            timeout=self._timeout,
-        )
+        for attempt in range(1, TRIES + 1):
+            response = requests.get(f"{BASE_URL}{path}", params=params, timeout=self._timeout, **self._sign)
+            if response.status_code != 429 or attempt == TRIES:
+                break
+            try:
+                wait = float(response.headers.get("Retry-After", 5))
+            except (TypeError, ValueError):
+                wait = 5.0
+            time.sleep(min(MOST_WAIT_S, max(1.0, wait)))
         if not response.ok:
             raise IntervalsAPIError(response.status_code)
         return response.json()
@@ -58,6 +67,13 @@ class IntervalsClient:
         if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
             raise ValueError("Intervals.icu returned an invalid activities response.")
         return result
+
+    def list_activities(self, fields: str) -> list[dict]:
+        """Everything the person signed in as has ever recorded, newest first, with only these fields."""
+        result = self._get("/athlete/0/activities", {"oldest": "2000-01-01", "newest": "2100-01-01", "fields": fields})
+        if not isinstance(result, list):
+            raise ValueError("Intervals.icu returned an invalid activities response.")
+        return [item for item in result if isinstance(item, dict)]
 
     def get_activity_map(self, activity_id: str) -> dict:
         """Route data for one activity: ``bounds`` ([[min_lat, min_lng], [max_lat, max_lng]]) and ``latlngs``."""

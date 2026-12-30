@@ -56,9 +56,18 @@ export default function LoginPage() {
       }
 
       if (mode === "register") {
-        setMessage(
-          "Your account is ready. You can sign in now."
-        );
+        // Straight on to setting up, without typing it all again.
+        const signedIn = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ email, password }),
+        }).catch(() => null);
+        if (signedIn?.ok) {
+          window.location.href = "/welcome";
+          return;
+        }
+        setMessage("Your account is ready. You can sign in now.");
         setMode("login");
         setPassword("");
         return;

@@ -15,8 +15,8 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityLocation, Athlete, IntervalsConnection
-from app.intervals.client import IntervalsAPIError, IntervalsClient
-from app.intervals.security import decrypt_api_key
+from app.intervals.client import IntervalsAPIError
+from app.intervals.service import client_for
 from app.wrapped.tracks import compact_track
 
 GPS_TYPES = ("Run", "TrailRun")
@@ -78,7 +78,7 @@ def fetch_missing_locations(
     if connection is None:
         return {"fetched": 0, "remaining": missing_location_query(db, athlete.id).count()}
 
-    client = IntervalsClient(decrypt_api_key(connection.encrypted_api_key))
+    client = client_for(connection)
     pending = missing_location_query(db, athlete.id).order_by(Activity.started_at.desc()).limit(limit).all()
     started = time.monotonic()
     fetched = 0

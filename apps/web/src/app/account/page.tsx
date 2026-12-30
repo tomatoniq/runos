@@ -137,7 +137,16 @@ export default function Account() {
               <small>{syncText(connection)}</small>
             </dt>
             <dd>
-              <Link href="/integrations/intervals">{connection?.connected === false ? "Connect" : "Manage"}</Link>
+              <Link href={connection?.connected === false ? "/welcome" : "/integrations/intervals"}>{connection?.connected === false ? "Connect" : "Manage"}</Link>
+            </dd>
+          </div>
+          <div>
+            <dt>
+              Setting up
+              <small>Your name, races, and power or pace</small>
+            </dt>
+            <dd>
+              <Link href="/welcome">Open</Link>
             </dd>
           </div>
         </dl>

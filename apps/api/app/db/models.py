@@ -109,6 +109,8 @@ class IntervalsConnection(UUIDMixin, TimestampMixin, Base):
         nullable=False,
     )
 
+    # Their own API key ("key"), or what Intervals gave us when they pressed Connect ("oauth").
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, default="key", server_default="key")
     encrypted_api_key: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -507,6 +509,19 @@ class RunPower(Base):
     )
     bins: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AthleteSettings(Base):
+    """What somebody chose when they set up (see app/welcome)."""
+
+    __tablename__ = "athlete_settings"
+
+    athlete_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("athletes.id", ondelete="CASCADE"), primary_key=True
+    )
+    intensity_by: Mapped[str | None] = mapped_column(String(10), nullable=True)  # "power" or "pace"; none: whichever there is
+    threshold_pace_s: Mapped[int | None] = mapped_column(Integer, nullable=True)  # seconds per km; none: worked out from races
+    welcomed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class PowerThreshold(Base):

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Activity, Athlete, IntervalsConnection, RaceRecording
 from app.intervals.client import IntervalsAPIError, IntervalsClient
-from app.intervals.security import decrypt_api_key
+from app.intervals.service import client_for
 from app.wrapped.service import Run, load_year_activities, race_category
 
 # The formula is for efforts from a few minutes to a few hours, so no ultras.
@@ -120,7 +120,7 @@ def _client(db: Session, athlete_id: Any) -> IntervalsClient | None:
         .filter(IntervalsConnection.athlete_id == athlete_id, IntervalsConnection.status == "active")
         .first()
     )
-    return IntervalsClient(decrypt_api_key(connection.encrypted_api_key)) if connection else None
+    return client_for(connection) if connection else None
 
 
 def _fetch(db: Session, client: IntervalsClient, activity: Activity, run: Run) -> dict[str, Any]:

@@ -35,6 +35,9 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       INTERVALS_ENCRYPTION_KEY: ${INTERVALS_ENCRYPTION_KEY}
+      # From https://intervals.icu/oauth/apply. Without them nobody new can connect.
+      INTERVALS_CLIENT_ID: ${INTERVALS_CLIENT_ID:-}
+      INTERVALS_CLIENT_SECRET: ${INTERVALS_CLIENT_SECRET:-}
     volumes:
       - ./apps/api:/app
     depends_on:
@@ -48,6 +51,7 @@ services:
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-} # shown in the privacy notice
     volumes:
       - ./apps/web:/app
       - /app/node_modules

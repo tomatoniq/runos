@@ -22,6 +22,7 @@ RULES = [
     ("reset", "POST", r"/auth/password-reset/request", 5, 30, 3600),
     ("account", "POST", r"/auth/(register|verify-email|password-reset/confirm)", 10, 100, 600),
     ("sync", "POST", r"/wrapped/(refresh|resync)", 30, 200, 600),
+    ("welcome", "GET", r"/welcome/(source|races)", 90, 600, 600),
     ("shared", "GET", r"/wrapped/shared/.*", 60, 3000, 600),
     ("other", None, r".*", 300, 3000, 60),
 ]

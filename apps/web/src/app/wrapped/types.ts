@@ -190,4 +190,6 @@ export type IntensityMeasure = IntensitySplit & {
   months: number[][]; // January-December, each [easy, moderate, hard] seconds
   threshold: number[] | null; // in order through the year: bpm, watts or seconds per km
   previous: IntensitySplit | null;
+  own?: boolean; // the threshold was set by hand, not worked out
+  chosen?: boolean; // what they asked to be measured by
 };
