@@ -17,7 +17,7 @@ const PACE_OVER_M = 300; // the pace shown is over the last stretch, or it would
 const PAD = 18;
 
 /** Where the runner was `m` metres in: [x, y, seconds, heart rate]. */
-function whereAt(points: Recording["points"], m: number) {
+export function whereAt(points: Recording["points"], m: number) {
   let i = 1;
   while (i < points.length - 1 && points[i][2] < m) i++;
   const [a, b] = [points[i - 1], points[i]];
@@ -28,7 +28,7 @@ function whereAt(points: Recording["points"], m: number) {
 const splitKm = (km: number) => (km > 60 ? 10 : km > 20 ? 5 : km > 10.5 ? 2 : 1);
 
 /** About ten bars at most, so that each has room for its pace on a phone. */
-function groupSplits(best: Recording) {
+export function groupSplits(best: Pick<Recording, "km" | "splits">) {
   const size = splitKm(best.km) * 1000;
   const groups: { to: number; seconds: number; metres: number }[] = [];
   let from = 0;
@@ -76,6 +76,40 @@ function heartLine(points: Recording["points"], splits: { to: number }[]): [numb
     line.push([across, Math.min(1, Math.max(0, (beat - low) / (high - low))), m]);
   }
   return line;
+}
+
+/** Pace for each stretch, rising as it's finished (the taller, the faster), with heart rate over it. */
+export function Splits({ points, splits, km, metres }: { points: Recording["points"]; splits: ReturnType<typeof groupSplits>; km: number; metres: number }) {
+  const hearts = useMemo(() => heartLine(points, splits), [points, splits]);
+  const paces = splits.map((s) => s.pace);
+  const [quick, slow] = [Math.min(...paces), Math.max(...paces)];
+  return (
+    <>
+      <div className={styles.bestSplits}>
+        {hearts.length > 0 && (
+          <svg className={styles.bestHeart} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden>
+            {[styles.heartEdge, styles.heartTrace].map((name) => (
+              <polyline key={name} className={name} points={hearts.filter(([, , m]) => m <= metres).map(([x, y]) => `${(x * 1000).toFixed(1)},${(94 - y * 88).toFixed(1)}`).join(" ")} />
+            ))}
+          </svg>
+        )}
+        {splits.map((s) => {
+          const done = s.to <= metres + 1;
+          const share = slow > quick ? 0.45 + 0.55 * ((slow - s.pace) / (slow - quick)) : 1;
+          return (
+            <div key={s.to} className={done ? styles.splitDone : ""}>
+              <i style={{ "--share": share } as React.CSSProperties} />
+              <b>{fmtPace(s.pace)}</b>
+              <span>{Number((s.to / 1000).toFixed(1))}</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className={styles.bestNote}>
+        Pace for every {splitKm(km) === 1 ? "kilometre" : `${splitKm(km)} km`}.
+      </p>
+    </>
+  );
 }
 
 /** A run played again along its route, with its numbers as they were at each point. */
@@ -148,8 +182,6 @@ export default function Replay({ data, best, run, opening, onLeft, onLeave }: { 
   const ran = metres - Math.max(0, metres - PACE_OVER_M);
   const pace = over ? seconds / best.km : ran > 60 ? ((now.seconds - before.seconds) / ran) * 1000 : null;
   const heart = over ? run.hr_avg : now.heart;
-  const paces = splits.map((s) => s.pace);
-  const [quick, slow] = [Math.min(...paces), Math.max(...paces)];
   const where = spotName(run, data.places);
 
   const stats: [string, string, string][] = [
@@ -222,30 +254,7 @@ export default function Replay({ data, best, run, opening, onLeft, onLeave }: { 
         ))}
       </dl>
 
-      {/* Each split rises as it's finished: the taller, the faster. */}
-      <div className={styles.bestSplits}>
-        {hearts.length > 0 && (
-          <svg className={styles.bestHeart} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden>
-            {[styles.heartEdge, styles.heartTrace].map((name) => (
-              <polyline key={name} className={name} points={hearts.filter(([, , m]) => m <= metres).map(([x, y]) => `${(x * 1000).toFixed(1)},${(94 - y * 88).toFixed(1)}`).join(" ")} />
-            ))}
-          </svg>
-        )}
-        {splits.map((s) => {
-          const done = s.to <= metres + 1;
-          const share = slow > quick ? 0.45 + 0.55 * ((slow - s.pace) / (slow - quick)) : 1;
-          return (
-            <div key={s.to} className={done ? styles.splitDone : ""}>
-              <i style={{ "--share": share } as React.CSSProperties} />
-              <b>{fmtPace(s.pace)}</b>
-              <span>{Number((s.to / 1000).toFixed(1))}</span>
-            </div>
-          );
-        })}
-      </div>
-      <p className={styles.bestNote}>
-        Pace for every {splitKm(best.km) === 1 ? "kilometre" : `${splitKm(best.km)} km`}.
-      </p>
+      <Splits points={best.points} splits={splits} km={best.km} metres={metres} />
     </div>
   );
 }

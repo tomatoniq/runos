@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from threading import Lock
 from uuid import UUID
 
+import requests
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func
@@ -29,6 +30,7 @@ from app.wrapped.service import (
     run_years,
 )
 from app.wrapped.ground import new_ground
+from app.wrapped.terrain import biggest_trail_run, load_scene
 from app.intervals.client import IntervalsAPIError
 from app.wrapped.best_race import fetch_missing_recordings, load_best_race, load_recording
 from app.wrapped.intensity import fetch_missing_powers, fetch_missing_speeds, load_intensity
@@ -79,6 +81,7 @@ def _year_payload(db: Session, athlete: Athlete, year: int) -> dict:
     payload["display_name"] = athlete.display_name
     payload["intensity"] = load_intensity(db, year, runs)
     payload["best_race"] = load_best_race(db, year, runs)
+    payload["trail"] = biggest_trail_run(runs, year)
     payload["replays"] = True  # whether runs can be replayed along their route
     located = infer_missing_locations(runs)
     weather = load_weather(db, athlete.id)
@@ -147,6 +150,7 @@ def _shared(token: str, response: Response, db: Session = Depends(get_db)) -> Wr
 def shared_wrapped(share: WrappedShare = Depends(_shared), db: Session = Depends(get_db)):
     athlete = db.get(Athlete, share.athlete_id)
     payload = public_payload(_year_payload(db, athlete, share.year), share.hidden)
+    payload.pop("trail", None)  # on trial: its owner only
     if payload["replays"]:
         # Links only play what's already stored, so these are the ones to offer.
         ids = [UUID(r["id"]) for r in payload["runs"]]
@@ -188,6 +192,18 @@ def recording(activity_id: UUID, db: Session = Depends(get_db), user: User = Dep
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Couldn't reach Intervals.icu.") from None
     if found is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No recording.")
+    return found
+
+
+@router.get("/runs/{activity_id}/scene")
+def scene(activity_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """What a run went through, and the run through it, for showing in 3D."""
+    try:
+        found = load_scene(db, _current_athlete(db, user), activity_id)
+    except (IntervalsAPIError, requests.RequestException, ValueError):
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Couldn't get the map just now.") from None
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nothing to show.")
     return found
 
 

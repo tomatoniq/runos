@@ -17,6 +17,7 @@ import { countryAt, type CountryInfo } from "./geo";
 import Globe, { globeMs, loadDetailedCountries } from "./Globe";
 import { cellAt, CountUp, Fit, Plot, StillContext, useMotionChoice, useTimeBar, type OnLeft } from "./fx";
 import Reorder from "./Reorder";
+import Scene3D, { getScene, scene3dMs } from "./Scene3D";
 import { playing, savedArrangement } from "./videoSlides";
 import {
   WEEKDAYS,
@@ -38,7 +39,7 @@ import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "buildflow" | "races" | "bestrace" | "map" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
+type SlideId = "intro" | "buildflow" | "races" | "bestrace" | "map" | "trail3d" | "town3d" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -88,6 +89,9 @@ export default function Story({
     const list: SlideId[] = ["intro", "buildflow"];
     if (data.best_race && data.races.some((r) => r.id === data.best_race!.id)) list.push("bestrace");
     if (data.races.length) list.push("races");
+    // On trial, for their owner only.
+    if (!sharedToken && townRun(data)) list.push("town3d");
+    if (!sharedToken && data.trail) list.push("trail3d");
     if (data.places.length) list.push("map");
     for (const place of data.top_cities) {
       list.push(`city-${place}`);
@@ -138,6 +142,13 @@ export default function Story({
       window.clearTimeout(timer);
     };
   }, [data, video, sharedToken, recordingUrl]);
+  // And the 3D maps, which are the biggest thing to fetch.
+  useEffect(() => {
+    const wanted = everySlide.flatMap((id) => sceneRun(id, data)?.id ?? []);
+    if (!wanted.length) return;
+    const timer = window.setTimeout(() => wanted.forEach((id) => getScene(sceneUrl(id))), video ? 0 : 1200);
+    return () => window.clearTimeout(timer);
+  }, [everySlide, data, video]);
   const watch = (id: string) => {
     setPicked(null);
     setReplaying(data.runs.find((r) => r.id === id) ?? data.races.find((r) => r.id === id) ?? null);
@@ -214,7 +225,7 @@ export default function Story({
   );
   useEffect(() => {
     // The city maps, the build and the globe report theirs; the rest is read off the animations.
-    if (waits || cityPlace !== null || slide === "bestrace" || video) return;
+    if (waits || cityPlace !== null || slide === "bestrace" || slide.endsWith("3d") || video) return;
     const frame = requestAnimationFrame(() => {
       const ends = (sectionRef.current?.getAnimations({ subtree: true }) ?? []).map((a) => Number(a.effect?.getComputedTiming().endTime)).filter(Number.isFinite);
       barLeft(Math.max(landing ? LANDING_MS : 0, ...ends));
@@ -395,6 +406,17 @@ export default function Story({
   );
 }
 
+const sceneUrl = (id: string) => `/api/wrapped/runs/${id}/scene`;
+/** The best race, if it stayed in one town: across a city there are too many buildings to draw. */
+function townRun(data: Wrapped) {
+  const points = data.best_race?.points;
+  if (!points?.length) return undefined;
+  const [lats, lngs] = [points.map((p) => p[0]), points.map((p) => p[1])];
+  const across = Math.max(Math.max(...lats) - Math.min(...lats), (Math.max(...lngs) - Math.min(...lngs)) * Math.cos((lats[0] * Math.PI) / 180)) * 111.2;
+  return across < 6 ? data.races.find((r) => r.id === data.best_race!.id) : undefined;
+}
+const sceneRun = (id: SlideId, data: Wrapped) => (id === "town3d" ? townRun(data) : id === "trail3d" ? data.runs.find((r) => r.id === data.trail) : undefined);
+
 const placeOf = (id: SlideId) => (id.startsWith("city") ? Number(id.split("-")[1]) : null);
 
 const NOTHING = () => {};
@@ -434,6 +456,8 @@ function SlideContent({
   }
   if (id === "buildflow") return <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} onRuns={onRuns} />;
   if (id === "bestrace") return <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={opening} onLeft={onLeft} onLeave={onLeave} />;
+  const scene = sceneRun(id, data);
+  if (scene) return <Scene3D data={data} run={scene} url={sceneUrl(scene.id)} onLeft={onLeft} />;
   if (id === "map") return <Globe data={data} onDone={onMapDone} onLeft={onLeft} />;
   if (id === "weekruns") return <Weeks data={data} countries={yearCountries(data)} />;
   return (
@@ -479,6 +503,7 @@ function slideMs(id: SlideId, data: Wrapped, routes: YearRoutes | null | undefin
   if (place !== null) return cityMs(routes?.cities.find((c) => c.place === place)) + VIDEO_AFTER_ANIMATION_MS;
   if (id === "buildflow") return buildMs(data) + VIDEO_AFTER_ANIMATION_MS;
   if (id === "map") return globeMs(data) + VIDEO_AFTER_GLOBE_MS;
+  if (id === "trail3d" || id === "town3d") return scene3dMs(id === "trail3d" ? "trail" : "town") + VIDEO_AFTER_ANIMATION_MS;
   if (id === "races") return racesMs(data.races) + (landing ? LANDING_MS : 0);
   return VIDEO_SLIDE_MS[id] ?? 8000;
 }
@@ -496,12 +521,14 @@ function titleOf(id: SlideId, data: Wrapped, theme: Theme, atRuns: boolean) {
 function slideName(id: SlideId, data: Wrapped) {
   const place = placeOf(id);
   if (place !== null) return `${data.places[place].label ?? "Routes"}${id.startsWith("cityall-") ? ", zoomed out" : ""}`;
-  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", map: "Globe", totals: "Totals", rhythm: "When you run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}` | `cityall-${number}`>];
+  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", trail3d: "Trail in 3D", town3d: "Best race in 3D", map: "Globe", totals: "Totals", rhythm: "When you run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}` | `cityall-${number}`>];
 }
 
 /** The small title at the top of each slide, always in the same spot. */
 const TITLES: Partial<Record<SlideId, string>> = {
   races: "Race day",
+  town3d: "Through the streets",
+  trail3d: "Into the mountains",
   map: "Where I ran",
   totals: "The year in numbers",
   rhythm: "My rhythm",
@@ -512,6 +539,8 @@ const TITLES: Partial<Record<SlideId, string>> = {
 
 const PLAIN_TITLES: typeof TITLES = {
   races: "Races",
+  town3d: "Best race in 3D",
+  trail3d: "Biggest trail run",
   map: "Where I ran",
   totals: "Totals",
   rhythm: "When I run",

@@ -77,6 +77,7 @@ export type Wrapped = {
   previous_days: [string, number][]; // date and km of each of last year's runs
   races: Race[];
   /** Last year's standouts, to compare with. */
+  trail?: string | null; // the longest trail run, for showing in 3D
   best_race?: Recording | null; // the highest VDOT of the year's personal bests
   replays?: boolean; // whether runs can be replayed
   replayable?: string[]; // on a shared link, which ones

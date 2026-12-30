@@ -230,7 +230,8 @@
 .introLeaving > :not(h1) { animation: introOut 0.22s ease forwards !important; }
 @keyframes introOut { from { opacity: 1; } to { opacity: 0; transform: translateY(14px); } }
 /* The best race landing in its card: just as it was left, then a gold edge as thin as the list's fades in, then it moves. */
-.landing { position: absolute; z-index: 20; box-sizing: border-box; overflow: hidden; border: 1px solid var(--gold); border-radius: var(--r-md); background: var(--bg); pointer-events: none; animation: goldEdge 0.45s ease both; }
+.landing { position: absolute; z-index: 20; pointer-events: none; will-change: transform; }
+.landingBox { position: relative; box-sizing: border-box; overflow: hidden; border: 1px solid var(--gold); border-radius: var(--r-md); background: var(--bg); pointer-events: none; animation: goldEdge 0.45s ease both; }
 @keyframes goldEdge { from { border-color: transparent; } }
 .landingScene { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .still, .still * { animation: none !important; transition: none !important; }
@@ -2006,3 +2007,38 @@
 .reorderFoot small { margin-right: auto; font-size: var(--t-small); line-height: 1.35; color: var(--muted); }
 .reorderFoot small b { color: var(--ink); }
 .reorderFoot .cta { margin: 0; padding: 9px 16px; font-size: var(--t-body); text-decoration: none; }
+
+/* ---------- Runs in 3D ---------- */
+
+.scene .bestHead .h2 { margin-bottom: 2px; }
+/* From one side of the screen to the other: the country floats in it. */
+.sceneMap { position: relative; flex: 1; min-height: 160px; margin: 0 calc(-1 * clamp(16px, 4cqw, 48px)); overflow: hidden; }
+.sceneMap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; -webkit-mask-image: linear-gradient(#0000, #000 9%, #000 93%, #0000); mask-image: linear-gradient(#0000, #000 9%, #000 93%, #0000); }
+.sceneMap canvas:active { cursor: grabbing; }
+.sceneNames { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sceneNames > * { position: absolute; left: 0; top: 0; }
+/* Each stands over its place on a short stalk. */
+.sceneNames > span { margin: -28px 0 0; translate: -50% 0; white-space: nowrap; font-size: 11px; font-weight: 600; line-height: 14px; color: var(--ink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 6px var(--bg); transition: opacity 0.3s ease; }
+.sceneNames > span small { font-size: 10px; font-weight: 400; color: var(--muted); }
+.sceneNames > span::after { content: ""; position: absolute; left: 50%; top: 16px; height: 11px; border-left: 1px solid var(--ink); opacity: 0.7; }
+.sceneNames > [data-kind="street"] { font-size: 10px; font-weight: 400; }
+.sceneRunner { width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: var(--ink); border: 2.5px solid var(--bg); }
+.sceneStart { width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--bg); border: 2px solid var(--gold); }
+.sceneCredit { position: absolute; right: clamp(16px, 4cqw, 48px); bottom: 0; font-size: var(--t-credit); color: var(--muted); opacity: 0.8; pointer-events: none; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.sceneWait { margin: auto; font-size: var(--t-name); color: var(--muted); }
+.bestClock > .sceneClimb { margin-left: auto; font-size: var(--t-body); color: var(--muted); font-variant-numeric: tabular-nums; }
+.profile { position: relative; height: clamp(64px, 12cqh, 110px); }
+.profile svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.profile polyline { fill: none; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.profile .heartTrace { stroke-width: 1.75; }
+.profile .heartEdge { stroke-width: 4; }
+.profileAhead { fill: rgb(var(--tint) / 0.16); }
+.profileRun { fill: var(--trace); }
+.profile > small { position: absolute; left: 0; font-size: 10px; line-height: 1; color: var(--muted); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.profile > small:first-of-type { top: 0; }
+.profile > small:last-of-type { display: none; }
+.profileSplits { display: flex; margin-top: -5px; font-size: 10px; line-height: 13px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.profileSplits > span { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.profileSplits b { display: block; color: var(--ink); opacity: 0; transition: opacity 0.3s ease; }
+.profileSplits .splitDone b { opacity: 1; }
+.story[data-theme="trail3d"], .story[data-theme="town3d"] { --a1: var(--gold); --a2: var(--gold); --a3: var(--gold); }
