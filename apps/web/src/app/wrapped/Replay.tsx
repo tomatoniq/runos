@@ -10,7 +10,7 @@ import { deg, Icon as WeatherIcon } from "./Weather";
 import styles from "./wrapped.module.css";
 
 const WAIT_MS = 400; // the course on its own first
-const OPENING_MS = 2800; // with an opening line: that alone, then the name and the course arrive
+const OPENING_MS = 1700; // with an opening line: that alone, then the name and the course arrive
 export const REPLAY_MS = 12000; // start to finish, however long the race was
 const PACE_OVER_M = 300; // the pace shown is over the last stretch, or it would jitter
 const PAD = 18;
@@ -78,7 +78,7 @@ function heartLine(points: Recording["points"], splits: { to: number }[]): [numb
 }
 
 /** A run played again along its route, with its numbers as they were at each point. */
-export default function Replay({ data, best, run, opening, onLeft }: { data: Wrapped; best: Recording; run: RunItem; /** Said on its own before anything else shows. */ opening?: string; onLeft?: OnLeft }) {
+export default function Replay({ data, best, run, opening, onLeft }: { data: Wrapped; best: Recording; run: RunItem; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; onLeft?: OnLeft }) {
   const race: Race | undefined = data.races.find((r) => r.id === run.id);
   const seconds = race?.time_s ?? run.moving_s;
   const theme = useTheme();
@@ -153,7 +153,6 @@ export default function Replay({ data, best, run, opening, onLeft }: { data: Wra
   return (
     // Yellow is for races; other runs are the blue of the route maps.
     <div className={`${styles.best} ${opening ? styles.bestOpens : ""}`} style={{ "--trace": race ? "var(--gold)" : theme.pro ? "#1f66b5" : "#4a93e6" } as React.CSSProperties}>
-      {opening && !reduced && <p className={styles.bestOpening} aria-hidden>{opening}</p>}
       <header className={styles.bestHead}>
         <h2 className={styles.h2}>{run.name}</h2>
         <p>

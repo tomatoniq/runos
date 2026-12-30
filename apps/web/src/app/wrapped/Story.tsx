@@ -23,6 +23,7 @@ import {
   fmtNumber,
   fmtPace,
   raceTitle,
+  vdot,
   pct,
 } from "./format";
 import ShareButton from "./ShareButton";
@@ -46,7 +47,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   weather: 9000,
   intensity: 8000,
   beyond: 6000,
-  bestrace: 20000,
+  bestrace: 19000,
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
 const HOLD_FOR_DETAILS_MS = 400;
@@ -345,7 +346,8 @@ export default function Story({
 
       {/* Outside the slide, so it stays put while slides change. */}
       {title && <p data-title key={slide === "buildflow" ? title : ""} className={`${styles.kicker} ${styles.title} ${slide !== "buildflow" ? "" : !atRuns && data.previous_days.length > 0 && !still ? styles.titleAfterOpening : styles.titleIn} ${slide === "bestrace" ? styles.titleLate : ""}`}>{title}</p>}
-      {slide === "buildflow" && !atRuns && data.previous_days.length > 0 && !still && <Opening key={index} year={data.year} from={trail.before === "intro" ? frontYear.current : null} />}
+      {slide === "buildflow" && !atRuns && data.previous_days.length > 0 && !still && <Opening key={index} text={`How ${data.year} stacked up`} holdMs={1150} flying={String(data.year)} from={trail.before === "intro" ? frontYear.current : null} />}
+      {slide === "bestrace" && !still && <Opening key={index} text={bestTitle} holdMs={850} />}
       {landing && <Landing key={index} recording={data.best_race!} race={data.races.find((r) => r.id === data.best_race!.id)!} title={bestTitle} />}
       {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
       <section ref={sectionRef} className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
@@ -367,7 +369,7 @@ export default function Story({
             <Races races={data.races} places={data.places} watchable={watchable} />
           </Fit>
         )}
-        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={bestTitle} onLeft={onLeft} />}
+        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={!still} onLeft={onLeft} />}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
           <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={keyRows} onLeft={onLeft} />
@@ -699,6 +701,7 @@ function Races({ races, places, watchable }: { races: Race[]; places: Wrapped["p
 function RaceRow({ race, where, watch, delay }: { race: Race; where: string | null; watch: boolean; delay: number }) {
   const best = race.previous_best_s;
   const { plain } = useTheme();
+  const score = vdot(race.category, race.time_s);
   return (
     <li data-run={race.id} data-watch={watch ? race.id : undefined} className={`${styles.raceRow} ${styles.pop}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
       <span className={`${styles.raceCat} ${race.category === "Marathon" ? styles.raceCatLong : ""}`}>{race.category === "Half Marathon" ? "Half" : race.category}</span>
@@ -722,6 +725,7 @@ function RaceRow({ race, where, watch, delay }: { race: Race; where: string | nu
           {fmtPace(race.time_s / race.km)}/km
           {race.hr_avg ? ` · ${race.hr_avg} bpm` : ""}
         </span>
+        {score && <span className={styles.raceScore}>VDOT {score.toFixed(1)}</span>}
       </span>
       <span className={styles.raceClock}>{fmtDuration(race.time_s)}</span>
       <span className={styles.raceResult}>
