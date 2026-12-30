@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, fmtDuration, fmtNumber, fmtPace, OFFICIAL_M } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { groupSplits, Splits, whereAt } from "./Replay";
-import { blend, flight, landing, leaving, settingOff, windingDown, type Shot } from "./flight";
+import { blend, flight, filmTime, landing, leaving, settingOff, type Shot } from "./flight";
 import { pacing } from "./pacing";
 import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
@@ -213,7 +213,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const all = world.reach * (trail ? 1.04 : 1.14);
       let from: Shot;
       if (film) {
-        const usual = film.shot(land ? windingDown(ran, runMs) : gone);
+        const usual = film.shot(filmTime(ran, runMs));
         const now = away ? away(usual, t - arriveMs) : usual;
         const over: Shot = { target: world.centre, yaw: now.yaw, pitch: 0.82, radius: all };
         from = blend(blend(opening ?? { ...over, yaw: now.yaw - 0.7, pitch: 1.15 }, now, arrive), over, leave);

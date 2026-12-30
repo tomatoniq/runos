@@ -14,6 +14,7 @@ import math
 import sys
 import zlib
 
+from shapely.affinity import scale
 from shapely.geometry import Polygon, shape
 
 from app.wrapped.tracks import encode
@@ -34,6 +35,8 @@ KNOWN = {
 # Gold, on Eureka's top ten floors and round the waist of Australia 108: which building, from and to (metres).
 GOLD = {"815210": (261.0, 298.0), "900483": (211.0, 221.0)}
 STEEPLES = {"819362"}  # whose towers end in spires, which the survey has as blocks
+# Bourke Place's stepped top, which the survey stops short of: how high each step goes, and its share of the tower's outline.
+TOPS = {"807222": [(213.0, 0.72), (224.0, 0.42)]}
 LEAST_M = 6.0  # lower buildings than this aren't worth drawing
 M = 111_195
 
@@ -72,6 +75,9 @@ def main(source: str, target: str) -> None:
                 for a, b, how in ((start, min(top, low), look), (max(start, low), min(top, high), BRIGHT), (max(start, high), top, look)):
                     if b - a > 0.5:
                         out.append([encode((y, x) for x, y in line.exterior.coords), round(b, 1), round(a, 1), POINTED if slim else roof, how])
+            if which in TOPS and top == tall:
+                for (a, _), (b, share) in zip([(round(tall, 1), 1.0), *TOPS[which]], TOPS[which]):
+                    out.append([encode((y, x) for x, y in scale(whole.convex_hull.simplify(fine / M), share, share).exterior.coords), b, a, FLAT, look])
     out.sort(key=lambda b: -b[1])
     body = {"credit": "City of Melbourne", "box": [-37.8320, 144.9360, -37.8045, 144.9775], "buildings": out}
     with open(target, "wb") as f, gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as z:

@@ -210,3 +210,222 @@ export function musicBowl({ shell, stone, glass, field }: Kit, place: Place, gro
     field.block([x, z], [1, 0], [4 * M, 4 * M, ground - 4 * M], [3 * M, 3 * M, ground + 1.8 * M], ground);
   }
 }
+
+/**
+ * The Shrine of Remembrance, 1934: a square granite hall under a stepped pyramid, with a portico of eight Doric columns
+ * towards the city and another behind, on a grass mound with steps up all four sides. From its middle: metres along its
+ * axis (towards the city) and to the right of that, and up from the foot of the mound.
+ */
+export const SHRINE = { lat: -37.83054, lng: 144.973446 };
+const AXIS = (-20.1 * Math.PI) / 180; // which way it faces, from north
+const shrineSpot = (a: number, b: number): [number, number] => [a * Math.sin(AXIS) + b * Math.cos(AXIS), a * Math.cos(AXIS) - b * Math.sin(AXIS)];
+export const CENOTAPH = shrineSpot(98, -35);
+export function shrine({ shell, stone, glass, field }: Kit, place: Place, ground: number, land: (x: number, z: number) => number) {
+  const flat = (a: number, b: number) => place(...shrineSpot(a, b));
+  const spot = (a: number, b: number, up: number): Vec => {
+    const [x, z] = flat(a, b);
+    return [x, ground + up * M, z];
+  };
+  /** On the land itself, however it lies. */
+  const lying = (a: number, b: number, up: number): Vec => {
+    const [x, z] = flat(a, b);
+    return [x, land(x, z) + up * M, z];
+  };
+  const facing = (a: number, b: number, up = 0): Vec => {
+    const [e, n] = shrineSpot(a, b);
+    return [e, up, -n];
+  };
+  /** A block squared up with it: its middle, its size along and across, and from what height to what. */
+  const block = (into: Solid, a: number, b: number, long: number, wide: number, low: number, high: number, top = 1) => {
+    const corner = (i: number, k: number): [number, number] => [a + [-1, 1, 1, -1][i] * (long / 2) * k, b + [-1, -1, 1, 1][i] * (wide / 2) * k];
+    for (let i = 0; i < 4; i++) {
+      const [p, q, r, s] = [corner(i, 1), corner((i + 1) % 4, 1), corner((i + 1) % 4, top), corner(i, top)];
+      into.quad(spot(...p, low), spot(...q, low), spot(...r, high), spot(...s, high), ground, facing((p[0] + q[0]) / 2 - a, (p[1] + q[1]) / 2 - b));
+    }
+    into.quad(...([0, 1, 2, 3].map((i) => spot(...corner(i, top), high)) as [Vec, Vec, Vec, Vec]), ground, [0, 1, 0]);
+  };
+  /** Paving or grass that follows the land. */
+  const strip = (into: Solid, [a0, a1]: [number, number], [b0, b1]: [number, number], up: number) => {
+    const [n, m] = [Math.ceil(Math.abs(a1 - a0) / 11), Math.ceil(Math.abs(b1 - b0) / 11)];
+    const at = (i: number, j: number) => lying(a0 + ((a1 - a0) * i) / n, b0 + ((b1 - b0) * j) / m, up);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) into.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), ground, [0, 1, 0]);
+  };
+
+  // The mound, and the terrace on top of it.
+  const FLOOR = 8;
+  const sides = 48;
+  const round = (r: number, k: number): [number, number] => [Math.cos((k / sides) * 2 * Math.PI) * r, Math.sin((k / sides) * 2 * Math.PI) * r];
+  // Its slope: how high it is at each distance out. The steps cut it into quarters.
+  const SLOPE: [number, number][] = [[27, 6.8], [34, 6.5], [44, 5.6], [54, 4.2], [62, 2.4], [70, -0.6]];
+  const slope = (out: number) => {
+    const k = Math.max(1, SLOPE.findIndex(([d]) => d >= out));
+    const [[d0, h0], [d1, h1]] = [SLOPE[k - 1], SLOPE[k]];
+    return h0 + (h1 - h0) * Math.min(1, Math.max(0, (out - d0) / (d1 - d0)));
+  };
+  const APART = 11.9; // from the middle of the steps to the outside of their walls
+  const on = (quarter: number, ring: number, t: number): Vec => {
+    const [d, h] = SLOPE[ring];
+    const edge = Math.asin(APART / d);
+    const angle = (quarter * Math.PI) / 2 + edge + (Math.PI / 2 - 2 * edge) * t;
+    const [a, b] = [Math.cos(angle) * d, Math.sin(angle) * d];
+    return ring === SLOPE.length - 1 ? lying(a, b, h) : spot(a, b, h);
+  };
+  for (let quarter = 0; quarter < 4; quarter++)
+    for (let ring = 0; ring + 1 < SLOPE.length; ring++)
+      for (let k = 0; k < 12; k++) field.quad(on(quarter, ring, k / 12), on(quarter, ring, (k + 1) / 12), on(quarter, ring + 1, (k + 1) / 12), on(quarter, ring + 1, k / 12), ground, [0, 1, 0]);
+  for (let k = 0; k < sides; k++) {
+    const [a, b] = [round(28, k), round(28, k + 1)];
+    stone.quad(spot(...a, 5), spot(...b, 5), spot(...b, FLOOR), spot(...a, FLOOR), ground, facing(a[0], a[1]));
+    stone.triangle(spot(0, 0, FLOOR), spot(...a, FLOOR), spot(...b, FLOOR), ground, [0, 1, 0]);
+    // Its parapet, open where the steps come up.
+    const mid = Math.min(Math.abs((a[0] + b[0]) / 2), Math.abs((a[1] + b[1]) / 2));
+    if (mid > 11) shell.beam(spot(...a, FLOOR + 0.6), spot(...b, FLOOR + 0.6), 0.8 * M, 1.2 * M, ground);
+  }
+
+  // Steps up from all four sides, in two flights with a landing between them, and walls either side.
+  for (let side = 0; side < 4; side++) {
+    const [cos, sin] = [[1, 0], [0, 1], [-1, 0], [0, -1]][side];
+    const turned = (out: number, across: number): [number, number] => [cos * out - sin * across, sin * out + cos * across];
+    const face = (out: number, across: number, up = 0) => facing(...turned(out, across), up);
+    const tread = (from: number, to: number, low: number, high: number) => {
+      const n = 10;
+      for (let k = 0; k < n; k++) {
+        const [p, q] = [from + ((to - from) * k) / n, from + ((to - from) * (k + 1)) / n];
+        const [was, now] = [low + ((high - low) * k) / n, low + ((high - low) * (k + 1)) / n];
+        shell.quad(spot(...turned(p, -10), was), spot(...turned(p, 10), was), spot(...turned(p, 10), now), spot(...turned(p, -10), now), ground, face(1, 0));
+        stone.quad(spot(...turned(p, -10), now), spot(...turned(p, 10), now), spot(...turned(q, 10), now), spot(...turned(q, -10), now), ground, [0, 1, 0]);
+      }
+    };
+    tread(64, 56, -0.5, 4);
+    stone.quad(spot(...turned(56, -10), 4), spot(...turned(56, 10), 4), spot(...turned(35, 10), 4), spot(...turned(35, -10), 4), ground, [0, 1, 0]);
+    tread(35, 26, 4, FLOOR);
+    for (const across of [-11, 11]) {
+      const wall = (from: number, to: number, [f, t]: [number, number]) => {
+        const [i, o] = [across - 1, across + 1];
+        for (const edge of [i, o]) shell.quad(spot(...turned(from, edge), -1), spot(...turned(to, edge), -1), spot(...turned(to, edge), t), spot(...turned(from, edge), f), ground, face(0, edge - across));
+        shell.quad(spot(...turned(from, i), f), spot(...turned(to, i), t), spot(...turned(to, o), t), spot(...turned(from, o), f), ground, [0, 1, 0]);
+        shell.quad(spot(...turned(from, i), -1), spot(...turned(from, o), -1), spot(...turned(from, o), f), spot(...turned(from, i), f), ground, face(1, 0));
+      };
+      wall(64, 56, [1.6, 5.2]);
+      wall(56, 35, [5.2, 5.2]);
+      wall(35, 27, [5.6, 9.2]);
+      // A pedestal and urn at the top and the bottom of them.
+      for (const [out, up] of [[27, 10.4], [63, 2.6]] as const) {
+        block(stone, ...turned(out, across), 3, 3, up - 3, up);
+        const urn = flat(...turned(out, across));
+        drum(shell, urn, [0.5 * M, 1.1 * M], [ground + up * M, ground + (up + 1.5) * M], 8, ground);
+      }
+    }
+  }
+
+  // Four courtyards cut into the mound between them, each a star of eight points.
+  for (const [a, b] of [[38, 38], [38, -38], [-38, 38], [-38, -38]]) {
+    const star = Array.from({ length: 16 }, (_, k): [number, number] => {
+      const r = k % 2 ? 10.2 : 13.4;
+      return [a + Math.cos((k / 16) * 2 * Math.PI + Math.PI / 4) * r, b + Math.sin((k / 16) * 2 * Math.PI + Math.PI / 4) * r];
+    });
+    // Dark within, and a low wall round the edge.
+    const over = ([p, q]: [number, number], up: number) => spot(p, q, Math.max(0.6, slope(Math.hypot(p, q))) + up);
+    star.forEach((p, k) => {
+      const q = star[(k + 1) % 16];
+      const inner = [0.5, 1].map((t) => [p, q].map(([x, y]): [number, number] => [a + (x - a) * t, b + (y - b) * t]));
+      glass.triangle(over([a, b], 0.35), over(inner[0][0], 0.35), over(inner[0][1], 0.35), ground, [0, 1, 0]);
+      glass.quad(over(inner[0][0], 0.35), over(inner[0][1], 0.35), over(inner[1][1], 0.35), over(inner[1][0], 0.35), ground, [0, 1, 0]);
+      shell.beam(over(p, 0.4), over(q, 0.4), 0.7 * M, 1.7 * M, ground);
+    });
+  }
+  // The poppy over the one the schools come in by.
+  for (let petal = 0; petal < 6; petal++) {
+    const angle = (petal / 6) * 2 * Math.PI;
+    const [ca, cb] = [-38 + Math.cos(angle) * 4.6, 38 + Math.sin(angle) * 4.6];
+    const lift = slope(Math.hypot(ca, cb)) + 1.6;
+    const edge = (k: number): [number, number] => {
+      const [u, v] = [Math.cos((k / 12) * 2 * Math.PI) * 3.1, Math.sin((k / 12) * 2 * Math.PI) * 2.1];
+      return [ca + u * Math.cos(angle) - v * Math.sin(angle), cb + u * Math.sin(angle) + v * Math.cos(angle)];
+    };
+    for (let k = 0; k < 12; k++) shell.triangle(spot(ca, cb, lift), spot(...edge(k), lift + 0.5), spot(...edge(k + 1), lift + 0.5), ground, [0, 1, 0]);
+  }
+
+  // The hall: its plinth, its walls with a cornice, and the corners that carry the sculptures.
+  block(stone, 0, 0, 39, 24, FLOOR, 8.5);
+  block(stone, 0, 0, 30, 29.5, FLOOR, 9.1);
+  block(shell, 0, 0, 27, 24.6, 9, 18.4);
+  block(shell, 0, 0, 28, 25.8, 18.4, 19.2);
+  block(shell, 0, 0, 24.6, 23.4, 19.2, 20.5);
+  block(shell, 0, 0, 22, 21.4, 20.5, 21.6);
+  for (const a of [-1, 1])
+    for (const b of [-1, 1]) {
+      block(shell, a * 11.8, b * 12.1, 4.6, 3.8, 9, 13.4);
+      block(stone, a * 11.8, b * 12.3, 3.4, 2.8, 13.4, 17.2, 0.45); // the groups themselves, no more than their outline
+      block(shell, a * 11.8, b * 11.2, 3.2, 3, 19.2, 20.9);
+    }
+  // Joints between the courses of stone, along both sides.
+  for (const b of [-1, 1]) for (let up = 10.4; up < 18; up += 1.5) stone.beam(spot(-9.3, b * 12.32, up), spot(9.3, b * 12.32, up), 0.12 * M, 0.16 * M, ground);
+
+  for (const end of [-1, 1]) {
+    block(shell, end * 16.4, 0, 5.8, 21.8, 8.5, 9.2);
+    glass.quad(spot(end * 13.6, -9.4, 9.2), spot(end * 13.6, 9.4, 9.2), spot(end * 13.6, 9.4, 17), spot(end * 13.6, -9.4, 17), ground, facing(end, 0)); // the shade behind the columns
+    const column = (a: number, b: number) => {
+      const at = flat(a, b);
+      drum(shell, at, [0.82 * M, 0.66 * M], [ground + 9.2 * M, ground + 16.3 * M], 12, ground, false);
+      block(shell, a, b, 1.9, 1.9, 16.3, 17);
+    };
+    for (let k = 0; k < 8; k++) column(end * 18.1, -9.45 + k * 2.7);
+    for (const b of [-9.45, 9.45]) column(end * 15.3, b);
+    block(shell, end * 16.3, 0, 5.6, 21, 17, 18.1);
+    block(stone, end * 16.3, 0, 5.4, 20.8, 18.1, 18.9); // the frieze, in shadow
+    block(shell, end * 16.3, 0, 6.2, 22, 18.9, 19.4);
+    // The pediment, its sculptures set back under the edge.
+    const [out, back] = [end * 19.2, end * 12];
+    stone.triangle(spot(end * 18.7, -10.2, 19.4), spot(end * 18.7, 10.2, 19.4), spot(end * 18.7, 0, 22.6), ground, facing(end, 0));
+    for (const b of [-1, 1]) {
+      shell.quad(spot(out, b * 11.2, 19.5), spot(back, b * 11.2, 19.5), spot(back, 0, 23.3), spot(out, 0, 23.3), ground, [facing(0, b)[0], 1.5, facing(0, b)[2]]);
+      shell.beam(spot(out, b * 11, 19.7), spot(out, 0, 23), 0.7 * M, 0.7 * M, ground);
+      shell.beam(spot(end * 18.8, b * 5.6, 19.7), spot(end * 18.8, b * 3.4, 20.9), 0.4 * M, 0.7 * M, ground);
+    }
+    for (const [b, up] of [[0, 21.8], [-2, 21.1], [2, 21.1], [-7.4, 20.1], [7.4, 20.1]] as const) shell.beam(spot(end * 18.8, b, 19.4), spot(end * 18.8, b, up), 0.7 * M, 0.5 * M, ground);
+  }
+
+  // The attic, and the pyramid in steps to its finial.
+  block(shell, 0, 0, 19.4, 19.4, 21.6, 25.2);
+  block(shell, 0, 0, 20.2, 20.2, 25.2, 25.9);
+  const steps = 13;
+  for (let k = 0; k < steps; k++) {
+    const wide = 16.2 - ((16.2 - 2.6) * k) / (steps - 1);
+    block(stone, 0, 0, wide, wide, 25.9 + (k * 11) / steps, 25.9 + ((k + 1) * 11) / steps, 0.97);
+  }
+  const top = flat(0, 0);
+  drum(shell, top, [1 * M, 0.7 * M], [ground + 36.9 * M, ground + 38 * M], 8, ground);
+  drum(shell, top, [0.35 * M, 1.3 * M], [ground + 38 * M, ground + 39.6 * M], 8, ground);
+
+  // The forecourt towards the city, and the avenue of cypresses the other way.
+  strip(stone, [62, 188], [-10.5, 10.5], 0.5);
+  strip(stone, [87, 110], [-50, -10.5], 0.5);
+  strip(stone, [87, 110], [10.5, 50], 0.5);
+  for (const b of [-1, 1]) strip(stone, [-68, -300], [b * 15, b * 19], 0.5);
+  strip(field, [-73, -300], [-14, 14], 0.3);
+  const cypress = (a: number, b: number, tall: number) => {
+    const at = flat(a, b);
+    const y = land(...at);
+    drum(field, at, [1.6 * M, 2.7 * M], [y - 0.5 * M, y + tall * 0.25 * M], 7, y, false);
+    drum(field, at, [2.7 * M, 0], [y + tall * 0.25 * M, y + tall * M], 7, y, false);
+  };
+  for (let a = -84; a > -298; a -= 15) for (const b of [-24, 24]) cypress(a, b, 13 + ((a * 7) % 5));
+  for (let a = 122; a < 186; a += 15) for (const b of [-27, 27]) cypress(a, b, 12 + ((a * 3) % 4));
+
+  // The Cenotaph and the Eternal Flame.
+  const [cx, cz] = flat(98, -35);
+  const y = land(cx, cz);
+  const dir: [number, number] = [facing(1, 0)[0], facing(1, 0)[2]];
+  stone.block([cx, cz], dir, [11 * M, 13 * M, y - M], [11 * M, 13 * M, y + 0.9 * M], y);
+  shell.block([cx, cz], dir, [3.5 * M, 4.2 * M, y + 0.9 * M], [3.4 * M, 4.1 * M, y + 13.4 * M], y);
+  for (const [i, j] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 1.1], [0, -1.1]]) {
+    const at = flat(98 + i * 1.4, -35 + j * 0.9);
+    stone.beam([at[0], y + 13.4 * M, at[1]], [at[0], y + 16 * M, at[1]], 0.8 * M, 0.8 * M, y);
+  }
+  stone.block([cx, cz], dir, [3.2 * M, 4.4 * M, y + 16 * M], [2.6 * M, 3.6 * M, y + 17.3 * M], y);
+  const flame = flat(98, -25);
+  drum(stone, flame, [0.9 * M, 0.7 * M], [y, y + 0.9 * M], 10, y);
+  drum(stone, flame, [0.8 * M, 2.3 * M], [y + 0.9 * M, y + 1.7 * M], 12, y);
+  drum(shell, flame, [0.9 * M, 0], [y + 1.7 * M, y + 4.2 * M], 7, y, false);
+}

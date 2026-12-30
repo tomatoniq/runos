@@ -48,6 +48,9 @@ MIN_KM = 10.0
 SMALL_STREAM_KM = 1.2
 CLOSE_KM = 7.0  # across the course: up to this every street is drawn, and beyond it only the main roads
 MOST_BUILDINGS = 9000
+HEART_M = (1700.0, 1250.0)  # the middle of a city, north and south and to either side: every building there is drawn, however low
+MOST_IN_HEART = 5000
+TALL_IN_HEART = 12  # towers it takes to be one
 RETRY_S = 8
 BIG_KM2 = 300.0  # a box larger than this is asked for a layer at a time: a whole New York at once is more than the server has room for
 TOWER_M = 60.0
@@ -57,7 +60,9 @@ HILLY_M = 260.0  # between the lowest and highest ground: more than this is coun
 MIN_3D_KM = 1.0
 BUILD_TIMEOUT_S = 420
 TOWN_VERSION = 5  # towns kept before this have fewer landmarks, towers and points, and are put together again
-SURVEYED_VERSION = 6  # the same for those with a surveyed city in them (see cities.py)
+BIG_VERSION = 6  # the same for those too far across for every street, which have a city's middle in full
+SURVEYED_VERSION = 7  # and for those with a surveyed city in them (see cities.py)
+SIZES_M = {335696850: 83.0}  # buildings the map has no height for: Barrack Place, Sydney
 MOST_BRIDGES = 260
 WIDTHS_M = {0: 14.0, 1: 9.0, 2: 4.0}  # by kind of road
 LANDMARKS = [  # drawn by hand (see structures3d.ts), and always named
@@ -66,6 +71,7 @@ LANDMARKS = [  # drawn by hand (see structures3d.ts), and always named
     ("mcg", "MCG", -37.82, 144.9834, 55),
     ("hamer-hall", "Hamer Hall", -37.820134, 144.967981, 19),
     ("music-bowl", "Sidney Myer Music Bowl", -37.823396, 144.974667, 22),
+    ("shrine", "Shrine of Remembrance", -37.83054, 144.973446, 47),
 ]
 ON_BRIDGE_M = 22.0  # from its middle, GPS being what it is among tall buildings and steel
 TOWN_GRID = 150
@@ -290,10 +296,22 @@ def _standing(made: list[tuple[Polygon, float, float, bool]]) -> list[list[Any]]
     return out
 
 
-def _building_filter(where: str) -> str | None:
+def _heart(made: list[tuple[Polygon, float, float, bool]], kx: float) -> tuple[float, float, float, float] | None:
+    """The box round where the towers stand closest together: a city's middle, if this is one."""
+    tall = sorted(((m[1], m[0].centroid) for m in made if m[1] >= TOWER_M), key=lambda t: -t[0])
+    if len(tall) < TALL_IN_HEART:
+        return None
+    def round_it(at: Point) -> float:  # noqa: E306
+        return sum((h / 100) ** 2 * math.exp(-(((c.x - at.x) * kx) ** 2 + (c.y - at.y) ** 2) * (111_195 / 900) ** 2) for h, c in tall)
+    middle = max((c for _, c in tall[:80]), key=round_it)
+    up, across = HEART_M[0] / 111_195, HEART_M[1] / 111_195 / kx
+    return middle.y - up, middle.x - across, middle.y + up, middle.x + across
+
+
+def _building_filter(where: str, most: int = MOST_BUILDINGS) -> str | None:
     """Which buildings to ask for: all of them, or in a city only those tall enough to stand out. None if still too many."""
     counted = [e for e in _overpass("[out:json][timeout:60];" + "".join(f'way["building"]{_taller(n)}{where};out count;' for n in TALLER_THAN)) if e["type"] == "count"]
-    return next((_taller(n) for n, c in zip(TALLER_THAN, counted) if int(c["tags"]["total"]) <= MOST_BUILDINGS), None)
+    return next((_taller(n) for n, c in zip(TALLER_THAN, counted) if int(c["tags"]["total"]) <= most), None)
 
 
 def _taller(storeys: int) -> str:
@@ -392,6 +410,30 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     streets: dict[str, list[LineString]] = {}
     spans: dict[tuple[Any, ...], list[LineString]] = {}
     shapes: dict[tuple[Any, ...], str] = {}
+    had: set[tuple[str, int]] = set()
+
+    def stand(el: dict[str, Any]) -> None:
+        """Keeps a building, or a part of one."""
+        if (el["type"], el["id"]) in had:
+            return
+        had.add((el["type"], el["id"]))
+        tags = el["tags"]
+        part = not tags.get("building")
+        if part and not (tags.get("height") or tags.get("building:levels")):
+            return
+        rings = [el.get("geometry") or []] if el["type"] == "way" else [m.get("geometry") or [] for m in el.get("members", []) if m.get("role") == "outer"]
+        for ring in ([(p["lon"], p["lat"]) for p in ring if p] for ring in rings):
+            if len(ring) < 4 or ring[0] != ring[-1]:
+                continue
+            shape = Polygon(ring)
+            m2 = shape.area * kx * 111_195**2
+            if m2 < 20 or not shape.is_valid:
+                continue
+            outline = shape.simplify(0.000006)
+            if isinstance(outline, Polygon) and len(outline.exterior.coords) >= 4:
+                start = (_metres(tags.get("min_height")) or _metres(tags.get("building:min_level")) * STOREY_M) if part else 0.0
+                made.append((outline, SIZES_M.get(el["id"], round(_storeys(tags, m2), 1)), start, part))
+
     for el in _elements(layers, big):
         tags = el.get("tags") or {}
         if tags.get("natural") in ("water", "coastline") or tags.get("waterway"):
@@ -401,17 +443,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
             continue
         line = [(p["lon"], p["lat"]) for p in el.get("geometry") or [] if p]
         if tags.get("building") or tags.get("building:part"):
-            rings = [line] if el["type"] == "way" else [[(p["lon"], p["lat"]) for p in m.get("geometry") or [] if p] for m in el.get("members", []) if m.get("role") == "outer"]
-            for ring in rings:
-                if len(ring) < 4 or ring[0] != ring[-1]:
-                    continue
-                shape = Polygon(ring)
-                m2 = shape.area * kx * 111_195**2
-                if m2 < 20 or not shape.is_valid:
-                    continue
-                outline = shape.simplify(0.000006)
-                if isinstance(outline, Polygon) and len(outline.exterior.coords) >= 4:
-                    made.append((outline, round(_storeys(tags, m2), 1), 0.0 if tags.get("building") else _metres(tags.get("min_height")), not tags.get("building")))
+            stand(el)
         elif len(line) > 1 and (tags.get("highway") in ROADS or tags.get("railway")):
             if tags.get("bridge", "no") != "no":
                 kind = ROADS.get(tags.get("highway", ""), 0)
@@ -432,6 +464,13 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
                     roads.append([ROADS[tags["highway"]], text])
                     if tags.get("name") and ROADS[tags["highway"]] < 2:
                         streets.setdefault(_name(tags), []).append(LineString([(x * kx, y) for x, y in g.coords]))
+    heart = _heart(made, kx) if not close and city_in(bounds) is None else None
+    if heart:
+        there = "(" + ",".join(f"{v:.5f}" for v in (max(south, heart[0]), max(west, heart[1]), min(north, heart[2]), min(east, heart[3]))) + ")"
+        lower = _building_filter(there, MOST_IN_HEART)
+        if lower is not None:
+            for el in _elements([f'way["building"]{lower}{there};relation["building"]{lower}{there};way["building:part"]{there};'], False):
+                stand(el)
     # Name the streets the run goes down the most, each beside the run.
     beside = line_run.buffer(25 / 111_195)
     along = sorted(((sum(part.intersection(beside).length for part in parts), name) for name, parts in streets.items()), reverse=True)
@@ -534,7 +573,7 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
     packed = np.clip((grid - low) * 10, 0, 65535).astype("<u2")
     return {
         "kind": "trail" if trail else "town",
-        "version": _version(bounds),
+        "version": _version(bounds, points),
         "bounds": bounds,
         "cols": packed.shape[1],
         "rows": packed.shape[0],
@@ -545,12 +584,14 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
     }
 
 
-def _version(bounds: tuple[float, float, float, float]) -> int:
-    return SURVEYED_VERSION if city_in(bounds) else TOWN_VERSION
+def _version(bounds: tuple[float, float, float, float], points: list[list[float | None]]) -> int:
+    if city_in(bounds):
+        return SURVEYED_VERSION
+    return BIG_VERSION if _across_km(points) > CLOSE_KM else TOWN_VERSION
 
 
 def _out_of_date(data: dict[str, Any]) -> bool:
-    return data.get("kind") == "town" and data.get("version", 1) < _version(data["bounds"])
+    return data.get("kind") == "town" and data.get("version", 1) < _version(data["bounds"], data["points"])
 
 
 def _build(athlete_id: Any, activity_id: UUID, trail: bool) -> None:

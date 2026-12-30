@@ -1,4 +1,4 @@
-import { BOWL, HAMER, hamerHall, musicBowl } from "./melbourne";
+import { BOWL, CENOTAPH, HAMER, hamerHall, musicBowl, SHRINE, shrine } from "./melbourne";
 import { ARTS_CENTRE, artsCentre, Bridge, dress, FINISH_HALF, finishLine, HARBOUR, harbourBridge, inMcg, type Kit, KNOWN, MASTS, MCG, mcg, OPERA, operaHouse, Solid, triangles, type Vec } from "./structures3d";
 import { inPrecinct, PRECINCT, precinct, walkways } from "./precinct";
 
@@ -198,7 +198,7 @@ export class World {
     this.up = this.reach > 2.5 ? 1.1 : 1.5;
     const last = track[track.length - 1];
     const ends = ([
-      ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: 0, pitch: 0.13, up: 0.03, runMs: 36_000, turn: 0.624, line: [83, 20], approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 1900 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it,
+      ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: 0, pitch: 0.13, up: 0.03, runMs: 36_000, settleMs: 4000, turn: 0.624, line: [83, 20], approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 3800 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it,
       ["mcg", MCG, { off: [0, 0], km: 0.285, yaw: 0.95, pitch: 0.35, up: 0.17, nearMs: 7500, settleMs: 3400, turn: 0.5 }], // over the near stand, with the city behind the far one,
     ] as const).flatMap(([id, { lat, lng }, how]) => {
       if (!scene.landmarks?.includes(id)) return [];
@@ -278,7 +278,11 @@ export class World {
       const [e, n] = this.from(OPERA, x, z);
       if (e > -75 && e < 70 && n > -130 && n < 60) return true;
     }
-    for (const [mark, place, away] of [["hamer-hall", HAMER, 42], ["music-bowl", BOWL, 45]] as const) if (marks.includes(mark) && Math.hypot(...this.from(place, x, z)) < away) return true;
+    for (const [mark, place, away] of [["hamer-hall", HAMER, 42], ["music-bowl", BOWL, 45], ["shrine", SHRINE, 60]] as const) if (marks.includes(mark) && Math.hypot(...this.from(place, x, z)) < away) return true;
+    if (marks.includes("shrine")) {
+      const [e, n] = this.from(SHRINE, x, z);
+      if (Math.hypot(e - CENOTAPH[0], n - CENOTAPH[1]) < 9) return true;
+    }
     if (marks.includes("harbour-bridge")) {
       const [e, n] = this.from(HARBOUR, x, z).map(Math.abs);
       if (e < 185 && n < 290) return true;
@@ -509,6 +513,7 @@ export class World {
     if (scene.landmarks?.includes("opera-house")) operaHouse(kit, ...put(OPERA));
     if (scene.landmarks?.includes("hamer-hall")) hamerHall(kit, ...put(HAMER));
     if (scene.landmarks?.includes("music-bowl")) musicBowl(kit, ...put(BOWL));
+    if (scene.landmarks?.includes("shrine")) shrine(kit, ...put(SHRINE), ground);
     if (scene.landmarks?.includes("mcg")) {
       mcg(kit, ...put(MCG));
       precinct(kit, ...put(MCG), walks);

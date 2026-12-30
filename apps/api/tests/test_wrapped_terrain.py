@@ -10,7 +10,7 @@ import numpy as np
 from shapely.geometry import LineString, box
 
 from app.wrapped.cities import CITIES, city_in, surveyed
-from app.wrapped.terrain import _out_of_date, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.terrain import HEART_M, _heart, _out_of_date, _building_filter, _elements, _storeys, _taller, around, bridges, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -133,8 +133,20 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(surveyed((50.4, 30.4, 50.5, 30.6), [park]), ([park], []))
         # Only a map with one on it is put together again.
         self.assertEqual((city_in(whole), city_in((-33.9, 151.1, -33.8, 151.3)), set(CITIES)), ("melbourne", None, {"melbourne"}))
-        self.assertTrue(_out_of_date({"kind": "town", "version": 5, "bounds": list(whole)}))
-        self.assertFalse(_out_of_date({"kind": "town", "version": 5, "bounds": [50.4, 30.4, 50.5, 30.6]}))
+        here, across = [[50.45, 30.5], [50.46, 30.51]], [[50.4, 30.4], [50.5, 30.6]]
+        self.assertTrue(_out_of_date({"kind": "town", "version": 6, "bounds": list(whole), "points": here}))
+        self.assertFalse(_out_of_date({"kind": "town", "version": 5, "bounds": [50.4, 30.4, 50.5, 30.6], "points": here}))
+        self.assertTrue(_out_of_date({"kind": "town", "version": 5, "bounds": [50.4, 30.4, 50.5, 30.6], "points": across}))  # its middle is in full now
+
+    def test_a_citys_middle_is_where_its_towers_stand_together(self):
+        kx = float(np.cos(np.radians(-33.87)))
+        at = lambda lat, lng, h: (box(lng - 1e-4, lat - 1e-4, lng + 1e-4, lat + 1e-4), h, 0.0, False)  # noqa: E731
+        city = [at(-33.866 + i * 1e-3, 151.208 + j * 1e-3, 150.0) for i in range(4) for j in range(4)]
+        apart = [at(-33.80 - i * 0.02, 151.10, 240.0) for i in range(3)]  # taller, but on their own
+        south, west, north, east = _heart(city + apart, kx)
+        self.assertTrue(-33.868 < (south + north) / 2 < -33.862 and 151.207 < (west + east) / 2 < 151.212)
+        self.assertAlmostEqual((north - south) * 111_195, 2 * HEART_M[0], delta=1)
+        self.assertIsNone(_heart(city[:5] + apart, kx))
 
     def test_picks_the_longest_trail_run_of_the_year(self):
         run = lambda i, km, kind, year: SimpleNamespace(id=i, km=km, type=kind, local=datetime(year, 5, 1))  # noqa: E731
