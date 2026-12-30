@@ -5,7 +5,7 @@ import { frameAround, type Shot } from "./frame";
 import type { Race } from "./types";
 import styles from "./wrapped.module.css";
 
-const HOLD_MS = 150; // as it was, before it moves
+const HOLD_MS = 600; // as it was, while its gold edge fades in (.landing in the stylesheet), before it moves
 const MOVE_MS = 850;
 const GOLD_MS = 400; // the landed row keeps its gold edge this long
 const FADE_MS = 1800; // and then it eases back to match the others
@@ -34,7 +34,7 @@ export default function Landing({ shot, race }: { shot: React.RefObject<Shot | n
     Object.assign(inside.style, { width: `${frame.width}px`, height: `${frame.height}px` });
     const replay = seen.copy;
     replay.classList.add(styles.still);
-    Object.assign(replay.style, { position: "absolute", margin: "0", left: `${seen.at.left - all.left - frame.left - 2}px`, top: `${seen.at.top - all.top - frame.top - 2}px`, width: `${seen.at.width}px`, height: `${seen.at.height}px` }); // 2: the frame itself
+    Object.assign(replay.style, { position: "absolute", margin: "0", left: `${seen.at.left - all.left - frame.left - 1}px`, top: `${seen.at.top - all.top - frame.top - 1}px`, width: `${seen.at.width}px`, height: `${seen.at.height}px` }); // 1: the frame itself
     inside.replaceChildren(replay);
 
     row.style.visibility = "hidden";
@@ -73,7 +73,7 @@ export default function Landing({ shot, race }: { shot: React.RefObject<Shot | n
         row.style.visibility = "";
         setLanded(true);
         fade = window.setTimeout(() => {
-          row.style.transition = `border-color ${FADE_MS}ms ease, box-shadow ${FADE_MS}ms ease`;
+          row.style.transition = `border-color ${FADE_MS}ms ease`;
           row.classList.remove(styles.raceLit);
         }, GOLD_MS);
       };

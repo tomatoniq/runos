@@ -229,13 +229,12 @@
 /* Start: the front page goes, all but its year. */
 .introLeaving > :not(h1) { animation: introOut 0.22s ease forwards !important; }
 @keyframes introOut { from { opacity: 1; } to { opacity: 0; transform: translateY(14px); } }
-/* The best race, framed once it's run, and then landing in its card: both in the same place with the same edge. */
-.bestFrame, .landing { position: absolute; box-sizing: border-box; border: 2px solid var(--gold); border-radius: var(--r-md); pointer-events: none; }
-.bestFrame { z-index: 4; animation: reveal 0.5s ease both; }
-.landing { z-index: 20; overflow: hidden; background: var(--bg); }
+/* The best race landing in its card: just as it was left, then a gold edge as thin as the list's fades in, then it moves. */
+.landing { position: absolute; z-index: 20; box-sizing: border-box; overflow: hidden; border: 1px solid var(--gold); border-radius: var(--r-md); background: var(--bg); pointer-events: none; animation: goldEdge 0.45s ease both; }
+@keyframes goldEdge { from { border-color: transparent; } }
 .landingScene { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .still, .still * { animation: none !important; transition: none !important; }
-.story .raceRow.raceLit { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.story .raceRow.raceLit { border-color: var(--gold); }
 .slide.titled { padding-top: 37px; }
 
 /* A flag and its place. */

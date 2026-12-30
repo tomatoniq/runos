@@ -79,7 +79,7 @@ function heartLine(points: Recording["points"], splits: { to: number }[]): [numb
 }
 
 /** A run played again along its route, with its numbers as they were at each point. */
-export default function Replay({ data, best, run, opening, onLeft, onOver, onLeave }: { data: Wrapped; best: Recording; run: RunItem; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; onLeft?: OnLeft; /** It has played to the end. */ onOver?: () => void; /** It's going: here's how it looked. */ onLeave?: (shot: Shot) => void }) {
+export default function Replay({ data, best, run, opening, onLeft, onLeave }: { data: Wrapped; best: Recording; run: RunItem; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; onLeft?: OnLeft; /** It's going: here's how it looked. */ onLeave?: (shot: Shot) => void }) {
   const race: Race | undefined = data.races.find((r) => r.id === run.id);
   const seconds = race?.time_s ?? run.moving_s;
   const theme = useTheme();
@@ -90,9 +90,6 @@ export default function Replay({ data, best, run, opening, onLeft, onOver, onLea
   const [size, setSize] = useState<[number, number]>([320, 240]);
   const over = progress >= 1;
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (over) onOver?.();
-  }, [over, onOver]);
   // Taken as it goes, while it's still on the page.
   useLayoutEffect(() => {
     const el = root.current;
