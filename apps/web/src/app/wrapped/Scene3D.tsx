@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, fmtDuration, fmtNumber, fmtPace, OFFICIAL_M } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
-import { groupSplits, Splits, whereAt } from "./Replay";
+import { groupSplits, pacing, Splits, whereAt } from "./Replay";
 import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
 import type { Recording, RunItem, Wrapped } from "./types";
@@ -157,6 +157,10 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     const slowMs = finale ? FINALE_MS : 0;
     const slowM = finale ? Math.min(FINALE_M, length / 4) : 0;
     const runMs = RUN_MS[scene.kind] + slowMs;
+    // By the clock, as in a replay. The last stretch up to a landmark is slowed down, or it would be over in a blink.
+    const timed = scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]);
+    const clock = pacing(timed);
+    const slowFrom = slowM ? whereAt(timed, length - slowM).seconds : clock.seconds;
     const track = world.track;
     const at = (m: number) => {
       const i = Math.min(scene.points.length - 1.001, (Math.max(0, m) / length) * (scene.points.length - 1)); // they're evenly spaced
@@ -189,10 +193,10 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const arrive = ease(Math.min(1, t / ARRIVE_MS));
       const ran = Math.max(0, t - ARRIVE_MS);
       const slow = finale ? Math.min(1, Math.max(0, (ran - runMs + slowMs) / slowMs)) : 0;
-      const p = Math.min(1, slow > 0 ? 1 - (slowM / length) * (1 - slow) ** 2 : (ran / (runMs - slowMs)) * (1 - slowM / length));
+      const m = clock.metres(slow > 0 ? clock.seconds - (clock.seconds - slowFrom) * (1 - slow) ** 2 : (ran / (runMs - slowMs)) * slowFrom);
+      const p = m / length;
       const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + slowMs + 700) / 3800))) : 0;
       const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (t - ARRIVE_MS - runMs) / LEAVE_MS)));
-      const m = p * length;
       const full = world.standOff(world.reach) * (trail ? 1.04 : 1.14);
       const inClose = arrive * (1 - leave);
       const follow = shot.follow * inClose;
