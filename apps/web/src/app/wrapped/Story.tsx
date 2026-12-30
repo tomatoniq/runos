@@ -48,6 +48,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
 const HOLD_FOR_DETAILS_MS = 400;
+const SIDE = 0.22; // of the screen's width, at each side, where a tap on a race only moves through the story
 
 export default function Story({
   data,
@@ -240,9 +241,10 @@ export default function Story({
     const target = e.target as Element;
     if (video || target.closest("button, a")) return;
     const press = finger.current;
-    // A race on the list plays it.
+    // A race on the list plays it. Not from a finger near either side, though: that's someone moving on or back.
     const toWatch = target.closest<HTMLElement>("[data-watch]")?.dataset.watch;
-    if (toWatch && !press?.held && !picked) return watch(toWatch);
+    const nearSide = !!press && (e.clientX < window.innerWidth * SIDE || e.clientX > window.innerWidth * (1 - SIDE));
+    if (toWatch && !nearSide && !press?.held && !picked) return watch(toWatch);
     if (!press) {
       const found = pickAt(target, e.clientX, e.clientY);
       setPicked(found && found.el !== picked?.el ? found : null);
@@ -262,7 +264,7 @@ export default function Story({
       : cityPlace !== null
       ? theme.fullMaps ? "Routes in" : "My routes in"
       : slide === "buildflow" // follows on from "This was my 2026 in running"
-        ? atRuns ? "Every run that got me there" : `How my ${data.year} stacked up`
+        ? atRuns ? "Every run that got me there" : `How ${data.year} stacked up`
       : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
 
   return (

@@ -175,7 +175,13 @@ export default function BarBuild({ data, onDone, onLeft, onRuns }: { data: Wrapp
     for (const run of fresh) {
       const block = stacked.get(run.id);
       if (!block) continue;
-      setCards((shown) => [...shown, placeCard(run, block, shown, chartW, chartH)]);
+      // Each column's height as it will be while the card is up: its total sits just above.
+      const tops = Array<number>(12).fill(0);
+      for (const r of runs.slice(0, runs.indexOf(run) + 1 + Math.ceil(CARD_HOLD_MS / CARD_STEP_MS))) {
+        const b = stacked.get(r.id);
+        if (b) tops[r.month - 1] = b.from + b.height;
+      }
+      setCards((shown) => [...shown, placeCard(run, block, shown, tops, chartW, chartH)]);
       // Its time is up: the runs speed up again, unless another card is still showing, and it goes just after.
       window.setTimeout(() => {
         setCards((shown) => shown.map((c) => (c.id === run.id ? { ...c, leaving: true } : c)));
@@ -243,8 +249,8 @@ export default function BarBuild({ data, onDone, onLeft, onRuns }: { data: Wrapp
   }
 
   return (
-    // During the opening there's no total yet: the comparison moves up and the chart is taller. Both ease back as it ends.
-    <div className={`${styles.build} ${!opened && opening !== "clearing" ? styles.buildOpening : ""} ${opening === "ready" ? styles.buildArriving : ""}`} onClick={onClick}>
+    // During the opening there's no total yet: the comparison moves up and the chart is taller. Both ease back once it has gone.
+    <div className={`${styles.build} ${!opened ? styles.buildOpening : ""} ${opening === "ready" ? styles.buildArriving : ""}`} onClick={onClick}>
       <header className={styles.buildHead}>
         <div className={`${styles.buildTotal} ${ending === "cheer" ? styles.totalAway : opened ? "" : styles.totalWaiting}`}>
           <span className={styles.num}>{fmtNumber(totalKm)}</span>
@@ -379,6 +385,7 @@ export default function BarBuild({ data, onDone, onLeft, onRuns }: { data: Wrapp
 type Point = [number, number];
 type RaceCard = { id: string; leaving?: boolean; left: number; top: number; width: number; block: Point; edge: Point };
 const CARD_H = 84;
+const TOTAL_H = 18; // the total above a column
 const CARD_HOLD_MS = 2000;
 const CARD_LINGER_MS = 300; // still up as the runs speed up again
 const CARD_FADE_MS = 500;
@@ -391,9 +398,11 @@ function crossing(a: Point, b: Point, c: Point, d: Point) {
 
 /**
  * Where a race's card goes: on the far right until July, where no runs have dropped yet, and from July on the far left,
- * over the months already done. As level with its race as it can be, clear of the other cards and their lines. In pixels from the chart's top left.
+ * over the months already done. It would rather not cover the top of any column (`tops`, from the chart's foot) or the
+ * total above it; after that, as level with its race as it can be, clear of the other cards and their lines. In pixels
+ * from the chart's top left.
  */
-function placeCard(run: RunItem, block: { from: number; height: number }, others: RaceCard[], W: number, H: number): RaceCard {
+function placeCard(run: RunItem, block: { from: number; height: number }, others: RaceCard[], tops: number[], W: number, H: number): RaceCard {
   const column = W / 12;
   const gap = Math.min(12, Math.max(3, W / 100)); // about the space between columns
   const [x0, x1] = [(run.month - 1) * column, run.month * column - gap];
@@ -404,15 +413,15 @@ function placeCard(run: RunItem, block: { from: number; height: number }, others
   const y = H - block.from - block.height / 2;
   const near = onRight ? left : left + width;
   const at: Point = [onRight ? x1 : x0, y];
-  // Rows down the chart; the best is free, has a line that crosses no other, and is nearest the race's height.
-  const rows = Math.max(1, Math.floor((H - 4) / (CARD_H + 8)));
+  // Where each column under the card starts, with its total: the card should be wholly above or wholly below that.
+  const heads = tops.flatMap((h, m) => (h && m * column < left + width && (m + 1) * column - gap > left ? [[H - h - TOTAL_H, H - h + 6]] : []));
   let best = { cost: Infinity, top: 4 };
-  for (let row = 0; row < rows; row++) {
-    const top = 4 + row * (CARD_H + 8);
+  for (let top = 4; top <= Math.max(4, H - CARD_H - 4); top += 4) {
     const middle: Point = [near, top + CARD_H / 2];
     let cost = Math.abs(middle[1] - y);
+    for (const [from, to] of heads) if (top < to && top + CARD_H > from) cost += 600;
     for (const o of others) {
-      if (o.top === top && o.left < left + width && left < o.left + o.width) cost += 10000;
+      if (Math.abs(o.top - top) < CARD_H + 8 && o.left < left + width && left < o.left + o.width) cost += 10000;
       if (crossing(at, middle, o.block, o.edge)) cost += 1000;
     }
     if (cost < best.cost) best = { cost, top };

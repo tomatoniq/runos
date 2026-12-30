@@ -132,23 +132,29 @@ export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; pha
   // Green for more than by this time last year, red for less.
   const lead = !live ? total : phase === "ready" || Math.abs(gap) < 0.5 ? 0 : gap;
   const tone = lead > 0 ? styles.ahead : lead < 0 ? styles.behind : "";
+  if (!live)
+    return (
+      <div className={`${styles.ticker} ${styles.tickerDone} ${styles.tickerBare}`} data-year-card>
+        <strong className={`${styles.tickerName} ${styles.num} ${styles.resultPop} ${tone}`}>
+          {total === 0 ? `Level with ${last}` : `${result} than ${last}`}
+        </strong>
+      </div>
+    );
   return (
     <div className={`${styles.ticker} ${styles.tickerDone} ${styles.tickerBare}`} data-year-card>
       {/* The hidden result, the longest text it will show, keeps the card one size throughout. */}
       <span className={styles.tickerTag}>Compared with {last}</span>
       <span className={styles.sized}>
-        <strong className={`${styles.tickerName} ${styles.num} ${live ? "" : styles.resultPop} ${tone}`}>
-          {!live ? result : phase === "ready" ? "From 1 January" : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
+        <strong className={`${styles.tickerName} ${styles.num} ${tone}`}>
+          {phase === "ready" ? "From 1 January" : Math.abs(gap) < 0.5 ? "Level" : `${amount(gap)} ${gap > 0 ? "ahead" : "behind"}`}
         </strong>
-        {live && (
-          <strong className={`${styles.tickerName} ${styles.num}`} aria-hidden>
-            {result}
-          </strong>
-        )}
+        <strong className={`${styles.tickerName} ${styles.num}`} aria-hidden>
+          {result}
+        </strong>
       </span>
       <span className={styles.sized}>
-        {live ? score(race.now.km, race.before.km) : finalScore}
-        {live && <span aria-hidden>{finalScore}</span>}
+        {score(race.now.km, race.before.km)}
+        <span aria-hidden>{finalScore}</span>
       </span>
     </div>
   );

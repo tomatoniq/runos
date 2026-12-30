@@ -1305,7 +1305,7 @@
 
 .weekChart { position: relative; height: clamp(190px, 44cqh, 420px); margin: 26px 0 0 28px; border-bottom: 1px solid var(--line); }
 .weekBars { --space: clamp(1px, 0.35cqw, 5px); position: absolute; inset: 0 calc(-1 * var(--space)) 0 0; }
-.weekStack { --chart-h: 110px; /* a short fall, clear of the heading */ }
+.weekStack { position: absolute; top: 0; bottom: 0; --chart-h: 110px; /* a short fall, clear of the heading */ }
 /* The gap between runs comes out of each block, so a stack is exactly as tall as its week. */
 /* The page's own colour behind each column, so the chart's lines don't show through the gaps. */
 .weekStack::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--total) - var(--px, 1px)); background: color-mix(in srgb, rgb(var(--tint)) 6%, var(--bg)); animation: reveal 0.3s ease-out 1.9s both; }
