@@ -28,6 +28,9 @@ const HOT_AT = 14; // passes along the same street before it's at its brightest
 const BEFORE_WIDTH = 2;
 const HEAT_WIDTH = 3;
 const RACE_WIDTH = 3;
+const WIDER = 0.2; // the most a map is zoomed out to catch what's off its edges
+const CATCH_M = 200; // of one run, for that to be worth doing
+const SAMPLE_M = 100;
 const PASS = 16; // brightness one pass adds to the (8-bit) heat layer
 
 /** Google encoded polyline -> [lat, lng] pairs. */
@@ -72,6 +75,24 @@ function frame(samples: number[], keep: number): [number, number] {
   return all[1] - all[0] <= 1.3 * (main[1] - main[0]) ? all : main;
 }
 
+/**
+ * How much smaller to draw a map, about the same middle, so that runs going off its edges are in view: 1 if there are
+ * none that it helps, and no smaller than the limit. `room` is how far the edges are from the middle, in pixels.
+ */
+function wider(runs: Pt[][], middle: Pt, scale: number, room: [number, number, number, number]): number {
+  const [left, top, right, bottom] = room;
+  let to = 1;
+  for (const run of runs) {
+    // For each place on it, how small the map has to be for it to show.
+    const caught = run
+      .map(([x, y]) => [(x - middle[0]) * scale, (y - middle[1]) * scale])
+      .map(([x, y]) => Math.min((x < 0 ? left : right) / Math.max(1e-6, Math.abs(x)), (y < 0 ? top : bottom) / Math.max(1e-6, Math.abs(y))))
+      .filter((f) => f < 1 && f >= 1 - WIDER);
+    if (caught.length * SAMPLE_M >= CATCH_M) to = caught.reduce((a, b) => Math.min(a, b), to);
+  }
+  return to;
+}
+
 type Water = { areas: Pt[][][]; rivers: Pt[][] } | null;
 
 /** Lakes, sea and rivers, in the canvas's own text colour. */
@@ -114,9 +135,10 @@ type Prepared = {
   fresh: Pt[][]; // stretches never run before this year
   water: Water;
   centre: Pt | null; // the city centre
+  along: Pt[][]; // each run and race again, as places evenly spaced
   runs: Pt[][][]; races: { name: string; lines: Pt[][] }[]; box: [number, number, number, number] };
 
-function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
+function prepare(city: CityRoutes, place: Place): Prepared {
   const k = Math.cos((place.lat * Math.PI) / 180) * 111_195;
   const project = ([lat, lng]: Pt): Pt => [(lng - place.lng) * k, (place.lat - lat) * 111_195];
   const toXY = (line: string): Pt[] => decodeLine(line).map(project);
@@ -127,17 +149,21 @@ function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
   const ys: number[] = [];
   const raceXs: number[] = [];
   const raceYs: number[] = [];
+  const along: Pt[][] = [];
   for (const route of city.routes) {
     const lines = route.lines.map(toXY);
     if (route.race) races.push({ name: raceTitle(route.race), lines });
     else runs.push(lines);
+    const places: Pt[] = [];
+    along.push(places);
     for (const l of lines) {
       // Simplified lines have uneven points: sample every ~100 m so distance counts, not detail.
       for (let i = 1; i < l.length; i++) {
-        const n = Math.max(1, Math.round(Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]) / 100));
+        const n = Math.max(1, Math.round(Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]) / SAMPLE_M));
         for (let j = 0; j < n; j++) {
           const x = l[i - 1][0] + ((l[i][0] - l[i - 1][0]) * j) / n;
           const y = l[i - 1][1] + ((l[i][1] - l[i - 1][1]) * j) / n;
+          places.push([x, y]);
           (route.race ? raceXs : xs).push(x);
           (route.race ? raceYs : ys).push(y);
         }
@@ -149,14 +175,15 @@ function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
     raceXs.push(centre[0]);
     raceYs.push(centre[1]);
   }
-  const [x0, x1] = frame(xs.length ? xs : raceXs, fitAll ? 1 : 0.95);
-  const [y0, y1] = frame(ys.length ? ys : raceYs, fitAll ? 1 : 0.95);
+  const [x0, x1] = frame(xs.length ? xs : raceXs, 0.95);
+  const [y0, y1] = frame(ys.length ? ys : raceYs, 0.95);
   return {
     water: city.water && { areas: city.water.areas.map((rings) => rings.map(toXY)), rivers: city.water.rivers.map(toXY) },
     newKm: city.new_ground?.new_km ?? 0,
     before: city.before.map(toXY),
     fresh: city.new_ground?.fresh.map(toXY) ?? [],
     centre,
+    along,
     runs,
     races,
     box: [
@@ -168,7 +195,7 @@ function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
   };
 }
 
-type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; /** Zoom out to fit every run, however far-flung. */ fitAll?: boolean; legendRows: number; onLeft: OnLeft };
+type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; legendRows: number; onLeft: OnLeft };
 
 /** Names on the map, each pointing at its route, until that turns blue like the rest. */
 function MapLabels({ labels, className, inMs, outMs }: { labels: MapLabel[]; className: string; inMs: (label: MapLabel) => number; outMs: number }) {
@@ -194,7 +221,7 @@ export function cityMs(city: CityRoutes | undefined) {
   return 500 + (city?.before.length ? BEFORE_MS : 0) + (runs ? DRAW_MS : 0) + racesMs(races) + (city?.new_ground?.fresh.length ? FRESH_MS : 0);
 }
 
-export default function CityHeat({ city, place, year, failed, fitAll = false, legendRows, onLeft }: Props) {
+export default function CityHeat({ city, place, year, failed, legendRows, onLeft }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -205,7 +232,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
   const [names, setNames] = useState<{ before: MapLabel[]; races: MapLabel[]; fresh: MapLabel[]; key: number; startMs: number } | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
-  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place, fitAll) : null), [city, place, fitAll]);
+  const prepared = useMemo(() => (city?.routes.length ? prepare(city, place) : null), [city, place]);
   const country = countryAt(place.lat, place.lng);
 
   useEffect(() => {
@@ -243,8 +270,14 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
     // The scale and the credit; and, where the map fills the screen, the heading and the key too.
     const top = theme.fullMaps ? 176 * dpr : pad;
     const foot = (theme.fullMaps ? 72 + legendRows * 22 : 52) * dpr;
-    const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - top - foot) / Math.max(500, y1 - y0));
-    const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, (H + top - foot) / 2 + (p[1] - (y0 + y1) / 2) * scale];
+    const fits = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - top - foot) / Math.max(500, y1 - y0));
+    const middle: Pt = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const [cx, cy] = [W / 2, (H + top - foot) / 2];
+    // What's further out may go right to the edges of the map, behind its heading and key.
+    const edge = 6 * dpr;
+    const scale = fits * wider(prepared.along, middle, fits, [cx - edge, cy - edge, W - cx - edge, H - cy - edge]);
+    canvas.dataset.zoom = (scale / fits).toFixed(3);
+    const px = (p: Pt): Pt => [cx + (p[0] - middle[0]) * scale, cy + (p[1] - middle[1]) * scale];
     const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
     setScaleBar({ km: barKm, px: (barKm * 1000 * scale) / dpr });
 
@@ -438,7 +471,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, le
           {place.label ?? country?.name ?? "This city"}
         </h2>
         <p className={styles.cityStats}>
-          <b>{place.runs}</b> runs · <b>{fmtNumber(place.km)}</b> km{fitAll && " · every run in view"}
+          <b>{place.runs}</b> runs · <b>{fmtNumber(place.km)}</b> km
         </p>
       </div>
       <div className={styles.cityMap} ref={wrapRef}>

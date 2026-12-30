@@ -39,7 +39,7 @@ import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "buildflow" | "races" | "bestrace" | "map" | "trail3d" | "town3d" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
+type SlideId = "intro" | "buildflow" | "races" | "bestrace" | "map" | "trail3d" | "town3d" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -93,11 +93,7 @@ export default function Story({
     if (!sharedToken && townRun(data)) list.push("town3d");
     if (!sharedToken && data.trail) list.push("trail3d");
     if (data.places.length) list.push("map");
-    for (const place of data.top_cities) {
-      list.push(`city-${place}`);
-      // On trial, to compare with the slide before it: the same map zoomed out to fit every run.
-      if (!sharedToken && data.places[place].label === "Melbourne") list.push(`cityall-${place}`);
-    }
+    for (const place of data.top_cities) list.push(`city-${place}`);
     if (!data.hidden?.includes("times")) list.push("rhythm");
     if (data.weather) list.push("weather");
     if (intensityBy(data.intensity)) list.push("intensity");
@@ -453,7 +449,7 @@ function SlideContent({
   if (place !== null) {
     // Every city keeps room for the longest key, so the map never changes size.
     const keyRows = 1 + (cities?.some((c) => c.before.length) ? 1 : 0);
-    return <CityHeat city={cities?.find((c) => c.place === place)} place={data.places[place]} year={data.year} failed={routes === null} fitAll={id.startsWith("cityall-")} legendRows={keyRows} onLeft={onLeft} />;
+    return <CityHeat city={cities?.find((c) => c.place === place)} place={data.places[place]} year={data.year} failed={routes === null} legendRows={keyRows} onLeft={onLeft} />;
   }
   if (id === "buildflow") return <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} onRuns={onRuns} />;
   if (id === "bestrace") return <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={opening} onLeft={onLeft} onLeave={onLeave} />;
@@ -521,8 +517,8 @@ function titleOf(id: SlideId, data: Wrapped, theme: Theme, atRuns: boolean) {
 /** What a slide is called where they're listed. */
 function slideName(id: SlideId, data: Wrapped) {
   const place = placeOf(id);
-  if (place !== null) return `${data.places[place].label ?? "Routes"}${id.startsWith("cityall-") ? ", zoomed out" : ""}`;
-  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", trail3d: "Trail in 3D", town3d: "Best race in 3D", map: "Globe", totals: "Totals", rhythm: "When you run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}` | `cityall-${number}`>];
+  if (place !== null) return data.places[place].label ?? "Routes";
+  return { intro: "Opening", buildflow: "Every run", bestrace: "Best race", races: "Races", trail3d: "Trail in 3D", town3d: "Best race in 3D", map: "Globe", totals: "Totals", rhythm: "When you run", weather: "Weather", intensity: "Intensity", beyond: "Other training", weekruns: "Summary card" }[id as Exclude<SlideId, `city-${number}`>];
 }
 
 /** The small title at the top of each slide, always in the same spot. */
