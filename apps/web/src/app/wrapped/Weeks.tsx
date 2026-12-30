@@ -111,8 +111,14 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
     <div className={styles.summaryWrap}>
       <div className={styles.summary} ref={card}>
         <header className={styles.summaryTop}>
-          <span>{text.title}</span>
-          <h2>{data.year}</h2>
+          <div className={styles.summaryName}>
+            <span>{text.title}</span>
+            <h2>{data.year}</h2>
+          </div>
+          <div className={styles.summaryBrand}>
+            <Mark size={20} />
+            <Logo />
+          </div>
         </header>
         <p className={styles.summaryFacts}>
           {text.facts.map((f) => (
@@ -175,13 +181,7 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
             </div>
           ))}
         </dl>
-        <div className={styles.summaryBrand}>
-          <span>
-            <Mark size={20} />
-            <Logo />
-          </span>
-          <small>treximos.com</small>
-        </div>
+        <small className={styles.summarySite}>treximos.com</small>
       </div>
       <ShareImage name={`treximos-${data.year}.png`} make={() => summaryImage(data, theme, card.current!, text)} />
     </div>

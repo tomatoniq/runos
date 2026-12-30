@@ -52,12 +52,32 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, W, H);
 
-  // Whose year, centred over it.
-  write(text.title, W / 2, 108, (px) => body(px, 600), 42, muted, { align: "center" });
-  write(String(data.year), W / 2, 276, display, 190, ink, { align: "center" });
+  // The year against the left, as wide as the name over it at least, so the name can be centred on it.
+  const measured = (font: (px: number) => string, px: number, words: string) => ((ctx.font = font(px)), ctx.measureText(words).width);
+  const nameWide = measured((px) => body(px, 600), 42, text.title);
+  const yearPx = Math.min(250, Math.max(190, Math.ceil((190 * (nameWide + 8)) / measured(display, 190, String(data.year)))));
+  const yearWide = measured(display, yearPx, String(data.year));
+  write(text.title, PAD + Math.max(yearWide, nameWide) / 2, 108, (px) => body(px, 600), 42, muted, { align: "center" });
+  write(String(data.year), PAD + Math.max(0, (nameWide - yearWide) / 2), 296, display, yearPx, ink);
+
+  // The mark and name, top right, as in Mark and Logo.
+  const [thin, bold] = [measured((px) => brand(px, 300), 38, "ΤΡΕΞΙΜ"), measured((px) => brand(px, 800), 38, "ΟS")];
+  const brandLeft = W - PAD - (54 + thin + bold);
+  ctx.save();
+  ctx.translate(brandLeft - 6, 70);
+  ctx.scale(2, 2);
+  for (const [bx, by, bw, fill] of [[3, 16.4, 18, "#6440e0"], [6.5, 9.7, 11, "#b069d0"], [3, 3, 18, "#ff9ad6"]] as const) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, 4.6, 2.3);
+    ctx.fill();
+  }
+  ctx.restore();
+  const named = write("ΤΡΕΞΙΜ", brandLeft + 54, 108, (px) => brand(px, 300), 38, ink);
+  write("ΟS", brandLeft + 54 + named, 108, (px) => brand(px, 800), 38, ink);
 
   // The figures, spread across the card.
-  const factsY = 356;
+  const factsY = 376;
   ctx.font = body(38, 600);
   const factsWide = text.facts.reduce((sum, f) => sum + ctx.measureText(f).width, 0);
   const factPx = Math.min(38, Math.floor((38 * (W - 2 * PAD - 24 * (text.facts.length - 1))) / factsWide));
@@ -75,9 +95,9 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   flags.forEach((flag, i) => {
     const row = Math.floor(i / per);
     const inRow = Math.min(per, flags.length - row * per);
-    ctx.drawImage(flag, Math.round((W - inRow * (flagW + 14) + 14) / 2) + (i % per) * (flagW + 14), 390 + row * (flagH + 10), flagW, flagH);
+    ctx.drawImage(flag, Math.round((W - inRow * (flagW + 14) + 14) / 2) + (i % per) * (flagW + 14), 410 + row * (flagH + 10), flagW, flagH);
   });
-  const flagsEnd = flags.length ? 390 + Math.ceil(flags.length / per) * (flagH + 10) : 380;
+  const flagsEnd = flags.length ? 410 + Math.ceil(flags.length / per) * (flagH + 10) : 400;
 
   // The chart, on whole pixels.
   const weeks = weekByWeek(data);
@@ -92,7 +112,9 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   ctx.lineWidth = 2;
   for (let km = niceStep(most); km <= most; km += niceStep(most)) {
     ctx.fillStyle = line;
+    ctx.globalAlpha = 0.6;
     ctx.fillRect(left, yOf(km), right - left, 2);
+    ctx.globalAlpha = 1;
     write(String(km), left - 14, yOf(km) + 9, body, 26, muted, { align: "right" });
   }
   const [fast, slow] = paceRange(data.runs);
@@ -109,10 +131,10 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
       ctx.fillRect(sx, bottom - high, wide, high);
     }
     if (week.km === most) {
-      ctx.font = body(26, 700);
+      ctx.font = body(26);
       const words = `Biggest week: ${fmtNumber(most)} km`;
       const half = ctx.measureText(words).width / 2;
-      write(words, Math.min(right - half, Math.max(left + half, sx + wide / 2)), top - 14, (px) => body(px, 700), 26, ink, { align: "center" });
+      write(words, Math.min(right - half, Math.max(left + half, sx + wide / 2)), top - 14, body, 26, muted, { align: "center" });
     }
   });
   ctx.fillStyle = line;
@@ -142,23 +164,7 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
     write(value, PAD + i * column, 1204, display, 48, ink, { room: column - 22 });
   });
 
-  // The mark, name and address, bottom right, as in Mark and Logo.
-  const nameAt = (font: (px: number) => string, words: string) => ((ctx.font = font(38)), ctx.measureText(words).width);
-  const [thin, bold] = [nameAt((px) => brand(px, 300), "ΤΡΕΞΙΜ"), nameAt((px) => brand(px, 800), "ΟS")];
-  const brandLeft = W - PAD - (54 + thin + bold);
-  ctx.save();
-  ctx.translate(brandLeft - 6, 1232);
-  ctx.scale(2, 2);
-  for (const [bx, by, bw, fill] of [[3, 16.4, 18, "#6440e0"], [6.5, 9.7, 11, "#b069d0"], [3, 3, 18, "#ff9ad6"]] as const) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, 4.6, 2.3);
-    ctx.fill();
-  }
-  ctx.restore();
-  const named = write("ΤΡΕΞΙΜ", brandLeft + 54, 1270, (px) => brand(px, 300), 38, ink);
-  write("ΟS", brandLeft + 54 + named, 1270, (px) => brand(px, 800), 38, ink);
-  write("treximos.com", W - PAD, 1312, body, 28, muted, { align: "right" });
+  write("treximos.com", W - PAD, 1280, body, 28, muted, { align: "right" });
 
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture"))), "image/png"));
 }

@@ -7,6 +7,8 @@ import Mark from "@/app/Mark";
 import BarBuild from "./BarBuild";
 import Opening, { type Placed } from "./Opening";
 import Landing, { LANDING_MS } from "./Landing";
+import Frame from "./Frame";
+import type { Shot } from "./frame";
 import Replay, { getRecording, ReplayPanel } from "./Replay";
 import CityHeat from "./CityHeat";
 import Details, { info, pickAt, type Picked } from "./Details";
@@ -145,6 +147,15 @@ export default function Story({
   if (trail.now !== slide) setTrail({ now: slide, before: trail.now });
   const still = motion.off && !motion.forced;
   const landing = slide === "races" && trail.before === "bestrace" && !!data.best_race && !still;
+
+  // The best race: framed once it's been run, and remembered as it was left.
+  const bestShot = useRef<Shot | null>(null);
+  const noteShot = useCallback((shot: Shot) => {
+    bestShot.current = shot;
+  }, []);
+  const [framed, setFramed] = useState(false);
+  const frameBest = useCallback(() => setFramed(true), []);
+  if (framed && slide !== "bestrace") setFramed(false);
 
   // Where the front page's year is, noted while it's there to be seen.
   const frontYear = useRef<Placed | null>(null);
@@ -348,7 +359,8 @@ export default function Story({
       {title && <p data-title key={slide === "buildflow" ? title : ""} className={`${styles.kicker} ${styles.title} ${slide !== "buildflow" ? "" : !atRuns && data.previous_days.length > 0 && !still ? styles.titleAfterOpening : styles.titleIn} ${slide === "bestrace" ? styles.titleLate : ""}`}>{title}</p>}
       {slide === "buildflow" && !atRuns && data.previous_days.length > 0 && !still && <Opening key={index} text={`How ${data.year} stacked up`} holdMs={1150} flying={String(data.year)} from={trail.before === "intro" ? frontYear.current : null} />}
       {slide === "bestrace" && !still && <Opening key={index} text={bestTitle} holdMs={850} />}
-      {landing && <Landing key={index} recording={data.best_race!} race={data.races.find((r) => r.id === data.best_race!.id)!} title={bestTitle} />}
+      {slide === "bestrace" && framed && <Frame key={index} />}
+      {landing && <Landing key={index} shot={bestShot} race={data.races.find((r) => r.id === data.best_race!.id)!} title={bestTitle} />}
       {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
       <section ref={sectionRef} className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
         {slide === "intro" && (
@@ -369,7 +381,7 @@ export default function Story({
             <Races races={data.races} places={data.places} watchable={watchable} />
           </Fit>
         )}
-        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={!still} onLeft={onLeft} />}
+        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={!still} onLeft={onLeft} onOver={frameBest} onLeave={noteShot} />}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
           <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={keyRows} onLeft={onLeft} />

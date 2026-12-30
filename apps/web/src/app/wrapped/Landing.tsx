@@ -1,30 +1,49 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtDuration, raceTitle } from "./format";
-import type { Race, Recording } from "./types";
+import { useLayoutEffect, useRef, useState } from "react";
+import { frameAround, type Shot } from "./frame";
+import type { Race } from "./types";
 import styles from "./wrapped.module.css";
 
-const HOLD_MS = 450; // the large card, before it moves
-const MOVE_MS = 800;
+const HOLD_MS = 150; // as it was, before it moves
+const MOVE_MS = 850;
 const GOLD_MS = 400; // the landed row keeps its gold edge this long
 const FADE_MS = 1800; // and then it eases back to match the others
 export const LANDING_MS = HOLD_MS + MOVE_MS;
 
-/** The best race, having just played, draws down into its own card on the race list. */
-export default function Landing({ recording, race, title }: { recording: Recording; race: Race; title: string }) {
+/** The best race's screen, just as it was left, draws down into its own card on the race list. */
+export default function Landing({ shot, race, title }: { shot: React.RefObject<Shot | null>; race: Race; title: string }) {
   const card = useRef<HTMLDivElement>(null);
-  const large = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
   const [landed, setLanded] = useState(false);
 
   useLayoutEffect(() => {
     const el = card.current;
+    const inside = scene.current;
     const story = el?.offsetParent as HTMLElement | null;
     const row = story?.querySelector<HTMLElement>(`section li[data-run="${CSS.escape(race.id)}"]`);
-    if (!el || !story || !row) {
+    const heading = story?.querySelector<HTMLElement>(":scope > p[data-title]");
+    const seen = shot.current;
+    if (!el || !inside || !story || !row || !heading || !seen) {
       setLanded(true);
       return;
     }
+    // Lay the screen out again where it was: the title, and the replay under it.
+    const all = story.getBoundingClientRect();
+    const spot = heading.getBoundingClientRect();
+    const frame = frameAround(all, spot, seen.at);
+    Object.assign(el.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` });
+    Object.assign(inside.style, { width: `${frame.width}px`, height: `${frame.height}px` });
+    const name = heading.cloneNode(false) as HTMLElement;
+    name.removeAttribute("data-title");
+    name.textContent = title;
+    name.className = `${heading.className} ${styles.still}`;
+    Object.assign(name.style, { left: `${spot.left - all.left - frame.left - 2}px`, top: `${spot.top - all.top - frame.top - 2}px` }); // 2: the frame itself
+    const replay = seen.copy;
+    replay.classList.add(styles.still);
+    Object.assign(replay.style, { position: "absolute", margin: "0", left: `${seen.at.left - all.left - frame.left - 2}px`, top: `${seen.at.top - all.top - frame.top - 2}px`, width: `${seen.at.width}px`, height: `${seen.at.height}px` });
+    inside.replaceChildren(name, replay);
+
     row.style.visibility = "hidden";
     const played: Animation[] = [];
     let list: HTMLOListElement | null = null;
@@ -33,8 +52,8 @@ export default function Landing({ recording, race, title }: { recording: Recordi
       row.style.animation = "none";
       row.style.opacity = "1";
       row.classList.add(styles.raceLit);
-      const [all, to] = [story.getBoundingClientRect(), row.getBoundingClientRect()];
-      // A copy of the row, at its own size, comes up as the large card fades: what's left is the row itself.
+      const to = row.getBoundingClientRect();
+      // A copy of the row, at its own size, comes up as the screen fades: what's left is the row itself.
       list = document.createElement("ol");
       list.className = row.parentElement!.className;
       const copy = row.cloneNode(true) as HTMLElement;
@@ -47,12 +66,16 @@ export default function Landing({ recording, race, title }: { recording: Recordi
       const timing = { duration: MOVE_MS, easing: "cubic-bezier(0.6, 0, 0.2, 1)", fill: "forwards" as const };
       const move = el.animate(
         [
-          { left: `${el.offsetLeft}px`, top: `${el.offsetTop}px`, width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px` },
+          { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` },
           { left: `${to.left - all.left}px`, top: `${to.top - all.top}px`, width: `${to.width}px`, height: `${to.height}px`, borderColor: "transparent" },
         ],
         timing,
       );
-      played.push(move, large.current!.animate([{ opacity: 1 }, { opacity: 0, offset: 0.55 }, { opacity: 0 }], timing), list.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], timing));
+      played.push(
+        move,
+        inside.animate([{ transform: "none", opacity: 1 }, { opacity: 0, offset: 0.65 }, { transform: `scale(${to.width / frame.width})`, opacity: 0 }], timing),
+        list.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], timing),
+      );
       move.onfinish = () => {
         row.style.visibility = "";
         setLanded(true);
@@ -70,35 +93,12 @@ export default function Landing({ recording, race, title }: { recording: Recordi
       list?.remove();
       row.style.visibility = "";
     };
-  }, [race.id]);
-
-  // The course as it was just drawn, in any size.
-  const course = useMemo(() => {
-    const k = Math.cos((recording.points[0][0] * Math.PI) / 180);
-    const xy = recording.points.map(([lat, lng]) => [lng * k * 100000, -lat * 100000]);
-    const [xs, ys] = [xy.map((p) => p[0]), xy.map((p) => p[1])];
-    const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
-    const [wide, high] = [Math.max(...xs) - x0, Math.max(...ys) - y0];
-    const pad = Math.max(wide, high) * 0.06;
-    return {
-      box: `${-pad} ${-pad} ${wide + 2 * pad} ${high + 2 * pad}`,
-      line: xy.map(([x, y], i) => `${i ? "L" : "M"}${(x - x0).toFixed(1)},${(y - y0).toFixed(1)}`).join(""),
-    };
-  }, [recording]);
+  }, [race.id, shot, title]);
 
   if (landed) return null;
   return (
     <div ref={card} className={styles.landing} aria-hidden>
-      <div ref={large} className={styles.landingLarge}>
-        <span>{title}</span>
-        <strong>{raceTitle(race.name)}</strong>
-        <svg viewBox={course.box} preserveAspectRatio="xMidYMid meet">
-          <path d={course.line} />
-        </svg>
-        <p>
-          <b>{fmtDuration(race.time_s)}</b> {race.category}
-        </p>
-      </div>
+      <div ref={scene} className={styles.landingScene} />
     </div>
   );
 }

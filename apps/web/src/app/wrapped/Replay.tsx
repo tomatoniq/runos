@@ -5,6 +5,7 @@ import { fmtDate, fmtDuration, fmtPace } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
+import type { Shot } from "./frame";
 import type { Race, Recording, RunItem, Wrapped } from "./types";
 import { deg, Icon as WeatherIcon } from "./Weather";
 import styles from "./wrapped.module.css";
@@ -78,7 +79,7 @@ function heartLine(points: Recording["points"], splits: { to: number }[]): [numb
 }
 
 /** A run played again along its route, with its numbers as they were at each point. */
-export default function Replay({ data, best, run, opening, onLeft }: { data: Wrapped; best: Recording; run: RunItem; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; onLeft?: OnLeft }) {
+export default function Replay({ data, best, run, opening, onLeft, onOver, onLeave }: { data: Wrapped; best: Recording; run: RunItem; /** A heading is said first (see Opening), and everything here waits for it. */ opening?: boolean; onLeft?: OnLeft; /** It has played to the end. */ onOver?: () => void; /** It's going: here's how it looked. */ onLeave?: (shot: Shot) => void }) {
   const race: Race | undefined = data.races.find((r) => r.id === run.id);
   const seconds = race?.time_s ?? run.moving_s;
   const theme = useTheme();
@@ -88,6 +89,16 @@ export default function Replay({ data, best, run, opening, onLeft }: { data: Wra
   const mapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<[number, number]>([320, 240]);
   const over = progress >= 1;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (over) onOver?.();
+  }, [over, onOver]);
+  // Taken as it goes, while it's still on the page.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el || !onLeave) return;
+    return () => onLeave({ copy: el.cloneNode(true) as HTMLElement, at: el.getBoundingClientRect() });
+  }, [onLeave]);
 
   useLayoutEffect(() => {
     const el = mapRef.current;
@@ -152,7 +163,7 @@ export default function Replay({ data, best, run, opening, onLeft }: { data: Wra
 
   return (
     // Yellow is for races; other runs are the blue of the route maps.
-    <div className={`${styles.best} ${opening ? styles.bestOpens : ""}`} style={{ "--trace": race ? "var(--gold)" : theme.pro ? "#1f66b5" : "#4a93e6" } as React.CSSProperties}>
+    <div ref={root} data-best className={`${styles.best} ${opening ? styles.bestOpens : ""}`} style={{ "--trace": race ? "var(--gold)" : theme.pro ? "#1f66b5" : "#4a93e6" } as React.CSSProperties}>
       <header className={styles.bestHead}>
         <h2 className={styles.h2}>{run.name}</h2>
         <p>
