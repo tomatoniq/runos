@@ -32,7 +32,7 @@ export type RGB = [number, number, number]; // 0 to 1
 export type View = { yaw: number; pitch: number; distance: number; target: [number, number, number]; metres: number; rise: number };
 
 const FIELD = (34 * Math.PI) / 180; // of view, up and down
-const TALLER = 3.2; // mountains, which look flat from the air on a small screen
+export const TALLER = 3.2; // mountains, which look flat from the air on a small screen
 // Metres above the sea: trees and grass thin out over the first two, and snow takes over from rock across the others.
 const GREEN_TO = [1780, 1900];
 const SNOW_FROM = [1920, 2030];

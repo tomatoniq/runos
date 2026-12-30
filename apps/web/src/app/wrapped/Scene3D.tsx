@@ -10,7 +10,7 @@ import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
 import type { Recording, RunItem, Wrapped } from "./types";
 import { deg, Icon as WeatherIcon } from "./Weather";
-import { World, type Colours, type RGB, type Scene, type View } from "./world3d";
+import { TALLER, World, type Colours, type RGB, type Scene, type View } from "./world3d";
 import styles from "./wrapped.module.css";
 
 const ARRIVE_MS = 2200; // the ground rises and the camera comes in
@@ -401,7 +401,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
           <i className={styles.sceneStart} />
         </div>
         {broken && <p className={styles.sceneWait}>Your browser can&apos;t draw this in 3D.</p>}
-        <small className={styles.sceneCredit}>{trail ? "Heights ×2 · NASA SRTM · " : ""}© OpenStreetMap contributors</small>
+        <small className={styles.sceneCredit}>{trail ? `Heights ×${TALLER} · NASA SRTM · ` : ""}© OpenStreetMap contributors</small>
       </div>
       <div className={styles.bestClock}>
         <strong className={styles.num}>{fmtDuration(over ? seconds : Math.floor(clock * seconds))}</strong>
