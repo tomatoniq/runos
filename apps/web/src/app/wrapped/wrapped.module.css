@@ -223,10 +223,11 @@
 .titleIn { animation: titleIn 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @keyframes titleIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 /* The first heading arrives large in the middle of the slide, then settles to its usual size and place. */
+[data-skin="midnight"] .titleBig { --title-big: clamp(34px, 10.4cqw, 84px); } /* its lettering is much wider */
 .titleBig { right: 16px; text-wrap: balance; animation: titleBig 2.3s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
 @keyframes titleBig {
-  0% { opacity: 0; top: 36%; font-size: clamp(46px, 14cqw, 104px); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
-  14%, 68% { opacity: 1; top: 34%; font-size: clamp(46px, 14cqw, 104px); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
+  0% { opacity: 0; top: 36%; font-size: var(--title-big, clamp(46px, 14cqw, 104px)); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
+  14%, 68% { opacity: 1; top: 34%; font-size: var(--title-big, clamp(46px, 14cqw, 104px)); line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); font-family: var(--display); font-weight: var(--display-weight); }
 }
 .slide.titled { padding-top: 37px; }
 
