@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtDate, fmtDuration, fmtNumber, fmtPace } from "./format";
+import { fmtDate, fmtDuration, fmtNumber, fmtPace, OFFICIAL_M } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { groupSplits, Splits, whereAt } from "./Replay";
 import { Spot, spotName } from "./Spot";
@@ -34,8 +34,17 @@ const kept = new Map<string, Promise<Scene | null>>();
 export function getScene(url: string): Promise<Scene | null> {
   const already = kept.get(url);
   if (already) return already;
-  const request = fetch(url, { credentials: "include" })
-    .then(async (r) => (r.ok ? ((await r.json()) as Scene) : null))
+  const ask = async (): Promise<Scene | null> => {
+    // The server says while it's still putting one together.
+    for (const from = Date.now(); Date.now() - from < 150_000; await new Promise((r) => setTimeout(r, 1500))) {
+      const r = await fetch(url, { credentials: "include" });
+      if (!r.ok) return null;
+      const body = (await r.json()) as Scene | { building: true };
+      if (!("building" in body)) return body;
+    }
+    return null;
+  };
+  const request = ask()
     .catch(() => null)
     .then((scene) => {
       if (!scene) kept.delete(url); // so that it's tried again next time
@@ -45,7 +54,7 @@ export function getScene(url: string): Promise<Scene | null> {
   return request;
 }
 
-function colours(el: HTMLElement, kind: Scene["kind"], light: boolean): Colours {
+function colours(el: HTMLElement, kind: Scene["kind"], light: boolean, race: boolean): Colours {
   const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
   const css = getComputedStyle(el);
   const rgb = (name: string): RGB => {
@@ -62,10 +71,11 @@ function colours(el: HTMLElement, kind: Scene["kind"], light: boolean): Colours 
     ink,
     low: light ? grey(town ? 0.12 : 0.42) : town ? grey(0.03) : (ground.map((v) => v * 0.62) as RGB),
     high: light ? grey(0.04) : grey(town ? 0.16 : 0.5),
-    water: light ? [0.36, 0.62, 0.86] : [0.29, 0.6, 0.93],
+    // Yellow is for races and other runs are blue, so for those the water steps back.
+    water: light ? [0.36, 0.62, 0.86] : race ? [0.29, 0.6, 0.93] : [0.22, 0.38, 0.5],
     road: light ? grey(0.3) : grey(0.46),
     building: light ? grey(0.1) : grey(town ? 0.74 : 0.6),
-    trace: rgb("--gold"),
+    trace: race ? rgb("--gold") : light ? [0.12, 0.4, 0.71] : [0.33, 0.66, 1],
   };
 }
 
@@ -79,15 +89,32 @@ export default function Scene3D({ data, run, url, onLeft }: { data: Wrapped; run
       cancelled = true;
     };
   }, [url]);
-  if (!scene) return <p className={styles.sceneWait}>{scene === null ? "Couldn't load this map. Please try again in a minute." : "Drawing the map…"}</p>;
+  // A run nobody has looked at in 3D before has its map put together first.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!scene)
+    return (
+      <p className={styles.sceneWait}>
+        {scene === null ? "Couldn't load this map. Please try again in a minute." : slow ? "Building your map. The first time takes up to a minute…" : "Drawing the map…"}
+      </p>
+    );
   return <Film data={data} run={run} scene={scene} onLeft={onLeft} />;
 }
 
-function Film({ data, run, scene, onLeft }: { data: Wrapped; run: RunItem; scene: Scene; onLeft?: OnLeft }) {
+function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunItem; scene: Scene; onLeft?: OnLeft }) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
+  const race = useMemo(() => data.races.find((r) => r.id === run.id), [data.races, run.id]);
+  // A watch never measures a course exactly: a race counts up to its official distance, as in its replay.
+  const scene = useMemo(() => {
+    const official = race && OFFICIAL_M[race.category];
+    const by = official ? official / recorded.points[recorded.points.length - 1][2] : 1;
+    return by === 1 ? recorded : { ...recorded, points: recorded.points.map(([a, b, m, ...rest]) => [a, b, m * by, ...rest] as Scene["points"][number]) };
+  }, [recorded, race]);
   const trail = scene.kind === "trail";
-  const race = data.races.find((r) => r.id === run.id);
   const length = scene.points[scene.points.length - 1][2];
   const [metres, setMetres] = useState(0);
   const [broken, setBroken] = useState(false);
@@ -116,7 +143,7 @@ function Film({ data, run, scene, onLeft }: { data: Wrapped; run: RunItem; scene
     if (!el || !box || !over) return;
     let world: World;
     try {
-      world = new World(el, scene, colours(box, scene.kind, !!theme.pro));
+      world = new World(el, scene, colours(box, scene.kind, !!theme.pro, !!race));
     } catch {
       setBroken(true);
       onLeft?.(0);
@@ -154,7 +181,7 @@ function Film({ data, run, scene, onLeft }: { data: Wrapped; run: RunItem; scene
       const p = Math.min(1, Math.max(0, (t - ARRIVE_MS) / runMs));
       const leave = ease(Math.min(1, Math.max(0, (t - ARRIVE_MS - runMs) / LEAVE_MS)));
       const m = p * length;
-      const full = world.standOff(world.reach) * 1.04;
+      const full = world.standOff(world.reach) * (trail ? 1.04 : 1.14);
       const inClose = arrive * (1 - leave);
       const follow = shot.follow * inClose;
       const runner = at(m);
@@ -172,7 +199,8 @@ function Film({ data, run, scene, onLeft }: { data: Wrapped; run: RunItem; scene
       };
       world.draw(view);
       // Names, nearest the front of the list first, wherever there's room and no hill in the way.
-      const taken: [number, number, number, number][] = [];
+      const here = world.project(runner, rise, world.lift);
+      const taken: [number, number, number, number][] = [[here.x - 11, here.y - 11, here.x + 11, here.y + 11]]; // clear of the runner
       const [w, h] = [box.clientWidth, box.clientHeight];
       let up = 0;
       marks.forEach((mark, i) => {
@@ -187,7 +215,6 @@ function Film({ data, run, scene, onLeft }: { data: Wrapped; run: RunItem; scene
         mark.style.opacity = clear ? "1" : "0";
         if (!q.hidden || clear) mark.style.transform = `translate(${q.x}px, ${q.y}px)`;
       });
-      const here = world.project(runner, rise, world.lift);
       dot.style.transform = `translate(${here.x}px, ${here.y}px)`;
       dot.style.opacity = arrive < 0.5 ? "0" : here.hidden ? "0.55" : "1";
       const from = world.project(at(0), rise, world.lift);
@@ -272,13 +299,11 @@ function Film({ data, run, scene, onLeft }: { data: Wrapped; run: RunItem; scene
       for (const [name, f] of [["pointerdown", onDown], ["pointermove", onMove], ["pointerup", onUp], ["pointercancel", onUp], ["wheel", onWheel]] as const) el.removeEventListener(name, f as EventListener);
       world.dispose();
     };
-  }, [scene, names, length, reduced, theme, onLeft]);
+  }, [scene, names, length, trail, reduced, theme, race, onLeft]);
 
   // The numbers as they were at each point, as in a replay.
   const points = useMemo(() => scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]), [scene]);
-  // A watch never measures a course exactly: a race counts up to its official distance, as in its replay.
-  const km = data.best_race?.id === run.id ? data.best_race.km : length / 1000;
-  const counted = (metres / length) * km;
+  const km = length / 1000;
   const over = metres >= length;
   const now = whereAt(points, metres);
   const window_m = trail ? 1000 : 300;
@@ -300,14 +325,14 @@ function Film({ data, run, scene, onLeft }: { data: Wrapped; run: RunItem; scene
   }, [points, length, km]);
   const where = spotName(run, data.places);
   const stats: [string, string, string][] = [
-    ["Distance", km >= 100 ? counted.toFixed(1) : counted.toFixed(2), "km"],
+    ["Distance", km >= 100 ? (metres / 1000).toFixed(1) : (metres / 1000).toFixed(2), "km"],
     [over ? "Avg pace" : "Pace", pace ? fmtPace(pace) : "–", "/km"],
     ...(trail && high !== null ? ([[over ? "Climbed" : "Height", fmtNumber(over ? climbed : high), "m"]] as [string, string, string][]) : []),
     ...(run.hr_avg ? ([[over ? "Avg HR" : "Heart rate", heart ? String(Math.round(heart)) : "–", "bpm"]] as [string, string, string][]) : []),
   ];
 
   return (
-    <div className={`${styles.best} ${styles.scene}`} style={{ "--trace": "var(--gold)" } as React.CSSProperties}>
+    <div className={`${styles.best} ${styles.scene}`} style={{ "--trace": race ? "var(--gold)" : theme.pro ? "#1f66b5" : "#4a93e6" } as React.CSSProperties}>
       <header className={styles.bestHead}>
         <h2 className={styles.h2}>{run.name}</h2>
         <p>

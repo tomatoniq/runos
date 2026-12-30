@@ -8,8 +8,11 @@ Each run's surroundings are fetched once and stored. Only a rounded box around t
 from __future__ import annotations
 
 import base64
+import logging
 import math
 import struct
+import subprocess
+import sys
 import threading
 import zlib
 from datetime import datetime, timezone
@@ -22,6 +25,7 @@ from shapely.geometry import LineString, Polygon, box
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, Athlete, RunTerrain
+from app.db.session import SessionLocal
 from app.wrapped.best_race import _client
 from app.wrapped.service import Run, load_year_activities
 from app.wrapped.tracks import encode, metres
@@ -36,7 +40,12 @@ MAX_TILES = 36
 POINTS = 1800
 MIN_KM = 10.0
 SMALL_STREAM_KM = 1.2
-MAX_TOWN_KM = 7.0  # across the course: more than this is too many buildings
+CLOSE_KM = 7.0  # across the course: up to this every street is drawn, and beyond it only the main roads
+MOST_BUILDINGS = 9000
+TALLER_THAN = (0, 4, 8, 15)  # storeys: where there are too many buildings, only the taller ones
+HILLY_M = 260.0  # between the lowest and highest ground: more than this is country worth seeing
+MIN_3D_KM = 1.0
+BUILD_TIMEOUT_S = 240
 TOWN_GRID = 150
 TOWN_MARGIN = 0.12
 TOWN_MIN_MARGIN_KM = 0.25
@@ -44,6 +53,10 @@ STREET_NAMES = 9
 STREAMS = "time,distance,latlng,altitude,heartrate"
 
 _lock = threading.Lock()
+_starting = threading.Lock()
+_building: set[UUID] = set()
+_failed: set[UUID] = set()
+log = logging.getLogger(__name__)
 
 
 def read_png(blob: bytes) -> np.ndarray:
@@ -210,16 +223,33 @@ def _storeys(tags: dict[str, str], area_m2: float) -> float:
     return 9.0 if area_m2 > 600 else 6.0
 
 
-def town(bounds: tuple[float, float, float, float], points: list[list[float | None]]) -> dict[str, Any]:
+def _building_filter(where: str) -> str | None:
+    """Which buildings to ask for: all of them, or in a city only those tall enough to stand out. None if still too many."""
+    counted = [e for e in _overpass("[out:json][timeout:60];" + "".join(f'way["building"]{_taller(n)}{where};out count;' for n in TALLER_THAN)) if e["type"] == "count"]
+    return next((_taller(n) for n, c in zip(TALLER_THAN, counted) if int(c["tags"]["total"]) <= MOST_BUILDINGS), None)
+
+
+def _taller(storeys: int) -> str:
+    if not storeys:
+        return ""
+    ones = f"[{storeys}-9]" if storeys < 10 else f"1[{storeys - 10}-9]"
+    more = "[1-9][0-9]+" if storeys < 10 else "[2-9][0-9]|1[0-9][0-9]"
+    return f'["building:levels"~"^({ones}|{more})$"]'
+
+
+def town(bounds: tuple[float, float, float, float], points: list[list[float | None]], close: bool = True) -> dict[str, Any]:
     """Streets, buildings, water and names in the box."""
     south, west, north, east = bounds
     where = f"({south},{west},{north},{east})"
+    which = _building_filter(where)
+    buildings_too = f'way["building"]{which}{where};' + (f'relation["building"]{which}{where};' if close else "") if which is not None else ""
+    streets_too = "" if close else '~"^(motorway|trunk|primary|secondary|tertiary)$"'
     found = _overpass(
         "[out:json][timeout:80];("
-        f'way["building"]{where};relation["building"]{where};way["highway"]{where};'
+        f'{buildings_too}way["highway"{streets_too}]{where};'
         f'way["railway"="rail"]{where};way["waterway"="river"]{where};'
         f'way["natural"="water"]{where};relation["natural"="water"]{where};'
-        f'node["place"~"^(quarter|neighbourhood|suburb|square)$"]["name"]{where};'
+        f'node["place"~"^({"quarter|neighbourhood|suburb|square|village|hamlet" if close else "town|suburb|village"})$"]["name"]{where};'
         ");out geom;"
     )
     area = box(west, south, east, north)
@@ -333,17 +363,21 @@ def _across_km(points: list[list[float | None]]) -> float:
 
 
 def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]:
-    """Everything round the course. Empty when it can't be shown."""
-    if not points or (not trail and _across_km(points) > MAX_TOWN_KM):
+    """Everything round the course: mountains for a trail run or a hilly one, and otherwise streets. Empty without a course."""
+    if not points:
         return {}
     track = [(p[0], p[1]) for p in points]
+    close = _across_km(points) <= CLOSE_KM
+    if not trail:
+        bounds = around(track, TOWN_MARGIN, TOWN_MIN_MARGIN_KM, 3 if close else 2)
+        # From space, a town's roofs and trees look like bumps in the ground: only the lie of the land is kept.
+        grid = heights(bounds, TOWN_GRID, 14 if close else 5)
+        trail = float(grid.max() - grid.min()) > HILLY_M
+        if not trail:
+            more = town(bounds, points, close)
     if trail:
         bounds = around(track)
         grid, more = heights(bounds), surroundings(bounds)
-    else:
-        bounds = around(track, TOWN_MARGIN, TOWN_MIN_MARGIN_KM, 3)
-        # From space, a town's roofs and trees look like bumps in the ground: only the lie of the land is kept.
-        grid, more = heights(bounds, TOWN_GRID, 14), town(bounds, points)
     low = float(grid.min())
     # Decimetres above the lowest point: finer than the data, in two bytes.
     packed = np.clip((grid - low) * 10, 0, 65535).astype("<u2")
@@ -359,21 +393,58 @@ def build_scene(points: list[list[float | None]], trail: bool) -> dict[str, Any]
     }
 
 
+def _build(athlete_id: Any, activity_id: UUID, trail: bool) -> None:
+    """Puts one together and keeps it."""
+    with SessionLocal() as db:
+        if db.get(RunTerrain, activity_id) is not None:
+            return
+        client, activity = _client(db, athlete_id), db.get(Activity, activity_id)
+        if client is None or activity is None:
+            raise ValueError("Nothing to build from.")
+        points = course(client.get_streams(str((activity.source_data or {}).get("id")), STREAMS), activity.elevation_gain_meters)
+        db.add(RunTerrain(activity_id=activity_id, data=build_scene(points, trail), fetched_at=datetime.now(timezone.utc)))
+        db.commit()
+
+
+def _start(athlete_id: Any, activity_id: UUID, trail: bool) -> None:
+    def work() -> None:
+        try:
+            # In a process of its own: a city's streets take a lot of memory for a moment, which the server shouldn't keep.
+            with _lock:  # one at a time, so as not to lean on the free services it's made from
+                subprocess.run([sys.executable, "-m", "app.wrapped.terrain", str(athlete_id), str(activity_id), "trail" if trail else "run"], check=True, timeout=BUILD_TIMEOUT_S)
+            _failed.discard(activity_id)
+        except Exception:  # whichever service it was, it's tried again when next asked for
+            log.exception("Couldn't build a 3D scene")
+            _failed.add(activity_id)
+        finally:
+            _building.discard(activity_id)
+
+    with _starting:
+        if activity_id in _building:
+            return
+        _building.add(activity_id)
+    threading.Thread(target=work, daemon=True).start()
+
+
 def load_scene(db: Session, athlete: Athlete, activity_id: UUID) -> dict[str, Any] | None:
-    """A run's surroundings and course, built the first time they're asked for. None if there's nothing to show."""
+    """A run's surroundings and course. They take a while to put together, so the first time they're asked for that's
+    set going and the answer is {"building": True}. None if there's nothing to show. Raises if it was tried and failed."""
     runs, _, _ = load_year_activities(db, athlete.id, datetime.now(timezone.utc).year)
-    run = next((r for r in runs if r.id == str(activity_id) and r.type in ("Run", "TrailRun")), None)
+    run = next((r for r in runs if r.id == str(activity_id) and r.type in ("Run", "TrailRun") and r.km >= MIN_3D_KM), None)
     if run is None:
         return None
-    with _lock:  # it takes a while: a second visitor waits for the first's
-        stored = db.get(RunTerrain, activity_id)
-        if stored is None:
-            client = _client(db, athlete.id)
-            if client is None:
-                return None
-            activity = db.get(Activity, activity_id)
-            points = course(client.get_streams(str((activity.source_data or {}).get("id")), STREAMS), activity.elevation_gain_meters)
-            stored = RunTerrain(activity_id=activity_id, data=build_scene(points, run.type == "TrailRun"), fetched_at=datetime.now(timezone.utc))
-            db.add(stored)
-            db.commit()
+    stored = db.get(RunTerrain, activity_id)
+    if stored is None:
+        if activity_id in _failed:
+            _failed.discard(activity_id)
+            raise ValueError("It couldn't be built.")
+        _start(athlete.id, activity_id, run.type == "TrailRun")
+        return {"building": True}
     return {"id": run.id, "km": run.km, **stored.data} if stored.data else None
+
+
+if __name__ == "__main__":
+    # If memory runs out, it's this that should go, not the server beside it.
+    with open("/proc/self/oom_score_adj", "w") as score:
+        score.write("900")
+    _build(UUID(sys.argv[1]), UUID(sys.argv[2]), sys.argv[3] == "trail")

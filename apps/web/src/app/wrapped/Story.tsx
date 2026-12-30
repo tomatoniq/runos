@@ -399,6 +399,7 @@ export default function Story({
           data={data}
           run={replaying}
           url={recordingUrl(replaying.id)}
+          in3d={!sharedToken && replaying.km >= 1 ? <Scene3D data={data} run={replaying} url={sceneUrl(replaying.id)} /> : undefined}
           onClose={() => setReplaying(null)}
         />
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, fmtDuration, fmtPace } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { Spot, spotName } from "./Spot";
@@ -281,7 +281,8 @@ export function getRecording(url: string): Promise<Recording | null> {
 }
 
 /** The replay of any run, over the slide it was chosen on. */
-export function ReplayPanel({ data, run, url, onClose }: { data: Wrapped; run: RunItem; url: string; onClose: () => void }) {
+export function ReplayPanel({ data, run, url, in3d, onClose }: { data: Wrapped; run: RunItem; url: string; /** The same run in 3D, if it can be shown that way. */ in3d?: React.ReactNode; onClose: () => void }) {
+  const [solid, setSolid] = useState(false);
   // The best race comes with the year, and the others are usually here by now.
   const [recording, setRecording] = useState<Recording | null | undefined>(() => (data.best_race?.id === run.id ? data.best_race : kept.get(url)));
   const [plays, setPlays] = useState(0);
@@ -298,13 +299,20 @@ export function ReplayPanel({ data, run, url, onClose }: { data: Wrapped; run: R
   const stop = (e: React.SyntheticEvent) => e.stopPropagation(); // taps in here aren't for the story
   return (
     <div ref={panel} tabIndex={-1} className={styles.replay} role="dialog" aria-label={`Replay of ${run.name}`} onClick={stop} onPointerDown={stop} onPointerUp={stop}>
-      {recording ? (
+      {solid ? (
+        <Fragment key={plays}>{in3d}</Fragment>
+      ) : recording ? (
         <Replay key={plays} data={data} best={recording} run={run} />
       ) : (
         <p className={styles.replayWait}>{recording === null ? "There's no recording of this one to play." : "Getting the recording…"}</p>
       )}
       <div className={styles.replayButtons}>
-        {recording && (
+        {in3d && (solid || recording) && (
+          <button className={styles.ghostBtn} style={{ marginRight: "auto" }} onClick={() => setSolid(!solid)}>
+            {solid ? "Flat map" : "See in 3D"}
+          </button>
+        )}
+        {(solid || recording) && (
           <button className={styles.ghostBtn} onClick={() => setPlays((n) => n + 1)}>
             Play again
           </button>

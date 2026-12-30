@@ -1,12 +1,14 @@
+import re
 import struct
 import unittest
 import zlib
 from datetime import datetime
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
-from app.wrapped.terrain import _storeys, around, biggest_trail_run, build_scene, course, read_png
+from app.wrapped.terrain import _building_filter, _storeys, _taller, around, biggest_trail_run, build_scene, course, read_png
 
 
 def png(image: np.ndarray, kinds) -> bytes:
@@ -60,9 +62,30 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(_storeys({"building": "garage", "height": "tall"}, 500), 3)
         self.assertEqual(_storeys({"building": "apartments"}, 900), 16)
 
-    def test_a_marathon_across_a_city_is_too_much_to_draw(self):
-        self.assertEqual(build_scene([[-37.8, 144.9, 0, 0, 1, 1, 0], [-37.7, 144.9, 1, 1, 1, 1, 0]], trail=False), {})
+    def test_draws_streets_in_town_and_country_in_the_hills(self):
+        points = [[-37.80, 144.9, 0, 0, 1, 1, 0], [-37.79, 144.9, 1000, 1, 1, 1, 0]]
+        flat, hilly = np.zeros((4, 4)), np.array([[0.0, 900.0]] * 2)
+        with patch("app.wrapped.terrain.town", return_value={"roads": []}) as town, patch("app.wrapped.terrain.surroundings", return_value={"streams": []}):
+            with patch("app.wrapped.terrain.heights", return_value=flat):
+                self.assertEqual(build_scene(points, trail=False)["kind"], "town")
+                self.assertTrue(town.call_args[0][2])  # close enough for every street
+                build_scene([points[0], [-37.6, 144.9, 20000, 1, 1, 1, 0]], trail=False)
+                self.assertFalse(town.call_args[0][2])
+                self.assertEqual(build_scene(points, trail=True)["kind"], "trail")
+            with patch("app.wrapped.terrain.heights", return_value=hilly):
+                self.assertEqual(build_scene(points, trail=False)["kind"], "trail")
         self.assertEqual(build_scene([], trail=True), {})
+
+    def test_a_city_gives_only_the_buildings_that_stand_out(self):
+        answer = lambda *totals: [{"type": "count", "tags": {"total": str(n)}} for n in totals]  # noqa: E731
+        with patch("app.wrapped.terrain._overpass", return_value=answer(400, 60, 7, 1)):
+            self.assertEqual(_building_filter("(1,2,3,4)"), "")
+        with patch("app.wrapped.terrain._overpass", return_value=answer(90000, 12000, 800, 90)):
+            chosen = re.search(r'~"(.*)"', _building_filter("(1,2,3,4)")).group(1)
+            self.assertEqual([n for n in (1, 7, 8, 9, 10, 25, 88) if re.fullmatch(chosen, str(n))], [8, 9, 10, 25, 88])
+        with patch("app.wrapped.terrain._overpass", return_value=answer(90000, 90000, 90000, 90000)):
+            self.assertIsNone(_building_filter("(1,2,3,4)"))
+        self.assertEqual([n for n in (9, 14, 15, 19, 20, 108) if re.fullmatch(re.search(r'~"(.*)"', _taller(15)).group(1), str(n))], [15, 19, 20, 108])
 
     def test_picks_the_longest_trail_run_of_the_year(self):
         run = lambda i, km, kind, year: SimpleNamespace(id=i, km=km, type=kind, local=datetime(year, 5, 1))  # noqa: E731

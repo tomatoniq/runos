@@ -2023,9 +2023,9 @@
 .sceneNames > span::after { content: ""; position: absolute; left: 50%; top: 16px; height: 11px; border-left: 1px solid var(--ink); opacity: 0.7; }
 .sceneNames > [data-kind="street"] { font-size: 10px; font-weight: 400; }
 .sceneRunner { width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: var(--ink); border: 2.5px solid var(--bg); }
-.sceneStart { width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--bg); border: 2px solid var(--gold); }
+.sceneStart { width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--bg); border: 2px solid var(--trace); }
 .sceneCredit { position: absolute; right: clamp(16px, 4cqw, 48px); bottom: 0; font-size: var(--t-credit); color: var(--muted); opacity: 0.8; pointer-events: none; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
-.sceneWait { margin: auto; font-size: var(--t-name); color: var(--muted); }
+.sceneWait { margin: auto; padding: 0 24px; text-align: center; text-wrap: balance; font-size: var(--t-name); color: var(--muted); }
 .bestClock > .sceneClimb { margin-left: auto; font-size: var(--t-body); color: var(--muted); font-variant-numeric: tabular-nums; }
 .profile { position: relative; height: clamp(64px, 12cqh, 110px); }
 .profile svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

@@ -279,7 +279,7 @@ export class World {
       if (ring.length < 3) continue;
       if (ring.some((p) => Math.abs(p[0]) > this.size[0] / 2 || Math.abs(p[2]) > this.size[1] / 2)) continue; // hanging over the edge
       const foot = ring.reduce((low, p) => Math.min(low, p[1]), Infinity) - 0.002;
-      const tall = (metres / 1000) * STOREYS + 0.002;
+      const tall = (metres / 1000) * STOREYS * Math.min(4, Math.max(1, this.reach / 1.5)) + 0.002; // taller still from further off
       const top = foot + tall;
       const flat = ring.map((p) => [p[0], p[2]] as [number, number]);
       const area = flat.reduce((sum, [x, y], i) => sum + x * flat[(i + 1) % flat.length][1] - flat[(i + 1) % flat.length][0] * y, 0);
