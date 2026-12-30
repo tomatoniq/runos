@@ -2,9 +2,9 @@
 
 import { geoBounds, geoCentroid, geoDistance, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from "d3-geo";
 import { feature } from "topojson-client";
-import type { GeometryCollection, Topology } from "topojson-specification";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { info } from "./Details";
+import { countriesOf, type World } from "./borders";
 import { Flag, FlagRow } from "./Flag";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
 import { COUNTRIES, countryAt, countryFeatureAt, type Country, type CountryInfo } from "./geo";
@@ -28,9 +28,9 @@ let detail: Promise<DetailedCountry[]> | null = null;
 export function loadDetailedCountries() {
   detail ??= (async () => {
     const mod = await import("world-atlas/countries-50m.json");
-    const topo = (mod.default ?? mod) as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>;
+    const topo = (mod.default ?? mod) as unknown as World;
     const list: DetailedCountry[] = [];
-    for (const geometry of topo.objects.countries.geometries) {
+    for (const geometry of countriesOf(topo)) {
       if (list.length % 8 === 0) await new Promise((r) => setTimeout(r, 0));
       const f = feature(topo, geometry) as unknown as Country;
       const centroid = geoCentroid(f) as [number, number];

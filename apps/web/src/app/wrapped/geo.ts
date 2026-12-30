@@ -1,18 +1,17 @@
 "use client";
 
 import { geoBounds, geoContains, geoDistance } from "d3-geo";
-import type { Feature, FeatureCollection, Geometry } from "geojson";
+import type { Feature, Geometry } from "geojson";
 import countryCodes from "i18n-iso-countries";
 import { feature } from "topojson-client";
-import type { GeometryCollection, Topology } from "topojson-specification";
 import worldData from "world-atlas/countries-110m.json";
+import { countriesOf, type World } from "./borders";
 
 export type Country = Feature<Geometry, { name: string }>;
 export type CountryInfo = { name: string; code: string | null };
 
-const world = worldData as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>;
-export const COUNTRIES = (feature(world, world.objects.countries) as FeatureCollection<Geometry, { name: string }>)
-  .features as Country[];
+const world = worldData as unknown as World;
+export const COUNTRIES: Country[] = countriesOf(world).map((c) => feature(world, c) as unknown as Country);
 
 // Map regions without an ISO number in the map data.
 const CODE_BY_NAME: Record<string, string> = { Kosovo: "XK" };
