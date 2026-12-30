@@ -18,7 +18,7 @@ from app.intervals.activity_sync import IntervalsActivitySyncError, sync_interva
 from app.wrapped.locations import fetch_missing_locations
 from app.wrapped.water import start_water_fetch, water_near
 from app.wrapped.share import get_share, hidden_parts, public_payload, save_share, without_heart_rate
-from app.welcome import importing
+from app.welcome import garmin, importing
 from app.wrapped.resync import is_running, resync_status, start_resync
 from app.wrapped.service import (
     Run,
@@ -283,6 +283,9 @@ def refresh(db: Session = Depends(get_db), user: User = Depends(get_current_user
         .first()
     )
     if connection is None:
+        if garmin.has_any(db, athlete_id):
+            garmin.finish(athlete_id)  # anything still to be worked out
+            return {"status": "own_file", "inserted": 0, "updated": 0}
         return {"status": "not_connected", "inserted": 0, "updated": 0}
     if is_running(athlete_id) or importing.is_running(athlete_id):
         return {"status": "resyncing", "inserted": 0, "updated": 0}

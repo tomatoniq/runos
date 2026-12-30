@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, LargeBinary, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -521,7 +521,19 @@ class AthleteSettings(Base):
     )
     intensity_by: Mapped[str | None] = mapped_column(String(10), nullable=True)  # "power" or "pace"; none: whichever there is
     threshold_pace_s: Mapped[int | None] = mapped_column(Integer, nullable=True)  # seconds per km; none: worked out from races
+    easy_to: Mapped[int | None] = mapped_column(Integer, nullable=True)  # where easy ends, in watts or seconds per km as above; none: a usual share of threshold
     welcomed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RunReadings(Base):
+    """A run's readings, compressed, when it came from somebody's own file (see app/welcome/garmin.py)."""
+
+    __tablename__ = "run_readings"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
 class PowerThreshold(Base):

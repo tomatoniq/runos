@@ -14,7 +14,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, Athlete, IntervalsConnection, RaceRecording
+from app.db.models import Activity, Athlete, IntervalsConnection, RaceRecording, RunReadings
 from app.intervals.client import IntervalsAPIError, IntervalsClient
 from app.intervals.service import client_for
 from app.wrapped.service import Run, load_year_activities, race_category
@@ -123,11 +123,21 @@ def _client(db: Session, athlete_id: Any) -> IntervalsClient | None:
     return client_for(connection) if connection else None
 
 
-def _fetch(db: Session, client: IntervalsClient, activity: Activity, run: Run) -> dict[str, Any]:
+def readings(db: Session, client: IntervalsClient | None, activity: Activity, types: str) -> dict[str, list]:
+    """From here if they're kept, and otherwise from Intervals."""
+    from app.welcome.garmin import readings_of
+
+    kept = readings_of(db, activity.id)
+    if kept is not None or client is None:
+        return kept or {}
+    return client.get_streams(str((activity.source_data or {}).get("id")), types)
+
+
+def _fetch(db: Session, client: IntervalsClient | None, activity: Activity, run: Run) -> dict[str, Any]:
     """Gets a run's recording and keeps it. Raises when Intervals can't be reached, so it's tried again."""
     data: dict[str, Any] = {}
     try:
-        streams = client.get_streams(str((activity.source_data or {}).get("id")), STREAMS)
+        streams = readings(db, client, activity, STREAMS)
         data = condense(streams, *_official(run))
     except IntervalsAPIError as exc:
         if exc.status_code not in (404, 422):
@@ -144,8 +154,9 @@ def fetch_missing_recordings(db: Session, athlete: Athlete, time_budget_s: float
     stored = {i for (i,) in db.query(RaceRecording.activity_id).filter(RaceRecording.activity_id.in_(races))}
     missing = sorted((i for i in races if i not in stored), key=lambda i: races[i].local, reverse=True)
     client = _client(db, athlete.id) if missing else None
-    if client is None:
-        return 0
+    if client is None:  # only those that need nobody's help
+        own = {i for (i,) in db.query(RunReadings.activity_id).filter(RunReadings.activity_id.in_(missing))}
+        missing = [i for i in missing if i in own]
     began, fetched = time.monotonic(), 0
     for activity_id in missing:
         if time.monotonic() - began > time_budget_s:
@@ -166,7 +177,7 @@ def load_recording(db: Session, athlete_id: Any, activity_id: UUID, *, year: int
         return None
     stored = db.get(RaceRecording, activity_id)
     data = stored.data if stored else {}
-    if stored is None and fetch and (client := _client(db, athlete_id)):
+    if stored is None and fetch and ((client := _client(db, athlete_id)) or db.get(RunReadings, activity_id)):
         data = _fetch(db, client, db.get(Activity, activity_id), run)
     if not data:
         return None

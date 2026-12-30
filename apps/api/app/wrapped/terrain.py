@@ -28,9 +28,9 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import linemerge
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, Athlete, RunTerrain
+from app.db.models import Activity, Athlete, RunReadings, RunTerrain
 from app.db.session import SessionLocal
-from app.wrapped.best_race import _client
+from app.wrapped.best_race import _client, readings
 from app.wrapped.cities import CALLED, CREDITS, along_streets, city_in, sizes, surveyed
 from app.wrapped.service import Run, load_year_activities
 from app.wrapped.tracks import encode, metres
@@ -708,11 +708,11 @@ def _build(athlete_id: Any, activity_id: UUID, trail: bool) -> None:
         if stored is not None and not _out_of_date(stored.data):
             return
         client, activity = _client(db, athlete_id), db.get(Activity, activity_id)
-        if client is None or activity is None:
+        if activity is None or client is None and db.get(RunReadings, activity_id) is None:
             raise ValueError("Nothing to build from.")
         points = stored.data["points"] if stored is not None else []
         if not points or points[-1][2] >= LONG_M and len(points) <= POINTS:
-            points = course(client.get_streams(str((activity.source_data or {}).get("id")), STREAMS), activity.elevation_gain_meters, trail)
+            points = course(readings(db, client, activity, STREAMS), activity.elevation_gain_meters, trail)
         db.merge(RunTerrain(activity_id=activity_id, data=build_scene(points, trail), fetched_at=datetime.now(timezone.utc)))
         db.commit()
 

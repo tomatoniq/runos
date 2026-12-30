@@ -23,7 +23,7 @@ from app.intervals.activity_sync import withheld
 from app.intervals.client import IntervalsAPIError, SITE_URL
 from app.intervals.routes import _current_athlete
 from app.intervals.service import client_for
-from app.welcome import importing
+from app.welcome import garmin, importing
 from app.wrapped.intensity import threshold_speed
 from app.wrapped.service import RACE_CATEGORIES, RUN_TYPES, Run, load_year_activities, race_category
 
@@ -66,6 +66,7 @@ def state(db: Session = Depends(get_db), user: User = Depends(get_current_user))
         "name": athlete.display_name,
         "timezone": athlete.timezone,
         "connect": {"open": oauth.configured(), "connected": connection is not None},
+        "own_file": garmin.has_any(db, athlete.id),
         "import": job,
         "progress": done,
         "finished": bool(settings and settings.welcomed_at),
@@ -187,7 +188,38 @@ def races(check: bool = False, db: Session = Depends(get_db), user: User = Depen
     maybe = might_be_races(runs, since)
     wanted = [UUID(r.id) for r in marked + maybe]
     ids = {str(i): external for i, external in db.query(Activity.id, Activity.external_id).filter(Activity.id.in_(wanted))}
-    return {"marked": [_shown(r, ids) for r in marked], "maybe": [_shown(r, ids) for r in maybe], "changed": changed}
+    mine = connection_free(db, athlete.id)
+    return {
+        "marked": [_shown(r, ids) for r in marked],
+        "maybe": [_shown(r, ids) for r in maybe],
+        "changed": changed,
+        # Without Intervals they're ticked here, so every run has to be there to be found.
+        "all": [{**_shown(r, {}), "url": None} for r in sorted(runs, key=lambda r: r.local, reverse=True)] if mine else None,
+    }
+
+
+def connection_free(db: Session, athlete_id: UUID) -> bool:
+    return _connection(db, athlete_id) is None and garmin.has_any(db, athlete_id)
+
+
+@router.post("/garmin")
+def from_garmin(batch: garmin.Batch, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Some of the activities in somebody's own Garmin file. Sent a few at a time, and the same ones twice do no harm."""
+    return {"added": garmin.take(db, _current_athlete(db, user).id, batch.activities)}
+
+
+class Races(BaseModel):
+    ids: list[UUID] = Field(max_length=3000)
+
+
+@router.put("/races")
+def choose_races(chosen: Races, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    athlete = _current_athlete(db, user)
+    if not connection_free(db, athlete.id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Your races come from Intervals.icu, so mark them there.")
+    changed = garmin.mark_races(db, athlete.id, set(chosen.ids))
+    garmin.finish(athlete.id)
+    return {"changed": changed}
 
 
 def _latest(db: Session, athlete_id: UUID, field: str) -> float | None:
@@ -224,6 +256,7 @@ def effort(db: Session = Depends(get_db), user: User = Depends(get_current_user)
             "races_s": round(1000 / speed) if speed else None,
             "intervals_s": round(1000 / set_pace) if set_pace else None,
         },
+        "easy_to": settings.easy_to if settings else None,
         "by": (settings.intensity_by if settings else None) or ("power" if has_power else "pace"),
     }
 
@@ -232,13 +265,14 @@ class Effort(BaseModel):
     by: Literal["power", "pace"]
     ftp: int | None = Field(default=None, ge=80, le=600)
     pace_s: int | None = Field(default=None, ge=150, le=600)
+    easy_to: int | None = Field(default=None, ge=60, le=900)  # watts, or seconds per km
 
 
 @router.put("/effort")
 def save_effort(choice: Effort, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     athlete = _current_athlete(db, user)
     settings = _settings(db, athlete.id)
-    settings.intensity_by = choice.by
+    settings.intensity_by, settings.easy_to = choice.by, choice.easy_to
     if choice.by == "pace":
         settings.threshold_pace_s = choice.pace_s
     elif choice.ftp:

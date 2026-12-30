@@ -22,6 +22,7 @@ export default function Privacy() {
       <ul>
         <li>Your email address, your password in a form nobody can read back, and the name you give us.</li>
         <li>Your activities from Intervals.icu, once you connect it: dates, names, distances, times, heart rate, pace, power and routes. We ask only to read them.</li>
+        <li>Or, if you bring in your own Garmin file instead, the same details from the activities in it, along with each run&apos;s second-by-second readings. The file is opened on your own device, and nothing else in it, like your sleep, is sent to us.</li>
         <li>What we work out from those, like your races, weather and maps.</li>
       </ul>
 

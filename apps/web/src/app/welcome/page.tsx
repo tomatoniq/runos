@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Logo from "@/app/Logo";
 import Mark from "@/app/Mark";
+import { bringIn, type Going } from "./garmin";
 import { WATCHES } from "./watches";
 import styles from "./welcome.module.css";
 
@@ -12,20 +13,23 @@ type State = {
   connect: { open: boolean; connected: boolean };
   import: { status: "running" | "done" | "error"; stage: string; months_done: number; months_total: number; error: string | null } | null;
   progress: { activities: number; runs: number; routes: number; details: number };
+  own_file: boolean; // some came from their own Garmin file
   finished: boolean;
 };
 type Source = { runs: number; others: number; from_strava: number; years: { year: number; runs: number }[]; sources: string[]; oldest: string | null; steady_s: number };
 type RaceRow = { id: string; name: string; date: string; km: number; time_s: number; url: string | null };
-type Races = { marked: RaceRow[]; maybe: RaceRow[]; changed: number };
+type Races = { marked: RaceRow[]; maybe: RaceRow[]; changed: number; all: RaceRow[] | null };
 type EffortInfo = {
   runs: number;
   power: { runs: number; enough: boolean; ftp: number | null; estimate: number | null; dated: boolean };
   pace: { own_s: number | null; races_s: number | null; intervals_s: number | null };
+  easy_to: number | null;
   by: "power" | "pace";
 };
 
 const STEPS = ["You", "Watch", "Connect", "Runs", "Races", "Effort", "Ready"] as const;
-type Step = (typeof STEPS)[number];
+const FILE_STEPS = ["You", "Watch", "File", "Races", "Effort", "Ready"] as const; // with their own Garmin file, and no Intervals.icu
+type Step = (typeof STEPS)[number] | "File";
 const KEPT = "treximos-welcome";
 const SETTLED_S = 90; // with nothing new for this long, that's probably all of them
 
@@ -59,7 +63,8 @@ const CAME_BACK: Record<string, string> = {
 
 /** Where somebody is, from what they've done. Before they're connected, only this browser knows. */
 function stepFor(state: State, kept: string | null): Step {
-  if (!state.connect.connected) return kept === "Watch" || kept === "Connect" ? kept : "You";
+  if (!state.connect.connected && !state.own_file) return kept === "Watch" || kept === "Connect" || kept === "File" ? kept : "You";
+  if (!state.connect.connected && kept === "File") return kept;
   if (!state.import && !state.progress.activities) return "Runs";
   return kept === "Effort" || kept === "Ready" ? kept : "Races";
 }
@@ -108,7 +113,8 @@ export default function Welcome() {
     return () => window.clearInterval(timer);
   }, [running, load]);
 
-  const at = STEPS.indexOf(step);
+  const steps: readonly Step[] = step === "File" || (state?.own_file && !state.connect.connected) ? FILE_STEPS : STEPS;
+  const at = steps.indexOf(step);
   if (!state)
     return (
       <main className={styles.page}>
@@ -123,10 +129,10 @@ export default function Welcome() {
           <Mark size={22} /> <Logo />
         </span>
         <span className={styles.where}>
-          Step {at + 1} of {STEPS.length}
+          Step {at + 1} of {steps.length}
         </span>
         <ol className={styles.steps} aria-hidden>
-          {STEPS.map((name, i) => (
+          {steps.map((name, i) => (
             <li key={name} data-done={i < at || undefined} data-on={i === at || undefined} />
           ))}
         </ol>
@@ -136,6 +142,7 @@ export default function Welcome() {
         {step === "Watch" && <WatchStep {...shared} />}
         {step === "Connect" && <Connect {...shared} />}
         {step === "Runs" && <Runs {...shared} />}
+        {step === "File" && <OwnFile {...shared} />}
         {step === "Races" && <RacesStep {...shared} />}
         {step === "Effort" && <Effort {...shared} />}
         {step === "Ready" && <Ready {...shared} />}
@@ -229,6 +236,16 @@ function WatchStep({ go, top }: StepProps) {
                 ))}
               </ul>
             </>
+          )}
+          {watch.key === "garmin" && (
+            <div className={styles.note}>
+              <p>
+                <b>Rather not use Intervals.icu?</b> You can bring in the file Garmin gives you with all your data. New runs won&apos;t arrive by themselves, so you&apos;d bring in a newer file now and then.
+              </p>
+              <button className={styles.link} onClick={() => go("File")}>
+                Use my Garmin file
+              </button>
+            </div>
           )}
           {watch.key !== "strava" && (
             <p className={styles.note}>
@@ -367,6 +384,179 @@ function Runs({ state, go, load, setProblem, top }: StepProps) {
   );
 }
 
+/** Their own Garmin file, read here on their device. */
+function OwnFile({ state, go, load, setProblem, top }: StepProps) {
+  const [going, setGoing] = useState<Going | null>(null);
+  const [busy, setBusy] = useState(false);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+  // Leaving the page would stop it half way.
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
+  const read = async (file: File) => {
+    setProblem("");
+    setGoing(null);
+    setBusy(true);
+    try {
+      const send = async (activities: unknown[]) => {
+        for (let attempt = 1; ; attempt++) {
+          try {
+            return (await ask<{ added: number }>("/api/welcome/garmin", "POST", { activities })).added;
+          } catch (e) {
+            if (attempt === 4) throw Object.assign(new Error(sentence(e)), { name: "Sending" });
+            await new Promise((r) => setTimeout(r, attempt * 3000));
+          }
+        }
+      };
+      const done = await bringIn(file, send, setGoing, () => gone.current);
+      if (!done.runs && !done.others) setProblem("There weren't any activities in that file. It should be the one from Garmin's email, as it came.");
+      await load();
+    } catch (e) {
+      const why = e instanceof Error ? e : null;
+      setProblem(why?.name === "Sending" ? `${why.message} What's in so far is kept, so choose the same file to carry on.` : "That doesn't look like Garmin's file. It should be the .zip from their email, as it came.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Title top={top}>Bring in your Garmin file</Title>
+      <div className={styles.how}>
+        <ol>
+          <li>
+            Go to{" "}
+            <a href="https://www.garmin.com/account/datamanagement/exportdata/" target="_blank" rel="noreferrer">
+              Garmin&apos;s Export Your Data page ↗
+            </a>{" "}
+            and ask for your data.
+          </li>
+          <li>Garmin emails you a link, often within a day or two, though it can take longer. Download the file, and leave it zipped.</li>
+          <li>Come back here and choose it. A computer is easiest, as it can be very big.</li>
+        </ol>
+      </div>
+      <p className={styles.small}>It&apos;s opened here, on your own device. Only your activities are sent to us. Everything else Garmin put in it, like your sleep, is never opened.</p>
+      <label className={styles.file} data-off={busy || undefined}>
+        <input
+          type="file"
+          accept=".zip,application/zip"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) read(file);
+          }}
+        />
+        {busy ? "Reading it…" : going || state.own_file ? "Choose another file" : "Choose the file"}
+      </label>
+      {going && (
+        <>
+          <p className={styles.big}>
+            <strong>{going.runs.toLocaleString("en-GB")}</strong> {going.runs === 1 ? "run" : "runs"} found
+          </p>
+          <div className={styles.bar}>
+            <i style={{ "--share": busy ? going.looked / Math.max(1, going.of) : 1 } as React.CSSProperties} />
+          </div>
+          <p className={styles.status} role="status">
+            {busy ? "Keep this page open while it's read." : `${count(going.added, "new activity", "new activities")} added${going.others ? `, with ${going.others.toLocaleString("en-GB")} of them other training` : ""}.`}
+          </p>
+        </>
+      )}
+      <div className={styles.buttons}>
+        <button className={styles.back} onClick={() => go("Watch")} disabled={busy}>
+          Back
+        </button>
+        <button className={styles.go} onClick={() => go("Races")} disabled={busy || !state.progress.runs}>
+          Next
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Which runs were races, ticked here: for runs that came from a file. */
+function PickRaces({ races, go, setProblem, top }: Pick<StepProps, "go" | "setProblem" | "top"> & { races: Races & { all: RaceRow[] } }) {
+  const [picked, setPicked] = useState(() => new Set(races.marked.map((r) => r.id)));
+  const [find, setFind] = useState("");
+  const [shown, setShown] = useState(30);
+  const [busy, setBusy] = useState(false);
+  const flip = (id: string) =>
+    setPicked((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = races.all.filter((r) => {
+    const text = `${r.name} ${day(r.date)} ${r.km} km`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  const save = async () => {
+    setBusy(true);
+    try {
+      await ask("/api/welcome/races", "PUT", { ids: [...picked] });
+      go("Effort");
+    } catch (e) {
+      setProblem(sentence(e));
+      setBusy(false);
+    }
+  };
+  const row = (r: RaceRow) => (
+    <li key={r.id} data-marked={picked.has(r.id) || undefined}>
+      <label>
+        <input type="checkbox" checked={picked.has(r.id)} onChange={() => flip(r.id)} />
+        <span>
+          <b>{r.name}</b>
+          <small>
+            {day(r.date)} · {r.km} km · {clock(r.time_s)}
+          </small>
+        </span>
+      </label>
+    </li>
+  );
+  return (
+    <>
+      <Title top={top}>Which of these were races?</Title>
+      <p>Tick your races, and we&apos;ll work out your personal bests from them. You can come back and change this.</p>
+      {races.maybe.length > 0 && (
+        <>
+          <h2>These look like they might be</h2>
+          <ul className={styles.races}>{races.maybe.map(row)}</ul>
+        </>
+      )}
+      <h2>All your runs</h2>
+      <label className={styles.field} style={{ marginTop: 0 }}>
+        <input type="search" placeholder="Find by name, date or distance" aria-label="Find a run" value={find} onChange={(e) => (setFind(e.target.value), setShown(30))} />
+      </label>
+      <ul className={styles.races} style={{ marginTop: 12 }}>
+        {found.slice(0, shown).map(row)}
+      </ul>
+      {!found.length && <p className={styles.small}>No runs match that.</p>}
+      {found.length > shown && (
+        <button className={styles.link} style={{ marginTop: 12 }} onClick={() => setShown(shown + 60)}>
+          Show more
+        </button>
+      )}
+      <div className={`${styles.buttons} ${styles.stays}`}>
+        <button className={styles.back} onClick={() => go("File")}>
+          Back
+        </button>
+        <button className={styles.go} onClick={save} disabled={busy}>
+          {picked.size ? `Save ${count(picked.size, "race")}` : "I haven't raced"}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** How the import is going, along the bottom while they get on with the rest. */
 function Coming({ state, load, setProblem }: Pick<StepProps, "state" | "load" | "setProblem">) {
   const { import: job, progress } = state;
@@ -422,6 +612,7 @@ function RacesStep({ state, go, setProblem, top }: StepProps) {
       setBusy(false);
     }
   };
+  if (races?.all) return <PickRaces races={{ ...races, all: races.all }} go={go} setProblem={setProblem} top={top} />;
   return (
     <>
       <Title top={top}>Which of these were races?</Title>
@@ -503,6 +694,7 @@ function Effort({ go, setProblem, top }: StepProps) {
   const [by, setBy] = useState<"power" | "pace">("pace");
   const [ftp, setFtp] = useState("");
   const [pace, setPace] = useState("");
+  const [easy, setEasy] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     ask<EffortInfo>("/api/welcome/effort")
@@ -510,6 +702,7 @@ function Effort({ go, setProblem, top }: StepProps) {
         setInfo(e);
         setBy(e.by);
         setFtp(String(e.power.ftp ?? e.power.estimate ?? ""));
+        setEasy(e.easy_to ? (e.by === "power" ? String(e.easy_to) : paceText(e.easy_to)) : "");
         setPace(paceText(e.pace.own_s ?? (e.pace.races_s ? null : e.pace.intervals_s)));
       })
       .catch((e) => setProblem(sentence(e)));
@@ -525,11 +718,17 @@ function Effort({ go, setProblem, top }: StepProps) {
   const watts = /^\d+$/.test(ftp.trim()) ? Number(ftp) : null;
   const seconds = paceSeconds(pace);
   const good = by === "power" ? power.dated || (watts !== null && watts >= 80 && watts <= 600) : pace.trim() ? seconds !== null && seconds >= 150 && seconds <= 600 : !!paces.races_s;
+  // Where easy ends: empty is a usual share of the threshold.
+  const limit = by === "power" ? (power.dated ? power.ftp : watts) : (seconds ?? paces.races_s);
+  const usual = limit ? Math.round(by === "power" ? limit * 0.9 : limit / 0.877) : null;
+  const ends = !easy.trim() ? null : by === "power" ? (/^\d+$/.test(easy.trim()) ? Number(easy) : NaN) : (paceSeconds(easy) ?? NaN);
+  const fine = ends === null || (limit !== null && (by === "power" ? ends >= limit * 0.5 && ends < limit : ends > limit && ends <= limit * 2));
+  const show = (v: number | null) => (v === null ? "" : by === "power" ? `${v} W` : `${paceText(v)} /km`);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await ask("/api/welcome/effort", "PUT", { by, ...(by === "power" ? { ftp: power.dated ? null : watts } : { pace_s: seconds }) });
+      await ask("/api/welcome/effort", "PUT", { by, easy_to: ends, ...(by === "power" ? { ftp: power.dated ? null : watts } : { pace_s: seconds }) });
       go("Ready");
     } catch (error) {
       setProblem(sentence(error));
@@ -542,12 +741,12 @@ function Effort({ go, setProblem, top }: StepProps) {
       <p>We split your running into easy, moderate and hard. For that we need the hardest effort you could hold for about an hour, called your threshold.</p>
       <div className={styles.choices} role="radiogroup" aria-label="Measure effort by">
         <label data-on={by === "power" || undefined} data-off={!power.runs || undefined}>
-          <input type="radio" name="by" checked={by === "power"} disabled={!power.runs} onChange={() => setBy("power")} />
+          <input type="radio" name="by" checked={by === "power"} disabled={!power.runs} onChange={() => (setBy("power"), setEasy(""))} />
           <b>Power</b>
           <small>{power.runs ? `${power.runs === info.runs ? "All" : count(power.runs, "run")}${power.runs === info.runs ? " your runs have it" : power.runs === 1 ? " has it" : " have it"}. The best measure if your watch records it.` : "None of your runs have it, so go by pace."}</small>
         </label>
         <label data-on={by === "pace" || undefined}>
-          <input type="radio" name="by" checked={by === "pace"} onChange={() => setBy("pace")} />
+          <input type="radio" name="by" checked={by === "pace"} onChange={() => (setBy("pace"), setEasy(""))} />
           <b>Pace</b>
           <small>Works with any watch. Hills make it less exact.</small>
         </label>
@@ -576,11 +775,29 @@ function Effort({ go, setProblem, top }: StepProps) {
           </small>
         </label>
       )}
+      <label className={styles.field}>
+        Where your easy running ends
+        <input inputMode={by === "power" ? "numeric" : "text"} placeholder={usual ? show(usual) : ""} value={easy} onChange={(e) => setEasy(e.target.value)} maxLength={5} aria-describedby="easy-help" />
+        <small id="easy-help">{fine ? `The top of your zone 2, if you know it. Leave it empty to use ${usual ? `the usual ${show(usual)}` : "the usual share of your threshold"}.` : by === "power" ? "This has to be below your FTP." : "This has to be slower than your threshold pace."}</small>
+      </label>
+      {limit && fine && (
+        <ul className={styles.zones} aria-label="Your zones">
+          <li>
+            <b>Easy</b> {by === "power" ? "up to" : "slower than"} {show(ends ?? usual)}
+          </li>
+          <li>
+            <b>Moderate</b> {show(ends ?? usual)} to {show(limit)}
+          </li>
+          <li>
+            <b>Hard</b> {by === "power" ? "above" : "faster than"} {show(limit)}
+          </li>
+        </ul>
+      )}
       <div className={styles.buttons}>
         <button type="button" className={styles.back} onClick={() => go("Races")}>
           Back
         </button>
-        <button className={styles.go} disabled={busy || !good}>
+        <button className={styles.go} disabled={busy || !good || !fine}>
           Next
         </button>
       </div>

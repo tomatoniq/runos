@@ -158,23 +158,23 @@ def _top_of_easy(tops: Any, threshold: float | None) -> int | None:
     return round(100 * tops[1] / threshold)
 
 
-def split_speeds(bins: dict[str, int] | None, threshold: float | None) -> Split | None:
+def split_speeds(bins: dict[str, int] | None, threshold: float | None, easy: float | None = None) -> Split | None:
     if not bins or not threshold:
         return None
     split: Split = [0.0, 0.0, 0.0]
     for key, secs in bins.items():
         speed = (int(key) + 0.5) * BIN_MS
-        split[0 if speed < threshold * EASY_PACE else 1 if speed < threshold else 2] += secs
+        split[0 if speed < (easy or threshold * EASY_PACE) else 1 if speed < threshold else 2] += secs
     return split
 
 
-def split_watts(bins: dict[str, int] | None, threshold: int | None) -> Split | None:
+def split_watts(bins: dict[str, int] | None, threshold: int | None, easy: int | None = None) -> Split | None:
     if not bins or not threshold:
         return None
     split: Split = [0.0, 0.0, 0.0]
     for key, secs in bins.items():
         watts = int(key)
-        split[0 if watts <= threshold * EASY_POWER else 1 if watts <= threshold else 2] += secs
+        split[0 if watts <= (easy or threshold * EASY_POWER) else 1 if watts <= threshold else 2] += secs
     return split
 
 
@@ -205,9 +205,12 @@ def intensity_summary(
     power_thresholds: list[tuple[date, int]] | None = None,
     pace: int | None = None,
     chosen: str | None = None,
+    easy_to: int | None = None,
 ) -> list[dict[str, Any]]:
     """One entry per measure that has enough runs this year. ``pace`` is a threshold pace set by hand (seconds per km), and
-    ``chosen`` the measure to go by."""
+    ``chosen`` the measure to go by, and ``easy_to`` where easy ends on that one (watts, or seconds per km)."""
+    easy_watts = easy_to if chosen == "power" else None
+    easy_speed = 1000 / easy_to if easy_to and chosen == "pace" else None
 
     def year_of(which: int) -> dict[str, dict[str, Any]]:
         runs = sorted((r for r in runs_all if r.local.year == which), key=lambda r: r.local)
@@ -222,26 +225,26 @@ def intensity_summary(
                 "hr": (split_zones(s.get("icu_hr_zone_times"), s.get("icu_hr_zones"), s.get("lthr")), s.get("lthr")),
                 # Power zones are percentages of FTP.
                 "power": (split_zones(s.get("icu_zone_times"), s.get("icu_power_zones"), 100), s.get("icu_ftp")),
-                "pace": (split_speeds(speeds.get(run.id), speed), round(1000 / speed) if speed else None),
+                "pace": (split_speeds(speeds.get(run.id), speed, easy_speed), round(1000 / speed) if speed else None),
             }
             # Where easy ends, as a percentage of threshold.
-            easy_to = {
+            ends = {
                 "hr": _top_of_easy(s.get("icu_hr_zones"), s.get("lthr")),
                 "power": _top_of_easy(s.get("icu_power_zones"), 100),
-                "pace": round(EASY_PACE * 100),
+                "pace": round(100 * easy_speed / speed) if easy_speed and speed else round(EASY_PACE * 100),
             }
             watts = manual_threshold(run.local.date(), power_thresholds or [])
-            recounted = split_watts((powers or {}).get(run.id), watts)
+            recounted = split_watts((powers or {}).get(run.id), watts, easy_watts)
             if recounted:
                 splits["power"] = (recounted, watts)
-                easy_to["power"] = round(EASY_POWER * 100)
+                ends["power"] = round(100 * easy_watts / watts) if easy_watts and watts else round(EASY_POWER * 100)
                 found["power"]["manual"] = True
             for key, (split, threshold) in splits.items():
                 if split is None:
                     continue
                 entry = found[key]
                 entry["runs"] += 1
-                entry["easy_to"] = easy_to[key] or entry["easy_to"]
+                entry["easy_to"] = ends[key] or entry["easy_to"]
                 if threshold and threshold not in entry["threshold"][-1:]:
                     entry["threshold"].append(threshold)
                 for i in range(3):
@@ -288,5 +291,5 @@ def load_intensity(db: Session, year: int, runs_all: list[Run]) -> list[dict[str
     ]
     whose = db.query(Activity.athlete_id).filter(Activity.id.in_(ids[:1])).scalar()
     settings = db.get(AthleteSettings, whose) if whose else None
-    pace, chosen = (settings.threshold_pace_s, settings.intensity_by) if settings else (None, None)
-    return intensity_summary(year, runs_all, sources, speeds, powers, thresholds, pace, chosen)
+    pace, chosen, easy_to = (settings.threshold_pace_s, settings.intensity_by, settings.easy_to) if settings else (None, None, None)
+    return intensity_summary(year, runs_all, sources, speeds, powers, thresholds, pace, chosen, easy_to)

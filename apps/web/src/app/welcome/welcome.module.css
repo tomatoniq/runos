@@ -64,6 +64,18 @@
 .races small { color: var(--muted); font-size: 14px; }
 .races a { flex: none; padding: 8px 0 8px 8px; color: var(--ink); font-weight: 600; }
 
+.file { position: relative; display: block; padding: 18px; border: 2px dashed var(--line); border-radius: 10px; background: var(--card); font-weight: 700; text-align: center; cursor: pointer; }
+.file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.file:has(input:focus-visible) { outline: 2px solid var(--run); outline-offset: 2px; }
+.file[data-off] { opacity: 0.6; cursor: default; }
+.how a { color: inherit; }
+.races label { flex: 1; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.races input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--gold); }
+.stays { position: sticky; bottom: 0; margin-inline: -4px; padding: 12px 4px; background: linear-gradient(#0000, var(--bg) 30%); }
+.card .zones { display: grid; gap: 4px; margin-top: 16px; padding: 12px 16px; border-radius: 10px; background: var(--card); list-style: none; font-variant-numeric: tabular-nums; }
+.zones li { margin: 0; }
+.zones b { display: inline-block; width: 90px; }
+
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .choices label { position: relative; display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
 .choices [data-on] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }

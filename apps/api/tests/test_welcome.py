@@ -21,6 +21,7 @@ from app.intervals.client import IntervalsAPIError, IntervalsClient  # noqa: E40
 from app.intervals.security import decrypt_api_key, encrypt_api_key  # noqa: E402
 from app.welcome import importing, routes  # noqa: E402
 from app.welcome.places import nearest  # noqa: E402
+from app.wrapped.intensity import split_speeds, split_watts  # noqa: E402
 from main import app  # noqa: E402
 
 YEAR = datetime.now(timezone.utc).year
@@ -204,6 +205,41 @@ class WelcomeTests(unittest.TestCase):
         self.assertTrue(self.client.put("/welcome/effort", json={"by": "power", "ftp": 280}).json()["power"]["dated"])
         self.assertEqual({t.watts for t in self.db.query(PowerThreshold)}, {305, 320})
         self.assertEqual(self.client.put("/welcome/effort", json={"by": "power", "ftp": 5000}).status_code, 422)
+
+    def test_a_garmin_file_needs_nobody_else(self):
+        n = 400
+        def run(day, name, pace=300):  # noqa: E306
+            speed = 1000 / pace
+            r = {"time": [i * 3 for i in range(n)], "distance": [i * 3 * speed for i in range(n)], "lat": [-37.8 + i * 9e-5 for i in range(n)], "lng": [144.9] * n, "altitude": [10.0] * n,
+                 "heartrate": [150] * n, "speed": [speed] * n, "watts": [None] * n}  # fmt: skip
+            return {"start": f"{YEAR}-02-{day:02}T21:00:00Z", "offset_s": 39600, "kind": "Run", "name": name, "metres": n * 3 * speed, "moving_s": n * 3, "elapsed_s": n * 3, "readings": r}
+
+        sent = {"activities": [run(1, "Easy"), run(3, "Park race", 240), {**run(5, "Weights"), "kind": "WeightTraining", "readings": None}]}
+        self.assertEqual(self.client.post("/welcome/garmin", json=sent).json(), {"added": 3})
+        self.assertEqual(self.client.post("/welcome/garmin", json=sent).json(), {"added": 0})
+        self.assertEqual(self.client.get("/welcome").json()["progress"], {"activities": 3, "runs": 2, "routes": 2, "details": 2})
+        shown = self.client.get("/welcome/races").json()
+        self.assertEqual([(r["name"], r["date"]) for r in shown["all"]], [("Park race", f"{YEAR}-02-04"), ("Easy", f"{YEAR}-02-02")])  # by the date where they were
+        with patch("app.welcome.garmin.finish"):
+            self.client.put("/welcome/races", json={"ids": [shown["all"][0]["id"]]})
+        self.assertEqual([r["name"] for r in self.client.get("/welcome/races").json()["marked"]], ["Park race"])
+        with patch("app.wrapped.best_race.IntervalsClient.get_streams") as asked:
+            replay = self.client.get(f"/wrapped/runs/{shown['all'][0]['id']}/recording").json()
+        asked.assert_not_called()
+        self.assertEqual((replay["points"][-1][3], replay["points"][0][4]), (1200, 150))
+        self.client.put("/welcome/effort", json={"by": "pace", "pace_s": 250, "easy_to": 290})
+        self.assertEqual(self.client.get("/welcome/effort").json()["easy_to"], 290)
+        crooked = run(9, "x")
+        crooked["readings"]["lat"].pop()
+        self.assertEqual(self.client.post("/welcome/garmin", json={"activities": [crooked]}).status_code, 422)
+        self.connect()
+        self.assertEqual(self.client.put("/welcome/races", json={"ids": []}).status_code, 409)
+
+    def test_easy_ends_where_they_say(self):
+        bins = {str(int(1000 / p / 0.02)): 60 for p in (330, 280, 240)}
+        self.assertEqual(split_speeds(bins, 4.0), [60, 60, 60])
+        self.assertEqual(split_speeds(bins, 4.0, 1000 / 270), [120, 0, 60])
+        self.assertEqual(split_watts({"200": 60, "260": 60, "310": 60}, 300, 265), [120, 0, 60])
 
     def test_done_is_remembered(self):
         self.assertFalse(self.client.get("/welcome").json()["finished"])
