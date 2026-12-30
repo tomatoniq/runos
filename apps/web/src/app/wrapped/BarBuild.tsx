@@ -312,7 +312,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
         ) : latest && (flowing || !latest.is_race) && !finished && !skipped ? (
           // Same key for every run: only the text changes. Fading each one in left them all
           // half see-through, as the next lands before the fade is over.
-          <div key="run" className={styles.ticker}>
+          <div key="run" className={`${styles.ticker} ${flowing ? styles.tickerBare : ""}`} data-ticker>
             <span className={styles.tickerTag}>
               {fmtDate(latest.date, false)}
               {latest.indoor ? " · indoor" : latest.lat != null && <> · <Spot at={latest} name={spotName(latest, data.places)} /></>}
@@ -337,8 +337,8 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
             (racing || (flowing && hasRace)) && <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} />
           )
         ) : skipped || latest ? null : (
-          <div className={styles.ticker}>
-            <span className={styles.tickerTag}>{theme.plain ? "Distance by month" : "Get ready"}</span>
+          <div className={`${styles.ticker} ${flowing ? styles.tickerBare : ""}`}>
+            {theme.plain && <span className={styles.tickerTag}>Distance by month</span>}
             <strong className={styles.tickerName}>{runs.length} runs{!theme.plain && " incoming"}</strong>
           </div>
         )}

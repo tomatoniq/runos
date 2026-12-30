@@ -419,6 +419,7 @@
   overflow: hidden;
 }
 @keyframes tick { from { transform: translateY(-8px); opacity: 0.2; } to { transform: none; opacity: 1; } }
+.tickerBare { padding: 0; background: none; border: 0; border-radius: 0; backdrop-filter: none; }
 .tickerTag {
   font-size: var(--t-label);
   font-weight: 600;
