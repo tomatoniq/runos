@@ -17,12 +17,12 @@ export function Flag({ country, size }: { country: CountryInfo | null | undefine
   );
 }
 
-/** A row of flags, e.g. every country run in this year. */
+/** A row of flags, e.g. every country run in this year. Never more than two lines: past that, the flags get smaller. */
 export function FlagRow({ countries, size }: { countries: CountryInfo[]; size?: "sm" | "lg" }) {
   const withFlags = countries.filter((c) => c.code);
   if (!withFlags.length) return null;
   return (
-    <span className={styles.flagRow}>
+    <span className={styles.flagRow} style={{ "--per": Math.ceil(withFlags.length / 2) } as React.CSSProperties}>
       {withFlags.map((c) => (
         <Flag key={c.code} country={c} size={size} />
       ))}

@@ -467,7 +467,7 @@ function Intro({
           </>
         )}
       </p>
-      <span className={styles.rise} style={{ "--d": "850ms" } as React.CSSProperties}>
+      <span className={`${styles.introFlags} ${styles.rise}`} style={{ "--d": "850ms" } as React.CSSProperties}>
         <FlagRow countries={yearCountries(data)} size="lg" />
       </span>
       <div className={styles.noVideo}>

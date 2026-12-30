@@ -85,7 +85,7 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
   return (
     <div className={styles.summaryWrap}>
       <div className={styles.summary} ref={card}>
-        <header>
+        <header className={text.flags.length > 6 ? styles.manyFlags : undefined}>
           <span>{text.title}</span>
           <FlagRow countries={countries} />
         </header>

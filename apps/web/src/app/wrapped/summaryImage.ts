@@ -52,21 +52,31 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, W, H);
 
-  write(text.title, PAD, 118, (px) => body(px, 600), 42, muted, { room: W - 2 * PAD - flags.length * 74 });
-  flags.forEach((flag, i) => ctx.drawImage(flag, W - PAD - (flags.length - i) * 74 + 14, 84, 60, 40));
-  write(String(data.year), PAD - 6, 286, display, 190, ink);
+  // The flags sit beside the title if they fit. If not, they go under it, on two lines at most, and the rest moves down.
+  ctx.font = body(42, 600);
+  const beside = ctx.measureText(text.title).width + flags.length * 74 <= W - 2 * PAD;
+  const per = beside ? flags.length : Math.ceil(flags.length / 2);
+  const flagW = beside ? 60 : Math.min(60, Math.floor((W - 2 * PAD - (per - 1) * 14) / per));
+  const flagH = Math.round((flagW * 2) / 3);
+  const drop = beside ? 0 : Math.ceil(flags.length / per) * (flagH + 10);
+  write(text.title, PAD, 118, (px) => body(px, 600), 42, muted, { room: W - 2 * PAD - (beside ? flags.length * 74 : 0) });
+  flags.forEach((flag, i) => {
+    if (beside) ctx.drawImage(flag, W - PAD - (flags.length - i) * 74 + 14, 84, flagW, flagH);
+    else ctx.drawImage(flag, PAD + (i % per) * (flagW + 14), 142 + Math.floor(i / per) * (flagH + 10), flagW, flagH);
+  });
+  write(String(data.year), PAD - 6, 286 + drop, display, 190, ink);
   let x = PAD;
   ctx.font = body(38, 600);
   const spread = 40;
   const factsWide = text.facts.reduce((sum, f) => sum + ctx.measureText(f).width, 0) + spread * (text.facts.length - 1);
   const factPx = Math.min(38, Math.floor((38 * (W - 2 * PAD)) / factsWide));
-  for (const fact of text.facts) x += write(fact, x, 364, (px) => body(px, 600), factPx, ink) + (spread * factPx) / 38;
+  for (const fact of text.facts) x += write(fact, x, 364 + drop, (px) => body(px, 600), factPx, ink) + (spread * factPx) / 38;
 
   // The chart, on whole pixels.
-  write("Every run, week by week", PAD, 442, body, 28, muted);
+  write("Every run, week by week", PAD, 442 + drop, body, 28, muted);
   const weeks = weekByWeek(data);
   const most = Math.max(1, ...weeks.map((w) => w.km));
-  const [left, right, top, base] = [PAD + 56, W - PAD, 500, 968];
+  const [left, right, top, base] = [PAD + 56, W - PAD, 500 + drop, 968];
   const yOf = (km: number) => Math.round(base - (km / most) * (base - top));
   const xOf = (i: number) => Math.round(left + (i / weeks.length) * (right - left + 4));
   ctx.lineWidth = 2;

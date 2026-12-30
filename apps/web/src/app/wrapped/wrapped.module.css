@@ -1307,8 +1307,11 @@
 
 .summaryWrap { max-width: calc(900px / var(--shrink, 1)); width: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .summary { width: 100%; padding: clamp(18px, 3cqw, 32px); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); font-family: var(--body); }
-.summary header > span { white-space: nowrap; }
-.summary .flagRow { flex-wrap: nowrap; }
+.summary header > span:first-child { white-space: nowrap; }
+.summary .flagRow { flex: 1; min-width: 0; justify-content: flex-end; }
+/* Too many to sit beside the title. */
+.summary header.manyFlags { flex-direction: column; align-items: stretch; gap: 8px; }
+.summary header.manyFlags .flagRow { flex: none; justify-content: flex-start; }
 .summary header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--t-name); font-weight: 600; color: var(--muted); }
 .summary h2 { margin: 4px 0 8px -0.03em; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(60px, 12cqw, 96px); line-height: 0.95; }
 .summaryFacts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 18px; font-size: var(--t-name); }
@@ -1323,8 +1326,7 @@
 @container (max-width: 560px) {
   /* Everything on one line each. */
   .summary header { font-size: var(--t-body); }
-  .summary .flagRow { gap: 4px; }
-  .summary .flagRow .flag { width: 20px; height: 13px; }
+  .summary .flagRow { --gap: 4px; --flag-w: 20px; }
   .summaryFacts { flex-wrap: nowrap; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: var(--t-body); }
   .summaryStats dt { font-size: 11px; }
   .summaryStats dd { font-size: 16px; }
@@ -1568,9 +1570,11 @@
   flex: none;
 }
 .flagLg { width: 1.5em; height: 1em; border-radius: 3px; }
-.flagRow { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
-.flagRow .flag { margin-right: 0; width: 26px; height: 17px; }
-.flagRow .flagLg { width: 32px; height: 21px; }
+/* --per is half the flags: each is narrow enough for that many to fit a line. */
+.flagRow { --gap: 6px; --flag-w: 26px; display: flex; width: 100%; flex-wrap: wrap; gap: var(--gap); align-items: center; justify-content: center; }
+.flagRow .flag { margin-right: 0; width: min(var(--flag-w), (100% - (var(--per) - 1) * var(--gap)) / var(--per) - 0.1px); height: auto; aspect-ratio: 3 / 2; }
+.flagRow .flagLg { --flag-w: 32px; }
+.introFlags { display: block; width: 100%; }
 .intro .flagRow { margin: -10px 0 20px; }
 .mapHead .flagRow { justify-content: flex-start; margin: -2px 0 10px; }
 
