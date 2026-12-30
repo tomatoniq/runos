@@ -1916,7 +1916,7 @@
 
 /* Movement is kept for the runs stacking up, the globe and the routes. */
 [data-skin="road"] .slide { animation: reveal 0.2s ease; }
-[data-skin="road"]:not([data-theme="build"], [data-theme="map"], [data-theme="city"], [data-theme="weekruns"]) .slide :is(*, *::after) { animation: none; }
+[data-skin="road"]:not([data-theme="build"], [data-theme="map"], [data-theme="city"], [data-theme="weekruns"], [data-theme="bestrace"]) .slide :is(*, *::after) { animation: none; }
 [data-skin="road"]:not([data-theme="build"], [data-theme="map"], [data-theme="city"]) :is(.rise, .pop) { animation: none; opacity: 1; }
 [data-skin="road"] .tickerRace { animation: tick 0.22s ease-out; }
 [data-skin="road"] .resultPop { animation: none; }
