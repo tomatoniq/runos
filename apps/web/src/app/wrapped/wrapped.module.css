@@ -595,6 +595,7 @@
   background: var(--pace-legend-fallback);
   background: var(--pace-legend);
 }
+.cityYearKey i { background: var(--heat-legend-fallback); background: var(--heat-legend); }
 .legendRace { font-weight: 700; margin-left: 10px; color: var(--gold); }
 
 /* ---------- The celebration when the last run lands ---------- */
@@ -1064,11 +1065,16 @@
 .cityMap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cityMap .cityWater { color: #0e1a33; }
 .cityMap .cityBefore { color: #5b6068; }
+.cityBeforeKey i { background: #7a8089; }
 .cityCredit { text-shadow: 0 0 4px rgb(var(--bg-rgb)), 0 0 4px rgb(var(--bg-rgb)); font-size: var(--t-credit); position: absolute; left: 12px; bottom: 8px; color: var(--muted); opacity: 0.6; }
 /* White ring and dot: yellow is for races. */
 .centreMark { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(#fff 0 2px, rgb(0 0 0 / 0.55) 2.8px); }
 .cityMap .centreMark { position: absolute; width: 12px; height: 12px; border-width: 1.5px; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.65); }
 .cityEmpty { font-size: var(--t-body); position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); }
+/* One row each, with room kept for the longest key of any city, so every map is the same size. */
+.cityLegend { font-size: var(--t-small); line-height: 18px; min-height: calc(var(--rows) * 22px - 4px); display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.cityLegend i { width: 30px; height: 4px; border-radius: 4px; }
+.cityLegend > span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .scaleBar {
   position: absolute;
   left: 12px;
@@ -1079,7 +1085,7 @@
   color: var(--ink);
   text-shadow: 0 0 4px rgb(var(--bg-rgb)), 0 0 4px rgb(var(--bg-rgb));
 }
-/* Names on the map: earlier years in grey, this year in blue, the races in yellow and what's new in orange. */
+/* Names on the map: the races in yellow, what's new in orange. */
 .mapNames { position: absolute; inset: 0; pointer-events: none; font-size: 11px; font-weight: 600; animation: nameOut 1s ease var(--out) forwards; }
 .mapNames > div { position: absolute; inset: 0; animation: reveal 0.4s ease var(--in) both; }
 .mapNames svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -1087,9 +1093,8 @@
 .mapNames circle { fill: currentColor; }
 .mapNames span { position: absolute; height: 16px; line-height: 16px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 3px rgb(var(--bg-rgb)), 0 0 3px rgb(var(--bg-rgb)); }
 .raceNames { color: var(--gold); }
-.yearNames { color: var(--heat-name); }
-.yearNames > .beforeName { color: #9aa0a8; }
-[data-skin="pro"] .yearNames > .beforeName { color: #68707a; }
+.beforeNames { color: #9aa0a8; }
+[data-skin="pro"] .beforeNames { color: #68707a; }
 .freshNames { color: var(--fresh); }
 @keyframes nameOut { to { opacity: 0; } }
 
@@ -1757,6 +1762,7 @@
 [data-skin="pro"] .cityMap { background: #fafbfc; }
 [data-skin="pro"] .cityMap .cityWater { color: #d3e3f1; }
 [data-skin="pro"] .cityMap .cityBefore { color: #b9bfc7; }
+[data-skin="pro"] .cityBeforeKey i { background: #a5acb5; }
 [data-skin="pro"] .centreMark { border-color: var(--ink); background: radial-gradient(var(--ink) 0 2px, #fff 2.8px); }
 [data-skin="pro"] .cityMap .centreMark { box-shadow: 0 0 0 2px #fff; }
 [data-skin="pro"] .cityCredit { opacity: 1; }
@@ -1888,10 +1894,11 @@
 :is([data-skin="road"], [data-skin="midnight"]) .city { max-width: none; gap: 0; }
 :is([data-skin="road"], [data-skin="midnight"]) .cityMap { border: 0; border-radius: 0; background: none; }
 [data-skin="road"] .cityMap .cityWater { color: #1a2a35; }
-:is([data-skin="road"], [data-skin="midnight"]) .cityHead { position: absolute; z-index: 2; left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); pointer-events: none; text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
+:is([data-skin="road"], [data-skin="midnight"]) :is(.cityHead, .cityLegend) { position: absolute; z-index: 2; left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); pointer-events: none; text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
 :is([data-skin="road"], [data-skin="midnight"]) .cityHead { top: 93px; }
 :is([data-skin="road"], [data-skin="midnight"]) .cityHead .h2 { font-size: clamp(36px, 6cqw, 64px); }
-:is([data-skin="road"], [data-skin="midnight"]) .cityMap .scaleBar { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: 28px; }
+:is([data-skin="road"], [data-skin="midnight"]) .cityLegend { bottom: 16px; }
+:is([data-skin="road"], [data-skin="midnight"]) .cityMap .scaleBar { left: max(clamp(16px, 4cqw, 48px), (100cqw - 1100px) / 2); bottom: calc(var(--rows) * 22px + 28px); }
 :is([data-skin="road"], [data-skin="midnight"]) .cityCredit { left: auto; right: 16px; bottom: 0; line-height: 12px; opacity: 1; }
 
 /* Movement is kept for the runs stacking up, the globe and the routes. */

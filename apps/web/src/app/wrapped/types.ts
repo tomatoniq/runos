@@ -146,6 +146,7 @@ export type CityRoutes = {
   place: number; // index into places
   routes: { date: string; race: string | null; lines: string[] }[]; // lines are encoded polylines
   before: string[]; // routes from earlier years
+  before_since?: number | null; // the first of those years
   water: WaterData;
   new_ground: { new_km: number; fresh: string[] } | null; // stretches never run before this year
 };

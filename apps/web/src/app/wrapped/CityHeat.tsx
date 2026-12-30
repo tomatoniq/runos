@@ -12,13 +12,12 @@ import styles from "./wrapped.module.css";
 
 type Pt = [number, number]; // x, y in metres from the city centre (y down)
 
-const BEFORE_MS = 1300; // earlier years' routes, in grey, before this year's start
+const BEFORE_MS = 2600; // earlier years' routes, in grey with their name, before this year's start
 const DRAW_MS = 4200; // painting on all the everyday runs
 const TRACE_MS = 800; // each one, start to finish (many overlap)
 const RACE_MS = 1300; // tracing each race on top
 const HOLD_MS = 1800; // a look at the races, or at what's new, with their names
 const FADE_MS = 1000; // before they turn as blue as the rest
-const BEFORE_NAME = "Previous years";
 /** All of the races' part, for this many of them. */
 const racesMs = (races: number) => (races ? races * RACE_MS + HOLD_MS + FADE_MS : 0);
 const NEW_PAUSE_MS = 500; // a beat once everything is drawn, then the new ground turns orange
@@ -52,6 +51,10 @@ function decodeLine(line: string): Pt[] {
   }
   return out;
 }
+
+/** "Routes run 2023–2025", or the one year. */
+const beforeName = (since: number | null | undefined, year: number) =>
+  !since ? "Routes from previous years" : `Routes run ${since}${since < year - 1 ? `–${year - 1}` : ""}`;
 
 const lengthOf = (l: Pt[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
 
@@ -165,45 +168,14 @@ function prepare(city: CityRoutes, place: Place, fitAll: boolean): Prepared {
   };
 }
 
-type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; /** Zoom out to fit every run, however far-flung. */ fitAll?: boolean; onLeft: OnLeft };
+type Props = { city: CityRoutes | undefined; place: Place; year: number; failed: boolean; /** Zoom out to fit every run, however far-flung. */ fitAll?: boolean; legendRows: number; onLeft: OnLeft };
 
-/** The parts of earlier years' routes that this year's never go near, so a name there can only mean the grey. */
-function untouched(before: Pt[][], since: Pt[][]): Pt[][] {
-  const cell = ([x, y]: Pt) => [Math.floor(x / 8), Math.floor(y / 8)];
-  const walk = (line: Pt[], visit: (p: Pt) => void) => {
-    for (let i = 1; i < line.length; i++) {
-      const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
-      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 6));
-      for (let k = 0; k <= steps; k++) visit([ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps]);
-    }
-  };
-  const taken = new Set<string>();
-  for (const line of since) walk(line, (p) => taken.add(cell(p).join()));
-  const near = (p: Pt) => {
-    const [x, y] = cell(p);
-    return [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => taken.has(`${x + i},${y + j}`)));
-  };
-  const parts: Pt[][] = [];
-  for (const line of before) {
-    let part: Pt[] = [];
-    walk(line, (p) => {
-      if (!near(p)) part.push(p);
-      else if (part.length) {
-        parts.push(part);
-        part = [];
-      }
-    });
-    parts.push(part);
-  }
-  return parts.filter((part) => part.length > 2);
-}
-
-/** Names on the map, each pointing at its route. They fade once they've been read. */
-function MapLabels({ labels, className, inMs, outMs }: { labels: MapLabel[]; className?: string; inMs: (label: MapLabel) => number; outMs: number }) {
+/** Names on the map, each pointing at its route, until that turns blue like the rest. */
+function MapLabels({ labels, className, inMs, outMs }: { labels: MapLabel[]; className: string; inMs: (label: MapLabel) => number; outMs: number }) {
   return (
     <div className={`${styles.mapNames} ${className}`} style={{ "--out": `${outMs}ms` } as React.CSSProperties}>
       {labels.map((l) => (
-        <div key={l.name} className={l.name === BEFORE_NAME ? styles.beforeName : undefined} style={{ "--in": `${inMs(l)}ms` } as React.CSSProperties}>
+        <div key={l.name} style={{ "--in": `${inMs(l)}ms` } as React.CSSProperties}>
           <svg aria-hidden>
             <line x1={l.at[0]} y1={l.at[1]} x2={l.edge[0]} y2={l.edge[1]} />
             <circle cx={l.at[0]} cy={l.at[1]} r={3} />
@@ -215,7 +187,7 @@ function MapLabels({ labels, className, inMs, outMs }: { labels: MapLabel[]; cla
   );
 }
 
-export default function CityHeat({ city, place, year, failed, fitAll = false, onLeft }: Props) {
+export default function CityHeat({ city, place, year, failed, fitAll = false, legendRows, onLeft }: Props) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -223,7 +195,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, on
   const waterRef = useRef<HTMLCanvasElement>(null);
   const beforeRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number] | null>(null);
-  const [names, setNames] = useState<{ routes: MapLabel[]; races: MapLabel[]; fresh: MapLabel[]; key: number; startMs: number } | null>(null);
+  const [names, setNames] = useState<{ before: MapLabel[]; races: MapLabel[]; fresh: MapLabel[]; key: number; startMs: number } | null>(null);
   const [centreAt, setCentreAt] = useState<Pt | null>(null); // css pixels
   const [scaleBar, setScaleBar] = useState<{ km: number; px: number } | null>(null);
   const prepared = useMemo(() => (city?.routes.length ? prepare(city, place, fitAll) : null), [city, place, fitAll]);
@@ -263,7 +235,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, on
     const pad = 18 * dpr;
     // The scale and the credit; and, where the map fills the screen, the heading and the key too.
     const top = theme.fullMaps ? 176 * dpr : pad;
-    const foot = (theme.fullMaps ? 72 : 52) * dpr;
+    const foot = (theme.fullMaps ? 72 + legendRows * 22 : 52) * dpr;
     const scale = Math.min((W - pad * 2) / Math.max(500, x1 - x0), (H - top - foot) / Math.max(500, y1 - y0));
     const px = (p: Pt): Pt => [W / 2 + (p[0] - (x0 + x1) / 2) * scale, (H + top - foot) / 2 + (p[1] - (y0 + y1) / 2) * scale];
     const barKm = [20, 10, 5, 2, 1, 0.5].find((km) => (km * 1000 * scale) / dpr <= w * 0.28) ?? 0.5;
@@ -278,7 +250,7 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, on
       if (!reduced) beforeRef.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, delay: 200, fill: "backwards" });
     }
 
-    if (reduced) setNames(null);
+    if (reduced || !(prepared.before.length || prepared.races.length || prepared.fresh.length)) setNames(null);
     else {
       const css = (p: Pt) => px(p).map((v) => v / dpr) as Pt;
       ctx.font = `${LABEL_FONT} ${getComputedStyle(canvas).fontFamily}`;
@@ -293,15 +265,11 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, on
         .flatMap((stretch, i) => place([label(`${fmtNumber(prepared.newKm)} km of new trails in ${year}`, [stretch])]).map((l) => ({ ...l, cost: l.cost + i * 3 })))
         .sort((a, b) => a.cost - b.cost)
         .slice(0, 1);
-      // What the grey and the blue are, while they're the only things on the map.
-      const thisYear = [...prepared.runs.flat()].map((l) => l.map(css));
-      const grey = untouched(prepared.before.map((l) => l.map(css)), routes);
-      const kinds = [
-        ...(grey.length ? [{ name: BEFORE_NAME, route: grey }] : []),
-        ...(thisYear.length ? [{ name: `Run in ${year}`, route: thisYear }] : []),
-      ].map((k) => ({ ...k, width: Math.ceil(ctx.measureText(k.name).width) + 8 }));
+      // The grey's name, while it's all there is on the map.
+      const grey = prepared.before.map((l) => l.map(css));
+      const earlier = grey.length ? [label(beforeName(city?.before_since, year), prepared.before)] : [];
       setNames((last) => ({
-        routes: placeLabels(kinds, [...routes, ...grey], prepared.centre && css(prepared.centre), area),
+        before: placeLabels(earlier, grey, prepared.centre && css(prepared.centre), area),
         races: place(prepared.races.map((r) => label(r.name, r.lines))),
         fresh,
         key: (last?.key ?? 0) + 1, // so they start again with the drawing
@@ -452,11 +420,11 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, on
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [prepared, size, reduced, theme, year, onLeft]);
+  }, [prepared, size, reduced, theme, legendRows, city, year, onLeft]);
 
   const leadMs = prepared?.before.length ? BEFORE_MS : 0;
   return (
-    <div className={styles.city}>
+    <div className={styles.city} style={{ "--rows": legendRows } as React.CSSProperties}>
       <div className={styles.cityHead}>
         <h2 className={styles.h2}>
           <Flag country={country} />
@@ -472,7 +440,8 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, on
         <canvas ref={canvasRef} role="img" aria-label={`Heatmap of my running routes in ${place.label ?? "this city"}`} />
         {prepared && names && (
           <Fragment key={names.key}>
-            <MapLabels labels={names.routes} className={styles.yearNames} inMs={(l) => (l.name === BEFORE_NAME ? 700 : 500 + (prepared.before.length ? BEFORE_MS : 0) + 1200)} outMs={names.startMs - 600} />
+            {/* Gone before this year's routes start painting on. */}
+            <MapLabels labels={names.before} className={styles.beforeNames} inMs={() => 500} outMs={BEFORE_MS - 500} />
             <MapLabels labels={names.races} className={styles.raceNames} inMs={(l) => names.startMs + prepared.races.findIndex((r) => r.name === l.name) * RACE_MS + 300} outMs={names.startMs + racesMs(prepared.races.length) - FADE_MS} />
             <MapLabels labels={names.fresh} className={styles.freshNames} inMs={() => names.startMs + racesMs(prepared.races.length) + NEW_PAUSE_MS + 400} outMs={names.startMs + racesMs(prepared.races.length) + FRESH_MS - FADE_MS} />
           </Fragment>
@@ -488,6 +457,17 @@ export default function CityHeat({ city, place, year, failed, fitAll = false, on
           <p className={styles.cityEmpty}>
             {failed ? "Couldn't load these routes." : city ? "These routes haven't synced yet." : "Loading routes…"}
           </p>
+        )}
+      </div>
+      <div className={styles.cityLegend}>
+        {/* From streets run once to often. */}
+        <span className={styles.cityYearKey}>
+          <i /> Routes run in {year}
+        </span>
+        {leadMs > 0 && (
+          <span className={styles.cityBeforeKey}>
+            <i /> {beforeName(city?.before_since, year)}
+          </span>
         )}
       </div>
     </div>

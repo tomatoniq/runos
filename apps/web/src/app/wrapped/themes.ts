@@ -350,11 +350,10 @@ export const pixel = () => Math.max(1, Math.round(1 / onePixel())) * onePixel();
 export function themeStyle(theme: Theme): React.CSSProperties {
   const vars: Record<string, string> = { ...BASE_VARS, ...theme.vars };
   // Same OKLab blend as the bars; the fallback is for browsers without "in oklab".
-  for (const [name, [from, to]] of [["pace", theme.pace]] as const) {
+  for (const [name, [from, to]] of [["pace", theme.pace], ["heat", routeColours(theme).heat]] as const) {
     vars[`--${name}-legend`] = `linear-gradient(90deg in oklab, ${from}, ${to})`;
     vars[`--${name}-legend-fallback`] = `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((k) => rampColor([from, to], k)).join(", ")})`;
   }
-  vars["--heat-name"] = rampColor(routeColours(theme).heat, theme.pro ? 0.8 : 0.35);
   vars["--fresh"] = rampColor(routeColours(theme).fresh, theme.pro ? 1 : 0.6);
   vars["--px"] = `${pixel()}px`;
   vars["--pace-mid"] = rampColor(theme.pace, 0.5);

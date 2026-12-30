@@ -62,4 +62,5 @@ class CityRouteTests(unittest.TestCase):
         tracks = {r.id: here for r in runs + later} | {"old0": here, "old1": lima}
         (city,) = city_routes(2026, runs + older + later, tracks)
         self.assertEqual(city["before"], [here])
+        self.assertEqual(city["before_since"], min(r.local.year for r in older))
         self.assertEqual(len(city["routes"]), 11)
