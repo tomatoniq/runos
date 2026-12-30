@@ -1,4 +1,4 @@
-import { Bridge, dress, HARBOUR, harbourBridge, inMcg, type Kit, KNOWN, MCG, mcg, OPERA, operaHouse, Solid, type Vec } from "./structures3d";
+import { ARTS_CENTRE, artsCentre, Bridge, BRIGHT, dress, HARBOUR, harbourBridge, inMcg, type Kit, KNOWN, MCG, mcg, OPERA, operaHouse, Solid, TOWERS, type Vec } from "./structures3d";
 
 /**
  * Draws a piece of country in 3D: a grey block of ground with contours, water, streets and buildings, and a run over it.
@@ -21,7 +21,7 @@ export type Scene = {
   names: { name: string; lat: number; lng: number; ele: number | null; kind: "peak" | "place" | "street" | "bridge" | "landmark"; tall?: number }[];
   roads?: [number, string][]; // 0 main, 1 street, 2 path
   rails?: string[];
-  buildings?: [string, number][]; // outline and height in metres
+  buildings?: [string, number, number?][]; // outline and height in metres, and how high up it starts if not on the ground
   bridges?: [string, number, string][]; // line, width in metres and how it's built
   over?: [number, number, number][]; // first point, last point and the bridge they're on
   landmarks?: string[];
@@ -121,12 +121,17 @@ void main() {
   colour = vec4(mix(c, ground, smoothstep(fogFrom, fogTo, far)), 1.0);
 }`;
 const BLOCK_VS = `#version 300 es
-in vec3 at; in vec3 normal; in float above; uniform mat4 see; uniform float rise; out vec3 n; out float far;
-void main() { n = normal; gl_Position = see * vec4(at.x, (at.y - above) + above * rise, at.z, 1.0); far = gl_Position.w; }`;
+in vec3 at; in vec3 normal; in float above; uniform mat4 see; uniform float rise; out vec3 n; out float far; out float high; out vec2 flat_;
+void main() { n = normal; high = above; flat_ = at.xz; gl_Position = see * vec4(at.x, (at.y - above) + above * rise, at.z, 1.0); far = gl_Position.w; }`;
 const BLOCK_FS = `#version 300 es
-precision highp float; in vec3 n; in float far; out vec4 colour; uniform vec3 ground, building; uniform float fogFrom, fogTo, soft;
+precision highp float; in vec3 n; in float far; in float high; in vec2 flat_; out vec4 colour; uniform vec3 ground, building; uniform float city; uniform float fogFrom, fogTo, soft;
 ${LIGHT}
-void main() { colour = vec4(mix(building * mix(0.42 + 0.62 * lit(n), 0.64 + 0.38 * lit(n), soft), ground, smoothstep(fogFrom, fogTo, far)), 1.0); }`;
+// A line every so often, gone before they'd be too fine to draw.
+float rows(float v) { float d = fwidth(v); return (1.0 - smoothstep(0.1, 0.1 + d, abs(fract(v) - 0.5))) * (1.0 - smoothstep(0.18, 0.5, d)); }
+const vec3 FILL = vec3(0.83, 0.1, 0.35);
+void main() { float walls = city * (0.24 * clamp(dot(normalize(n), normalize(FILL)), 0.0, 1.0)); float up = mix(1.0, mix(0.78, 1.16, smoothstep(0.0, 0.19, high)), city);
+  if (city > 0.5 && abs(n.y) < 0.5) { float along = dot(flat_, normalize(vec2(-n.z, n.x))) * 1000.0; up *= 1.0 - 0.13 * rows(high * 1000.0 / 4.0) - 0.12 * rows(high * 1000.0 / 15.0) - 0.15 * rows(along / 7.5); }
+  colour = vec4(mix(building * up * (walls + mix(0.42 + 0.62 * lit(n), 0.64 + 0.38 * lit(n), soft)), ground, smoothstep(fogFrom, fogTo, far)), 1.0); }`;
 const RUN_VS = `#version 300 es
 in vec3 was; in vec3 at; in vec3 next; in float side; in float m; uniform mat4 see; uniform vec2 screen; uniform float wide, rise, lift, nearer; out float along; out float across;
 vec4 put(vec3 p) { return see * vec4(p.x, p.y * rise + lift, p.z, 1.0); }
@@ -145,7 +150,7 @@ export class World {
   readonly reach: number; // km from there to its furthest point
   readonly lift: number;
   readonly up: number; // how much buildings are stretched
-  readonly finale: { at: Vec; km: number; yaw: number; pitch: number } | null; // a landmark at the finish, and how to look at it
+  readonly finale: { at: Vec; km: number; yaw: number; pitch: number; up: number } | null; // a landmark at the finish, and how to look at it
   readonly track: Vec[]; // the run, over the ground and its bridges
   private gl: WebGL2RenderingContext;
   private grid: Float32Array; // heights in world units
@@ -181,8 +186,8 @@ export class World {
     this.up = this.reach > 2.5 ? 1.1 : 1.5;
     const last = track[track.length - 1];
     const ends = ([
-      ["opera-house", OPERA, { km: 0.17, yaw: -1.05, pitch: 0.34 }],
-      ["mcg", MCG, { km: 0.185, yaw: -0.55, pitch: 0.8 }],
+      ["opera-house", OPERA, { km: 0.24, yaw: 0.72, pitch: 0.18, up: 0.05 }], // from across the forecourt, with the Harbour Bridge behind,
+      ["mcg", MCG, { km: 0.185, yaw: -0.55, pitch: 0.8, up: 0.02 }],
     ] as const).flatMap(([id, { lat, lng }, how]) => (scene.landmarks?.includes(id) ? [{ at: this.place(lat, lng), ...how }] : []));
     this.finale = ends.find(({ at }) => Math.hypot(at[0] - last[0], at[2] - last[2]) < FINALE_KM) ?? null;
     this.programs = { ground: this.program(GROUND_VS, GROUND_FS), block: this.program(BLOCK_VS, BLOCK_FS), run: this.program(RUN_VS, RUN_FS) };
@@ -344,23 +349,48 @@ export class World {
 
   private buildBlocks() {
     const out: number[] = [];
-    for (const [outline, metres] of this.scene.buildings!) {
+    const bright = new Solid(); // masts, and the tops that stand out
+    const close = (a: { lat: number; lng: number }, x: number, z: number) => {
+      const [east, north] = this.from(a, x, z);
+      return Math.hypot(east, north) < 30;
+    };
+    for (const [outline, metres, up = 0] of this.scene.buildings!) {
+      const [lat, lng] = decodeLine(outline)[0];
+      if (metres > ARTS_CENTRE.mapped && Math.hypot(...this.from(ARTS_CENTRE, this.place(lat, lng)[0], this.place(lat, lng)[2])) < 25) continue;
       const ring = decodeLine(outline).slice(0, -1).map(([lat, lng]) => this.place(lat, lng));
       if (ring.length < 3) continue;
       if (ring.some((p) => Math.abs(p[0]) > this.size[0] / 2 || Math.abs(p[2]) > this.size[1] / 2)) continue; // hanging over the edge
       if (this.taken(ring.reduce((sum, p) => sum + p[0], 0) / ring.length, ring.reduce((sum, p) => sum + p[2], 0) / ring.length)) continue;
       const foot = ring.reduce((low, p) => Math.min(low, p[1]), Infinity) - 0.002;
-      const tall = (metres / 1000) * this.up + 0.002;
-      const top = foot + tall;
+      const [mx, mz] = [0, 2].map((axis) => ring.reduce((sum, p) => sum + p[axis], 0) / ring.length);
+      const tower = metres > 150 && up < 30 ? TOWERS.find((t) => Math.abs(t.mapped - metres) < 4 && close(t, mx, mz)) : undefined;
+      const into = up && BRIGHT.some((b) => b.from === up && close(b, mx, mz)) ? bright.out : out;
       const flat = ring.map((p) => [p[0], p[2]] as [number, number]);
       const area = flat.reduce((sum, [x, y], i) => sum + x * flat[(i + 1) % flat.length][1] - flat[(i + 1) % flat.length][0] * y, 0);
-      ring.forEach((p, i) => {
-        const q = ring[(i + 1) % ring.length];
-        const n = unit(area > 0 ? [q[2] - p[2], 0, p[0] - q[0]] : [p[2] - q[2], 0, q[0] - p[0]]);
-        for (const [v, y, up] of [[p, top, tall], [q, top, tall], [p, foot, 0], [q, top, tall], [q, foot, 0], [p, foot, 0]] as [Vec, number, number][]) out.push(v[0], y, v[2], ...n, up);
-      });
-      for (const i of triangles(flat)) out.push(ring[i][0], top, ring[i][2], 0, 1, 0, tall);
+      const roof = triangles(flat);
+      const high = (m: number) => (m ? (m / 1000) * this.up + 0.002 : 0); // over its foot
+      let from = high(up);
+      for (const [to, share] of tower?.tiers ?? [[metres, 1]]) {
+        const top = high(to);
+        const at = ring.map((p) => [mx + (p[0] - mx) * share, mz + (p[2] - mz) * share]);
+        ring.forEach((_, i) => {
+          const [p, q] = [at[i], at[(i + 1) % ring.length]];
+          const n = unit(area > 0 ? [q[1] - p[1], 0, p[0] - q[0]] : [p[1] - q[1], 0, q[0] - p[0]]);
+          for (const [v, y] of [[p, top], [q, top], [p, from], [q, top], [q, from], [p, from]] as [number[], number][]) into.push(v[0], foot + y, v[1], ...n, y);
+        });
+        for (const i of roof) into.push(at[i][0], foot + top, at[i][1], 0, 1, 0, top);
+        from = top;
+      }
+      for (const [e, n, low, tip] of tower?.masts ?? []) {
+        const [x, z] = [mx + e / 1000, mz - n / 1000];
+        const between = (t: number) => foot + high(low + (tip - low) * t);
+        bright.beam([x, between(0), z], [x, between(0.45), z], 0.0022, 0.0022, foot);
+        bright.beam([x, between(0.45), z], [x, between(1), z], 0.0011, 0.0011, foot);
+      }
     }
+    const spire = this.place(ARTS_CENTRE.lat, ARTS_CENTRE.lng);
+    if (Math.abs(spire[0]) < this.size[0] / 2 && Math.abs(spire[2]) < this.size[1] / 2) artsCentre(bright, (east, north) => [spire[0] + east / 1000, spire[2] - north / 1000], spire[1]);
+    if (bright.out.length) this.mesh("bright", this.programs.block.program, new Float32Array(bright.out), [["at", 3], ["normal", 3], ["above", 1]]);
     this.mesh("blocks", this.programs.block.program, new Float32Array(out), [["at", 3], ["normal", 3], ["above", 1]]);
   }
 
@@ -607,10 +637,11 @@ export class World {
       gl.uniform1f(block.at("fogTo"), fog[1]);
       const brighter = (t: number) => colours.building.map((v, i) => v + (colours.ink[i] - v) * t) as RGB;
       const dimmer = (t: number) => colours.low.map((v, i) => v + (colours.building[i] - v) * t) as RGB;
-      for (const [name, colour] of [["blocks", colours.building], ["bridges", brighter(0.25)], ["shell", brighter(1)], ["stone", brighter(-0.15)], ["glass", dimmer(0.25)], ["field", dimmer(0.4)]] as const) {
+      for (const [name, colour] of [["blocks", colours.building], ["bridges", brighter(0.25)], ["bright", brighter(1)], ["shell", brighter(1)], ["stone", brighter(-0.15)], ["glass", dimmer(0.25)], ["field", dimmer(0.4)]] as const) {
         if (!this.meshes[name]) continue;
         gl.uniform3f(block.at("building"), ...colour);
-        gl.uniform1f(block.at("soft"), name === "shell" ? 1 : 0); // white, so bright in the shade as well
+        gl.uniform1f(block.at("city"), name === "blocks" && this.reach > 2.5 ? 1 : 0);
+        gl.uniform1f(block.at("soft"), name === "shell" || name === "bright" ? 1 : 0); // white, so bright in the shade as well
         this.paint(name, gl.TRIANGLES);
       }
     }

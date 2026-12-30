@@ -3,7 +3,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, fmtDuration, fmtNumber, fmtPace, OFFICIAL_M } from "./format";
 import { usePrefersReducedMotion, type OnLeft } from "./fx";
-import { groupSplits, pacing, Splits, whereAt } from "./Replay";
+import { groupSplits, Splits, whereAt } from "./Replay";
+import { blend, flight, type Shot } from "./flight";
+import { pacing } from "./pacing";
 import { Spot, spotName } from "./Spot";
 import { useTheme } from "./themes";
 import type { Recording, RunItem, Wrapped } from "./types";
@@ -14,6 +16,8 @@ import styles from "./wrapped.module.css";
 const ARRIVE_MS = 2200; // the ground rises and the camera comes in
 const RUN_MS = { trail: 26000, town: 15000 };
 const LEAVE_MS = 2400; // back out to see all of it
+const CITY_KM = 4.3; // a run reaching this far across a city is filmed as one (see flight.ts), which takes longer:
+const CITY_MS = { arrive: 4200, run: 28000, near: 2300 };
 const NEAR_MS = 900; // or, finishing at a landmark, in to that, from this long before the end
 /** How long one takes, start to finish. */
 export const scene3dMs = (kind: Scene["kind"]) => ARRIVE_MS + RUN_MS[kind] + LEAVE_MS;
@@ -155,7 +159,9 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     }
     const shot = SHOTS[scene.kind === "town" && world.reach > 2.5 ? "city" : scene.kind];
     const { finale } = world;
-    const runMs = RUN_MS[scene.kind];
+    const city = scene.kind === "town" && world.reach > CITY_KM;
+    const runMs = city ? CITY_MS.run : RUN_MS[scene.kind];
+    const nearMs = city ? CITY_MS.near : NEAR_MS;
     // By the clock, as in a replay, from start to finish.
     const clock = pacing(scene.points.map((p) => [p[0], p[1], p[2], p[3], p[5]] as Recording["points"][number]));
     const track = world.track;
@@ -164,6 +170,8 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       const [a, t] = [Math.floor(i), i % 1];
       return [0, 1, 2].map((k) => mix(track[a][k], track[a + 1][k], t)) as [number, number, number];
     };
+    const film = city ? flight(world, scene, clock, at, runMs) : null;
+    const arriveMs = film?.opening ? CITY_MS.arrive : ARRIVE_MS;
     // What the camera follows: the runner, averaged over a stretch, so that it doesn't jerk round every corner.
     const lead = (m: number) => {
       const sum = [0, 0, 0];
@@ -187,27 +195,39 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     let shown = -1;
     const draw = (now: number) => {
       const t = reduced ? Infinity : now - began;
-      const arrive = ease(Math.min(1, t / ARRIVE_MS));
-      const ran = Math.max(0, t - ARRIVE_MS);
-      const seconds = Math.min(1, ran / runMs) * clock.seconds;
+      const arrive = ease(Math.min(1, t / arriveMs));
+      const ran = Math.max(0, t - arriveMs);
+      const gone = Math.min(1, ran / runMs);
+      const seconds = gone * clock.seconds;
       const m = clock.metres(seconds);
       const p = m / length;
-      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + NEAR_MS) / (NEAR_MS + LEAVE_MS)))) : 0;
-      const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (t - ARRIVE_MS - runMs) / LEAVE_MS)));
-      const full = world.standOff(world.reach) * (trail ? 1.04 : 1.14);
-      const inClose = arrive * (1 - leave);
-      const follow = shot.follow * inClose;
+      const leave = finale ? 0 : ease(Math.min(1, Math.max(0, (ran - runMs) / LEAVE_MS)));
       const runner = at(m);
-      const eyeOn = lead(m);
-      const rise = reduced ? 1 : Math.max(0.02, arrive);
-      const target = world.centre.map((v, k) => mix(mix(v, eyeOn[k], follow), finale ? finale.at[k] + (k === 1 ? 0.02 : 0) : 0, dive) * (k === 1 ? rise : 1)) as View["target"];
+      const rise = reduced ? 1 : Math.max(0.02, film?.opening ? ease(Math.min(1, t / 1800)) : arrive);
+      const all = world.reach * (trail ? 1.04 : 1.14);
+      let from: Shot;
+      if (film) {
+        const now = film.shot(gone);
+        const over: Shot = { target: world.centre, yaw: now.yaw, pitch: 0.82, radius: all };
+        from = blend(blend(film.opening ?? { ...over, yaw: now.yaw - 0.7, pitch: 1.15 }, now, arrive), over, leave);
+      } else {
+        const inClose = arrive * (1 - leave);
+        const eyeOn = lead(m);
+        from = {
+          target: world.centre.map((v, k) => mix(v, eyeOn[k], shot.follow * inClose)) as Shot["target"],
+          yaw: shot.yaw - 0.7 * (1 - arrive) + shot.swing * p,
+          pitch: mix(mix(1.15, shot.pitch, arrive), 0.82, leave),
+          radius: all * mix(1, shot.close, inClose),
+        };
+      }
+      const dive = finale ? ease(Math.min(1, Math.max(0, (ran - runMs + nearMs) / (nearMs + LEAVE_MS)))) : 0;
+      if (finale && dive) from = blend(from, { target: [finale.at[0], finale.at[1] + finale.up, finale.at[2]], yaw: finale.yaw, pitch: finale.pitch, radius: finale.km }, dive);
       const by = hand.current;
       const view: View = {
-        yaw: mix(shot.yaw - 0.7 * (1 - arrive) + shot.swing * p, finale?.yaw ?? 0, dive) + idle + by.yaw,
-        pitch: Math.min(1.5, Math.max(0.16, mix(mix(mix(1.15, shot.pitch, arrive), 0.82, leave), finale?.pitch ?? 0, dive) + by.pitch)),
-        // Evenly in proportion, so that it nears a landmark without a rush at the end.
-        distance: Math.pow(full * mix(1, shot.close, inClose), 1 - dive) * Math.pow(finale ? world.standOff(finale.km) : 1, dive) * by.zoom,
-        target,
+        yaw: from.yaw + idle + by.yaw,
+        pitch: Math.min(1.5, Math.max(0.16, from.pitch + by.pitch)),
+        distance: world.standOff(from.radius) * by.zoom,
+        target: [from.target[0], from.target[1] * rise, from.target[2]],
         metres: m,
         rise,
       };
@@ -231,9 +251,9 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       });
       dot.style.transform = `translate(${here.x}px, ${here.y}px)`;
       dot.style.opacity = arrive < 0.5 ? "0" : here.hidden ? "0.55" : "1";
-      const from = world.project(at(0), rise, world.lift);
-      start.style.transform = `translate(${from.x}px, ${from.y}px)`;
-      start.style.opacity = arrive < 0.5 || p === 0 ? "0" : from.hidden ? "0.25" : "0.9";
+      const first = world.project(at(0), rise, world.lift);
+      start.style.transform = `translate(${first.x}px, ${first.y}px)`;
+      start.style.opacity = arrive < 0.5 || p === 0 ? "0" : first.hidden ? "0.25" : "0.9";
       if (seconds !== shown) {
         shown = seconds;
         setShown({ metres: m, clock: seconds / clock.seconds });
@@ -245,7 +265,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     let last = performance.now();
     const loop = (now: number) => {
       const t = draw(now);
-      if (t > ARRIVE_MS + runMs + LEAVE_MS && !hand.current.held) idle += Math.min(50, now - last) * 0.00006;
+      if (t > arriveMs + runMs + LEAVE_MS && !hand.current.held) idle += Math.min(50, now - last) * 0.00006;
       last = now;
       frame = requestAnimationFrame(loop);
     };
@@ -261,7 +281,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
       document.fonts?.ready.then(measure);
     } else {
       began = performance.now();
-      onLeft?.(ARRIVE_MS + runMs + LEAVE_MS);
+      onLeft?.(arriveMs + runMs + LEAVE_MS);
       frame = requestAnimationFrame(loop);
     }
     // By hand: one finger turns it, two bring it closer. With animations off, that's the only movement there is.

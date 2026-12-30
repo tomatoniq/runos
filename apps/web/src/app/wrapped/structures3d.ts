@@ -236,6 +236,52 @@ export const KNOWN: Known[] = [
   { lat: 50.4549, lng: 30.5297, least: 0.15, wide: 0.006, clear: 0.001, ramp: 0.03, thick: 0.0022, piers: [0.3, 0.7] },
 ];
 
+/**
+ * Towers whose tops the map has wrong, or only as a box: where each is, how high the map has it, and its real storeys as
+ * [up to, share of its footprint], from its published heights and photographs. A mast is [off east, off north, from, to].
+ */
+export type Tower = { lat: number; lng: number; mapped: number; tiers: [number, number][]; masts?: [number, number, number, number][] };
+export const TOWERS: Tower[] = [
+  // Melbourne
+  { lat: -37.82315, lng: 144.96396, mapped: 317, tiers: [[258, 1], [268, 0.86], [312, 0.66], [317, 0.5]] }, // Australia 108
+  { lat: -37.81383, lng: 144.96951, mapped: 266, tiers: [[188, 1], [203, 0.84], [214, 0.66], [222, 0.46], [232, 0.16]], masts: [[0, 0, 232, 265]] }, // 120 Collins Street
+  { lat: -37.81491, lng: 144.97065, mapped: 260, tiers: [[172, 1], [186, 0.84], [195, 0.66]], masts: [[0, 0, 195, 260]] }, // 101 Collins Street
+  { lat: -37.81606, lng: 144.95591, mapped: 223, tiers: [[202, 1], [213, 0.72], [224, 0.42]], masts: [[-6, 4, 224, 254]] }, // Bourke Place
+  { lat: -37.82295, lng: 144.96134, mapped: 244, tiers: [[232, 1], [244, 0.88], [254, 0.68]] }, // Prima Pearl
+  { lat: -37.81886, lng: 144.95778, mapped: 251, tiers: [[243, 1], [251, 0.86]] }, // Rialto
+  { lat: -37.81081, lng: 144.96216, mapped: 211, tiers: [[194, 1], [211, 0.78]], masts: [[-9, 0, 211, 246], [9, 0, 211, 246]] }, // Melbourne Central
+  { lat: -37.81739, lng: 144.9537, mapped: 246, tiers: [[38, 1], [95, 0.74], [128, 0.66], [170, 0.62], [205, 0.68], [246, 0.74]] }, // Premier Tower
+];
+// Drawn white, as they're the parts that stand out: the ledge round Australia 108, and the top of Eureka Tower.
+export const BRIGHT: { lat: number; lng: number; from: number }[] = [
+  { lat: -37.82313, lng: 144.96404, from: 208 },
+  { lat: -37.82159, lng: 144.96454, from: 261 },
+];
+
+export const ARTS_CENTRE = { lat: -37.82149, lng: 144.96842, mapped: 100 }; // the map has a column there, at least so high
+/** The Arts Centre Melbourne's spire: a steel lattice that spreads into a skirt at its foot, 162 m high. */
+export function artsCentre(into: Solid, place: (east: number, north: number) => [number, number], ground: number) {
+  // How far out it is at each height.
+  const profile: [number, number][] = [[6, 34], [13, 23], [22, 14], [34, 8.5], [50, 5.6], [72, 3.8], [98, 2.6], [122, 1.4]];
+  const sides = 8;
+  const at = (i: number, k: number): Vec => {
+    const [up, out] = profile[i];
+    const angle = ((k + (i % 2) / 2) / sides) * 2 * Math.PI;
+    const [x, z] = place(Math.cos(angle) * out, Math.sin(angle) * out);
+    return [x, ground + up / 1000, z];
+  };
+  for (let i = 0; i < profile.length; i++)
+    for (let k = 0; k < sides; k++) {
+      into.beam(at(i, k), at(i, k + 1), 0.0006, 0.0006, ground);
+      if (i + 1 === profile.length) continue;
+      // Each corner to the two above it, which are half a step round.
+      into.beam(at(i, k), at(i + 1, k), 0.0007, 0.0007, ground);
+      into.beam(at(i, k), at(i + 1, i % 2 ? k + 1 : k - 1), 0.0007, 0.0007, ground);
+    }
+  const [x, z] = place(0, 0);
+  into.beam([x, ground + 0.09, z], [x, ground + 0.162, z], 0.0011, 0.0011, ground);
+}
+
 // Sydney Harbour Bridge, in metres: half its arch, and its deck.
 export const HARBOUR = { lat: -33.85222, lng: 151.21056, half: 251.5, deck: 52, wide: 49 };
 

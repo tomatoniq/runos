@@ -45,11 +45,13 @@ MIN_KM = 10.0
 SMALL_STREAM_KM = 1.2
 CLOSE_KM = 7.0  # across the course: up to this every street is drawn, and beyond it only the main roads
 MOST_BUILDINGS = 9000
+TOWER_M = 60.0
+PODIUM_M = 20.0
 TALLER_THAN = (0, 4, 8, 15)  # storeys: where there are too many buildings, only the taller ones
 HILLY_M = 260.0  # between the lowest and highest ground: more than this is country worth seeing
 MIN_3D_KM = 1.0
 BUILD_TIMEOUT_S = 240
-TOWN_VERSION = 4  # towns kept before this have fewer landmarks and points, and are put together again
+TOWN_VERSION = 5  # towns kept before this have fewer landmarks, towers and points, and are put together again
 MOST_BRIDGES = 260
 WIDTHS_M = {0: 14.0, 1: 9.0, 2: 4.0}  # by kind of road
 LANDMARKS = [  # drawn by hand (see structures3d.ts), and always named
@@ -235,6 +237,29 @@ def _storeys(tags: dict[str, str], area_m2: float) -> float:
     return 9.0 if area_m2 > 600 else 6.0
 
 
+def _metres(text: str | None) -> float:
+    try:
+        return max(0.0, float((text or "0").replace("m", "").strip()))
+    except ValueError:
+        return 0.0
+
+
+def _standing(made: list[tuple[Polygon, float, float, bool]]) -> list[list[Any]]:
+    """Each building as [outline, height] or [outline, height, how high up it starts], from (outline, height, start, is it only a part).
+
+    A tower mapped in parts is those parts: the outline round them all is its podium, though it has the tower's height.
+    """
+    parts = [m for m in made if m[3] and not m[2]]
+    tree = STRtree([m[0].representative_point() for m in parts]) if parts else None
+    out = []
+    for outline, height, start, part in sorted(made, key=lambda m: -m[1])[:MOST_BUILDINGS]:
+        if tree is not None and not part and height >= TOWER_M and len(tree.query(outline, predicate="contains")):
+            height = PODIUM_M
+        if height > start:
+            out.append([encode((y, x) for x, y in outline.exterior.coords), height, *([start] if start else [])])
+    return out
+
+
 def _building_filter(where: str) -> str | None:
     """Which buildings to ask for: all of them, or in a city only those tall enough to stand out. None if still too many."""
     counted = [e for e in _overpass("[out:json][timeout:60];" + "".join(f'way["building"]{_taller(n)}{where};out count;' for n in TALLER_THAN)) if e["type"] == "count"]
@@ -311,13 +336,16 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     where = f"({south},{west},{north},{east})"
     which = _building_filter(where)
     buildings_too = f'way["building"]{which}{where};' + (f'relation["building"]{which}{where};' if close else "") if which is not None else ""
+    if which is not None and not close:
+        # The tallest are often mapped in parts, or with a height and no count of floors.
+        buildings_too += f'way["building"]["height"~"^[1-9][0-9][0-9]"]{where};way["building:part"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"]{where};'
     streets_too = "" if close else '~"^(motorway|trunk|primary|secondary|tertiary)$"'
     found = _overpass(
         "[out:json][timeout:80];("
         f'{buildings_too}way["highway"{streets_too}]{where};'
         f'way["highway"]["bridge"]["bridge"!="no"]{where};way["railway"~"^(rail|light_rail|subway)$"]["bridge"]["bridge"!="no"]{where};'
         f'way["railway"="rail"]{where};way["waterway"="river"]{where};'
-        f'way["natural"="water"]{where};relation["natural"="water"]{where};'
+        f'way["natural"="water"]{where};relation["natural"="water"]{where};way["natural"="coastline"]{where};'
         f'node["place"~"^({"quarter|neighbourhood|suburb|square|village|hamlet" if close else "town|suburb|village"})$"]["name"]{where};'
         ");out geom;"
     )
@@ -326,7 +354,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
     line_run = LineString([(p[1] * kx, p[0]) for p in points])
     roads: list[list[Any]] = []
     rails: list[str] = []
-    buildings: list[list[Any]] = []
+    made: list[tuple[Polygon, float, float, bool]] = []
     names: list[dict[str, Any]] = []
     streets: dict[str, list[LineString]] = {}
     spans: dict[tuple[Any, ...], list[LineString]] = {}
@@ -337,7 +365,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
             names.append({"name": _name(tags), "lat": round(el["lat"], 5), "lng": round(el["lon"], 5), "ele": None, "kind": "place"})
             continue
         line = [(p["lon"], p["lat"]) for p in el.get("geometry") or [] if p]
-        if tags.get("building"):
+        if tags.get("building") or tags.get("building:part"):
             rings = [line] if el["type"] == "way" else [[(p["lon"], p["lat"]) for p in m.get("geometry") or [] if p] for m in el.get("members", []) if m.get("role") == "outer"]
             for ring in rings:
                 if len(ring) < 4 or ring[0] != ring[-1]:
@@ -348,7 +376,7 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
                     continue
                 outline = shape.simplify(0.000006)
                 if isinstance(outline, Polygon) and len(outline.exterior.coords) >= 4:
-                    buildings.append([encode((y, x) for x, y in outline.exterior.coords), round(_storeys(tags, m2), 1)])
+                    made.append((outline, round(_storeys(tags, m2), 1), 0.0 if tags.get("building") else _metres(tags.get("min_height")), not tags.get("building")))
         elif len(line) > 1 and (tags.get("highway") in ROADS or tags.get("railway")):
             if tags.get("bridge", "no") != "no":
                 kind = ROADS.get(tags.get("highway", ""), 0)
@@ -387,8 +415,8 @@ def town(bounds: tuple[float, float, float, float], points: list[list[float | No
         if landmarks and metres((spot.y, spot.x / kx), (LANDMARKS[0][2], LANDMARKS[0][3])) < 900:
             continue  # the roads over it have names of their own
         names.append({"name": name, "lat": round(spot.y, 6), "lng": round(spot.x / kx, 6), "ele": None, "kind": "bridge"})
-    water = build_water([el for el in found if (el.get("tags") or {}).get("natural") == "water" or (el.get("tags") or {}).get("waterway")], bounds)
-    return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": buildings, "landmarks": [mark[0] for mark in landmarks], **crossings}
+    water = build_water([el for el in found if (el.get("tags") or {}).get("natural") in ("water", "coastline") or (el.get("tags") or {}).get("waterway")], bounds)
+    return {"areas": water["areas"], "rivers": water["rivers"], "streams": [], "names": names, "roads": roads, "rails": rails, "buildings": _standing(made), "landmarks": [mark[0] for mark in landmarks], **crossings}
 
 
 def course(streams: dict[str, list], gain_m: float | None, trail: bool = True) -> list[list[float | None]]:
