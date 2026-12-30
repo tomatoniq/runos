@@ -5,7 +5,6 @@ import { fmtNumber } from "./format";
 import type { Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
-export const RACE_MS = 7000; // January to December
 const DAYS_IN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** Runs still falling, the celebration, both years on the start line, the race, the result. */
@@ -47,7 +46,7 @@ function upTo(points: Point[], t: number): { line: Point[]; km: number } {
 export type YearRaceState = { months: number; now: number; before: number; over: boolean };
 
 /** This year and last year, and how far through January-December the race has got. */
-export function useYearRace(data: Wrapped, phase: YearRacePhase, onEnd: () => void, raceMs = RACE_MS) {
+export function useYearRace(data: Wrapped, phase: YearRacePhase, onEnd: () => void, raceMs: number) {
   const lines = useMemo(() => {
     // A year still in progress stops at its latest day; last year carries on to December.
     const until = data.as_of?.startsWith(String(data.year)) ? monthsIn(data.as_of) : 12;
@@ -117,7 +116,7 @@ export function YearLines({ race, phase, year, width, height }: { race: Race; ph
 const amount = (km: number) => `${fmtNumber(Math.abs(km))} km`;
 
 /** The card above the chart: the result, or the live gap while the race is on. */
-export function YearCard({ race, data, phase, bare }: { race: Race; data: Wrapped; phase: YearRacePhase; bare?: boolean }) {
+export function YearCard({ race, data, phase }: { race: Race; data: Wrapped; phase: YearRacePhase }) {
   const live = phase !== "end";
   const last = data.year - 1;
   const total = data.totals.km - (data.previous_year?.km ?? 0);
@@ -131,7 +130,7 @@ export function YearCard({ race, data, phase, bare }: { race: Race; data: Wrappe
   );
   const finalScore = score(data.totals.km, data.previous_year?.km ?? 0);
   return (
-    <div className={`${styles.ticker} ${styles.tickerDone} ${bare ? styles.tickerBare : ""}`} data-year-card>
+    <div className={`${styles.ticker} ${styles.tickerDone} ${styles.tickerBare}`} data-year-card>
       {/* The hidden result, the longest text it will show, keeps the card one size throughout. */}
       <span className={styles.tickerTag}>Compared with {last}</span>
       <span className={styles.sized}>

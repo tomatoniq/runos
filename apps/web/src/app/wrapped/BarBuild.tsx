@@ -15,56 +15,46 @@ import {
 import { pixel, useTheme } from "./themes";
 import PaceLegend from "./PaceLegend";
 import Scale from "./Scale";
-import { RACE_MS, YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace";
+import { YearCard, YearLines, useYearRace, type YearRacePhase } from "./YearRace";
 import type { Race, RunItem, Wrapped } from "./types";
 import styles from "./wrapped.module.css";
 
 const FIRST_DELAY = 900;
-// Every run drops at the same steady cadence, aiming for ~18s of dropping in total.
-const TARGET_DROP_MS = 18000;
-const MIN_STEP = 70;
-const MAX_STEP = 450;
-// The ending: the wave and big total, then both years on the start line, then the race.
+// The ending: the wave and big total, then the result against last year.
 // The celebration's own steps are timed in the stylesheet (.chartCheer, .cheer) to fit CHEER_MS.
 const CHEER_MS = 4100;
-const READY_MS = 1400;
-// Flowing: the two years on the start line and their race, 6 seconds in all, then a look at the result.
+// The opening: the two years on the start line and their race, 6 seconds in all, then a look at the result.
 const OPENING_READY_MS = 800;
 const OPENING_RACE_MS = 5200;
 const RESULT_MS = 2000;
 const CLEAR_MS = 700; // and their lines fading away, before the runs
-const LAND_MS = 100; // a beat between a race landing and its pause starting
-// Flowing: 15 runs a second, or 5 while a race's card is up. Just under, as each waits for the next frame.
+// 15 runs a second, or 5 while a race's card is up. Just under, as each waits for the next frame.
 const FLOW_STEP_MS = 61;
 const CARD_STEP_MS = 195;
-const HOLD_MS = 2000; // pause on each race (tap to carry on sooner)
 
 /**
- * `flowing`: this year against last year comes first, then the runs, which end up on show. Races don't stop the runs from
- * dropping: each gets a card over the chart instead, pointing at its block.
+ * This year against last year comes first, then every run stacks up by month, and they end up on show. Races don't stop
+ * the runs from dropping: each gets a card over the chart, pointing at its block.
  */
-export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns }: { data: Wrapped; onDone: () => void; onLeft: OnLeft; flowing?: boolean; /** Told whether it has got to the runs. */ onRuns?: (on: boolean) => void }) {
+export default function BarBuild({ data, onDone, onLeft, onRuns }: { data: Wrapped; onDone: () => void; onLeft: OnLeft; /** Told whether it has got to the runs. */ onRuns?: (on: boolean) => void }) {
   const runs = data.runs;
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const [count, setCount] = useState(0);
   const [settled, setSettled] = useState(0); // runs that have touched down
   const [skipped, setSkipped] = useState(false);
-  const [holding, setHolding] = useState<Race | null>(null);
   const [chartH, setChartH] = useState(360);
   const [chartW, setChartW] = useState(360);
   const chartRef = useRef<HTMLDivElement>(null);
-  const held = useRef(new Set<string>());
-  const [cards, setCards] = useState<RaceCard[]>([]); // flowing: the races' cards that are up
+  const [cards, setCards] = useState<RaceCard[]>([]); // the races' cards that are up
   const slowed = cards.some((c) => !c.leaving);
   const done = count >= runs.length;
   const hasRace = data.previous_days.length > 0;
-  // Flowing: the two years' race, before anything drops.
-  const [opening, setOpening] = useState<YearRacePhase | "clearing" | "over">(flowing && hasRace && !reduced ? "ready" : "over");
+  // The two years' race, before anything drops.
+  const [opening, setOpening] = useState<YearRacePhase | "clearing" | "over">(hasRace && !reduced ? "ready" : "over");
   const opened = opening === "over";
   const toRuns = opened || opening === "clearing";
   useEffect(() => onRuns?.(toRuns && hasRace), [toRuns, hasRace, onRuns]);
-  const step = flowing ? FLOW_STEP_MS : Math.min(MAX_STEP, Math.max(MIN_STEP, TARGET_DROP_MS / Math.max(1, runs.length)));
 
   const racesById = useMemo(() => new Map(data.races.map((r) => [r.id, r])), [data.races]);
 
@@ -100,30 +90,16 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
     }
   }, [reduced, runs.length]);
 
-  // A yes/no, so that each landing doesn't restart the timer for the next drop.
-  const allDown = settled >= count;
-
-  // The drop loop. Order matters: an open race card pauses everything, a race that
-  // just landed opens its card, otherwise the next run drops at a steady pace.
+  // The drop loop: the next run at a steady pace, slower while a race's card is up.
   useEffect(() => {
     if (!opened) return;
-    let timer: number | undefined;
-    const last = runs[count - 1];
-    if (holding) {
-      timer = window.setTimeout(() => setHolding(null), HOLD_MS);
-    } else if (!flowing && last?.is_race && !skipped && !held.current.has(last.id) && racesById.has(last.id)) {
-      if (!allDown) return; // still falling: this runs again when it lands
-      timer = window.setTimeout(() => {
-        held.current.add(last.id);
-        setHolding(racesById.get(last.id) ?? null);
-      }, LAND_MS);
-    } else if (done) {
-      if (skipped) onDone(); // free to move on; otherwise the race against last year comes first
-    } else {
-      timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : slowed ? CARD_STEP_MS : step);
+    if (done) {
+      if (skipped) onDone(); // free to move on; otherwise the celebration comes first
+      return;
     }
+    const timer = window.setTimeout(() => setCount((c) => c + 1), count === 0 ? FIRST_DELAY : slowed ? CARD_STEP_MS : FLOW_STEP_MS);
     return () => window.clearTimeout(timer);
-  }, [count, allDown, done, holding, skipped, flowing, opened, slowed, runs, racesById, step, onDone]);
+  }, [count, done, skipped, opened, slowed, onDone]);
 
   // Told by the blocks' own animations rather than a timer, so text can't get ahead on a slow device.
   const runIndex = useMemo(() => new Map(runs.map((r, i) => [r.id, i])), [runs]);
@@ -182,18 +158,13 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
   const totalKm = monthKm.reduce((a, b) => a + b, 0);
   const busiest = data.highlights.busiest_month;
   const lastRun = runs[runs.length - 1];
-  const racePending = !flowing && !skipped && lastRun?.is_race && racesById.has(lastRun.id) && !held.current.has(lastRun.id);
-  const finished = settled >= runs.length && !holding && !racePending;
-  // One card per run: it appears as that run lands and stays until the next one lands. A race's
-  // card leaves when its pause ends instead, so it isn't still up while the next runs fall.
+  const finished = settled >= runs.length;
+  // One card per run: it appears as that run lands and stays until the next one lands.
   const latest = landed[landed.length - 1];
-  const shownRace = !flowing && latest?.is_race ? (racesById.get(latest.id) ?? null) : null;
-  const raceLeaving = !!shownRace && !holding && held.current.has(shownRace.id);
 
-  // Flowing: a card for each race as it lands, for as long as the pause would be.
+  // A card for each race as it lands.
   const carded = useRef(0); // runs already looked at
   useEffect(() => {
-    if (!flowing) return;
     if (skipped) {
       setCards([]);
       return;
@@ -210,13 +181,13 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
         window.setTimeout(() => setCards((shown) => shown.filter((c) => c.id !== run.id)), CARD_LINGER_MS + CARD_FADE_MS);
       }, CARD_HOLD_MS - CARD_LINGER_MS);
     }
-  }, [flowing, skipped, settled, runs, racesById, stacked, chartW, chartH]);
+  }, [skipped, settled, runs, racesById, stacked, chartW, chartH]);
 
-  // The ending: a celebration, then this year against last year, day by day.
+  // The ending: a celebration, then the result against last year.
   const [ending, setEnding] = useState<YearRacePhase>("wait");
-  const endRace = useCallback(() => (flowing ? setOpening("end") : setEnding("end")), [flowing]);
-  const racePhase: YearRacePhase = !flowing ? ending : opening === "ready" || opening === "run" ? opening : "end";
-  const yearRace = useYearRace(data, racePhase, endRace, flowing ? OPENING_RACE_MS : undefined);
+  const endRace = useCallback(() => setOpening("end"), []);
+  const racePhase: YearRacePhase = opening === "ready" || opening === "run" ? opening : "end";
+  const yearRace = useYearRace(data, racePhase, endRace, OPENING_RACE_MS);
   useEffect(() => {
     const [wait, next] = opening === "ready" ? ([OPENING_READY_MS, "run"] as const) : opening === "end" ? ([RESULT_MS, "clearing"] as const) : opening === "clearing" ? ([CLEAR_MS, "over"] as const) : [0, null];
     if (!next) return;
@@ -229,44 +200,34 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
       setEnding(reduced ? "end" : "cheer");
       return;
     }
-    if (ending !== "cheer" && ending !== "ready") return;
-    const cheering = ending === "cheer";
-    const timer = window.setTimeout(
-      () => setEnding(flowing || !hasRace ? "end" : cheering ? "ready" : "run"),
-      cheering ? CHEER_MS : READY_MS,
-    );
+    if (ending !== "cheer") return;
+    const timer = window.setTimeout(() => setEnding("end"), CHEER_MS);
     return () => window.clearTimeout(timer);
-  }, [finished, ending, hasRace, flowing, reduced]);
-  const racing = flowing ? !opened : hasRace && (ending === "ready" || ending === "run" || ending === "end");
+  }, [finished, ending, reduced]);
+  const racing = !opened;
   useEffect(() => {
     if (ending === "end") onDone();
   }, [ending, onDone]);
 
-  // The time left, worked out afresh at each race and stage and now and then between them.
+  // The time left, worked out afresh at each stage and now and then between them.
   const stretch = Math.floor(count / 10);
-  const paused = holding !== null;
   useEffect(() => {
-    const race = hasRace ? RACE_MS : 0;
-    const ready = hasRace && !flowing ? READY_MS + race : 0;
-    // Flowing: what's left of the opening, as each part of it starts.
+    // What's left of the opening, as each part of it starts.
     const first = { ready: OPENING_READY_MS + OPENING_RACE_MS + RESULT_MS + CLEAR_MS, run: OPENING_RACE_MS + RESULT_MS + CLEAR_MS, end: RESULT_MS + CLEAR_MS, clearing: CLEAR_MS, over: 0, wait: 0, cheer: 0 }[opening];
     if (ending === "end") onLeft(0);
-    else if (ending === "run") onLeft(race);
-    else if (ending === "ready") onLeft(ready);
-    else if (ending === "cheer") onLeft(CHEER_MS + ready);
-    else if (skipped) onLeft(1100 + CHEER_MS + ready);
+    else if (ending === "cheer") onLeft(CHEER_MS);
+    else if (skipped) onLeft(1100 + CHEER_MS);
     else {
-      const races = runs.slice(stretch * 10).filter((r) => r.is_race && !held.current.has(r.id)).length;
-      onLeft(first + (stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * step + races * (flowing ? CARD_HOLD_MS * (1 - step / CARD_STEP_MS) : HOLD_MS + LAND_MS + 500) + (paused ? HOLD_MS : 0) + 800 + CHEER_MS + ready);
+      const races = runs.slice(stretch * 10).filter((r) => r.is_race).length;
+      onLeft(first + (stretch ? 0 : FIRST_DELAY) + (runs.length - stretch * 10) * FLOW_STEP_MS + races * CARD_HOLD_MS * (1 - FLOW_STEP_MS / CARD_STEP_MS) + 800 + CHEER_MS);
     }
-  }, [stretch, paused, ending, opening, skipped, hasRace, flowing, runs, step, onLeft]);
+  }, [stretch, ending, opening, skipped, runs, onLeft]);
 
   function skip() {
     if (finished) {
       setEnding("end");
       return;
     }
-    setHolding(null);
     setOpening("over");
     setSkipped(true);
     setCount(runs.length);
@@ -274,11 +235,10 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
 
   function onClick(e: React.MouseEvent) {
     if (ending === "end" || (skipped && done)) return;
-    if (!holding && !racing && (e.target as Element).closest("[data-run], [data-set]")) return; // its details
+    if (!racing && (e.target as Element).closest("[data-run], [data-set]")) return; // its details
     e.stopPropagation();
     if (!opened) setOpening("over");
-    else if (holding) setHolding(null);
-    else if (finished) setEnding(!flowing && hasRace && ending !== "run" ? "run" : "end");
+    else if (finished) setEnding("end");
   }
 
   return (
@@ -294,25 +254,14 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
       </header>
 
       <div className={styles.tickerWrap} aria-live="polite">
-        {flowing && !opened ? (
+        {!opened ? (
           <div className={opening === "clearing" ? styles.clearing : undefined}>
-            <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} bare={flowing} />
+            <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} />
           </div>
-        ) : shownRace && !finished && !skipped ? (
-          // Same key throughout, so it pops once.
-          <RaceTicker
-            key={`race-${shownRace.id}`}
-            race={shownRace}
-            where={spotName(shownRace, data.places)}
-            number={data.races.findIndex((r) => r.id === shownRace.id) + 1}
-            total={data.races.length}
-            paused={holding?.id === shownRace.id}
-            leaving={raceLeaving}
-          />
-        ) : latest && (flowing || !latest.is_race) && !finished && !skipped ? (
+        ) : latest && !finished && !skipped ? (
           // Same key for every run: only the text changes. Fading each one in left them all
           // half see-through, as the next lands before the fade is over.
-          <div key="run" className={`${styles.ticker} ${flowing ? styles.tickerBare : ""}`} data-ticker>
+          <div key="run" className={`${styles.ticker} ${styles.tickerBare}`} data-ticker>
             <span className={styles.tickerTag}>
               {fmtDate(latest.date, false)}
               {latest.indoor ? " · indoor" : latest.lat != null && <> · <Spot at={latest} name={spotName(latest, data.places)} /></>}
@@ -334,10 +283,10 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
               <span>in {runs.length} runs</span>
             </div>
           ) : (
-            (racing || (flowing && hasRace)) && <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} bare={flowing} />
+            hasRace && <YearCard key={racePhase === "end" ? "result" : "live"} race={yearRace} data={data} phase={racePhase} />
           )
         ) : skipped || latest || !theme.plain ? null : (
-          <div className={`${styles.ticker} ${flowing ? styles.tickerBare : ""}`}>
+          <div className={`${styles.ticker} ${styles.tickerBare}`}>
             <span className={styles.tickerTag}>Distance by month</span>
             <strong className={styles.tickerName}>{runs.length} runs</strong>
           </div>
@@ -351,7 +300,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
         style={{ "--chart-h": `${chartH}px` } as React.CSSProperties}
       >
         {/* The months' scale, then the running total's once the two years are racing. */}
-        {racing ? <Scale key="years" top={yearRace.top} style={{ height: chartH - 34 }} /> : <Scale key="months" top={maxKm} style={{ height: maxKm * pxPerKm }} />}
+        {racing ? <Scale key="years" top={yearRace.top} inside style={{ height: chartH - 34 }} /> : <Scale key="months" top={maxKm} style={{ height: maxKm * pxPerKm }} />}
         {columns.map((col, i) => {
           const isBusiest = finished && busiest?.month === i + 1;
           const hit = newest && newest.month === i + 1 && !skipped;
@@ -376,7 +325,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
                     data-run={run.id}
                     className={`${styles.block} ${run.is_race ? styles.blockRace : ""} ${run.indoor ? styles.blockIndoor : ""} ${
                       skipped ? styles.blockQuick : run.id === lastRun.id ? styles.blockLast : ""
-                    } ${holding?.id === run.id || cards.some((c) => c.id === run.id) ? styles.blockFocus : ""}`}
+                    } ${cards.some((c) => c.id === run.id) ? styles.blockFocus : ""}`}
                     style={
                       {
                         height: `${blockHeight(run)}px`,
@@ -404,7 +353,7 @@ export default function BarBuild({ data, onDone, onLeft, flowing = false, onRuns
               <circle cx={c.block[0]} cy={c.block[1]} r={3.5} />
             </svg>
             <div style={{ left: c.left, top: c.top, width: c.width, height: CARD_H }}>
-              <RaceSummary race={racesById.get(c.id)!} where={spotName(racesById.get(c.id)!, data.places)} number={data.races.findIndex((r) => r.id === c.id) + 1} total={data.races.length} short />
+              <RaceSummary race={racesById.get(c.id)!} where={spotName(racesById.get(c.id)!, data.places)} number={data.races.findIndex((r) => r.id === c.id) + 1} />
             </div>
           </div>
         ))}
@@ -470,13 +419,12 @@ function placeCard(run: RunItem, block: { from: number; height: number }, others
 }
 
 /** What a race's card says. Full details are on the Races slide. */
-function RaceSummary({ race, where, number, total, short }: { race: Race; where: string | null; number: number; total: number; short?: boolean }) {
+function RaceSummary({ race, where, number }: { race: Race; where: string | null; number: number }) {
   const { plain } = useTheme();
   return (
     <>
       <span className={`${styles.tickerTag} ${styles.raceTickerTop}`}>
-        Race {number}
-        {!short && ` of ${total}`} · {short && race.category === "Half Marathon" ? "Half" : race.category}
+        Race {number} · {race.category === "Half Marathon" ? "Half" : race.category}
         {race.first_time ? (
           <span className={styles.pb}>{plain ? "First" : "Debut"}</span>
         ) : race.is_pb ? (
@@ -491,22 +439,5 @@ function RaceSummary({ race, where, number, total, short }: { race: Race; where:
         <Spot at={race} name={where} />
       </span>
     </>
-  );
-}
-
-/** The run card, in race colours, while the chart pauses on a race. Full details are on the Races slide. */
-function RaceTicker({ race, where, number, total, paused, leaving }: { race: Race; where: string | null; number: number; total: number; paused: boolean; leaving: boolean }) {
-  return (
-    <div
-      className={`${styles.ticker} ${styles.tickerRace} ${styles.tickerRaceBig} ${leaving ? styles.tickerLeaving : ""}`}
-      style={{ "--hold": `${HOLD_MS}ms` } as React.CSSProperties}
-    >
-      <RaceSummary race={race} where={where} number={number} total={total} />
-      {paused && (
-        <span className={styles.holdBarMini}>
-          <span />
-        </span>
-      )}
-    </div>
   );
 }

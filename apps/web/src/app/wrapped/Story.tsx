@@ -32,7 +32,7 @@ import { chooseTheme, rampColor, THEMES, themeStyle, useTheme, type Theme } from
 import type { NewGround, Race, RunItem, Wrapped, YearRoutes } from "./types";
 import styles from "./wrapped.module.css";
 
-type SlideId = "intro" | "build" | "buildflow" | "races" | "bestrace" | "map" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
+type SlideId = "intro" | "buildflow" | "races" | "bestrace" | "map" | "totals" | "weekruns" | "rhythm" | "weather" | "intensity" | "beyond" | `city-${number}` | `cityall-${number}`;
 
 
 // Video mode: how long each slide stays up before moving on (build and map wait for their animation).
@@ -44,7 +44,7 @@ const VIDEO_SLIDE_MS: Partial<Record<SlideId, number>> = {
   weather: 9000,
   intensity: 8000,
   beyond: 6000,
-  bestrace: 17000,
+  bestrace: 20000,
 };
 const VIDEO_AFTER_ANIMATION_MS = 2500;
 const HOLD_FOR_DETAILS_MS = 400;
@@ -92,12 +92,10 @@ export default function Story({
     if (intensityBy(data.intensity)) list.push("intensity");
     if (data.other_activities.length) list.push("beyond");
     if (data.runs.length) list.push("weekruns");
-    list.push("build");
     return list;
   }, [data, sharedToken]);
 
   const [index, setIndex] = useState(0);
-  const [buildDone, setBuildDone] = useState(false);
   const [flowDone, setFlowDone] = useState(false);
   const [atRuns, setAtRuns] = useState(false); // the first slide has gone from comparing the years to the runs
   const [mapDone, setMapDone] = useState(false);
@@ -109,8 +107,8 @@ export default function Story({
   const cities = routes?.cities ?? null;
   const newGround = routes?.new_ground ?? null;
   const citiesFailed = routes === null;
-  const building = slide === "build" || slide === "buildflow";
-  const animating = (slide === "build" && !buildDone) || (slide === "buildflow" && !flowDone) || (slide === "map" && !mapDone);
+  const building = slide === "buildflow";
+  const animating = (slide === "buildflow" && !flowDone) || (slide === "map" && !mapDone);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [replaying, setReplaying] = useState<RunItem | null>(null); // the run being watched again
   // Runs with a route, or on a shared link the ones whose recording is stored.
@@ -141,7 +139,6 @@ export default function Story({
 
   const next = useCallback(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), [slides.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
-  const onBuildDone = useCallback(() => setBuildDone(true), []);
   const onFlowDone = useCallback(() => setFlowDone(true), []);
   const onMapDone = useCallback(() => setMapDone(true), []);
 
@@ -184,8 +181,7 @@ export default function Story({
   useEffect(() => {
     if (!video) return;
     let ms: number | undefined;
-    if (slide === "build") ms = buildDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
-    else if (slide === "buildflow") ms = flowDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
+    if (slide === "buildflow") ms = flowDone ? VIDEO_AFTER_ANIMATION_MS : undefined;
     else if (slide === "map") ms = mapDone ? VIDEO_AFTER_ANIMATION_MS + 500 : undefined;
     else if (slide === "races") ms = racesMs(data.races) + (choosesBest ? chooseMs(data.races) : 0);
     else if (cityPlace !== null) {
@@ -197,7 +193,7 @@ export default function Story({
     barLeft(ms);
     const timer = window.setTimeout(() => setIndex((i) => Math.min(slides.length - 1, i + 1)), ms);
     return () => window.clearTimeout(timer);
-  }, [video, slide, cityPlace, cities, buildDone, flowDone, mapDone, data.races, choosesBest, slides.length, barLeft]);
+  }, [video, slide, cityPlace, cities, flowDone, mapDone, data.races, choosesBest, slides.length, barLeft]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -259,17 +255,17 @@ export default function Story({
 
   // Every city keeps room for the longest key, so the map never changes size.
   const keyRows = 1 + (cities?.some((c) => c.before.length) ? 1 : 0);
+  const bestTitle = `My best race in ${data.year}`;
   const title =
-    cityPlace !== null
+    slide === "bestrace"
+      ? bestTitle
+      : cityPlace !== null
       ? theme.fullMaps ? "Routes in" : "My routes in"
       : slide === "buildflow" // follows on from "This was my 2026 in running"
         ? atRuns ? "Every run that got me there" : `How my ${data.year} added up`
-      : building
-        ? theme.plain ? `Every run in ${data.year}` : `${data.year}, one run at a time`
-        : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
+      : (theme.plain ? PLAIN_TITLES : TITLES)[slide];
 
   function replay() {
-    setBuildDone(false);
     setFlowDone(false);
     setMapDone(false);
     setIndex(0);
@@ -320,7 +316,7 @@ export default function Story({
       </div>
 
       {/* Outside the slide, so it stays put while slides change. */}
-      {title && <p key={slide === "buildflow" ? title : ""} className={`${styles.kicker} ${styles.title} ${slide === "buildflow" ? styles.titleIn : ""}`}>{title}</p>}
+      {title && <p key={slide === "buildflow" ? title : ""} className={`${styles.kicker} ${styles.title} ${slide === "buildflow" ? styles.titleIn : ""} ${slide === "bestrace" ? styles.titleLate : ""}`}>{title}</p>}
       {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
       <section ref={sectionRef} className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
         {slide === "intro" && (
@@ -334,14 +330,13 @@ export default function Story({
             />
           </Fit>
         )}
-        {slide === "build" && <BarBuild data={data} onDone={onBuildDone} onLeft={onLeft} />}
-        {slide === "buildflow" && <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} flowing onRuns={setAtRuns} />}
+        {slide === "buildflow" && <BarBuild data={data} onDone={onFlowDone} onLeft={onLeft} onRuns={setAtRuns} />}
         {slide === "races" && (
           <Fit>
             <Races races={data.races} places={data.places} watchable={watchable} best={choosesBest ? data.best_race!.id : undefined} />
           </Fit>
         )}
-        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} onLeft={onLeft} />}
+        {slide === "bestrace" && <Replay data={data} best={data.best_race!} run={data.races.find((r) => r.id === data.best_race!.id)!} opening={bestTitle} onLeft={onLeft} />}
         {slide === "map" && <Globe data={data} onDone={onMapDone} onLeft={onLeft} />}
         {cityPlace !== null && (
           <CityHeat city={cities?.find((c) => c.place === cityPlace)} place={data.places[cityPlace]} year={data.year} failed={citiesFailed} fitAll={fitAll} legendRows={keyRows} onLeft={onLeft} />
@@ -409,7 +404,6 @@ export default function Story({
 /** The small title at the top of each slide, always in the same spot. */
 const TITLES: Partial<Record<SlideId, string>> = {
   races: "Race day",
-  bestrace: "My best race",
   map: "Where I ran",
   totals: "The year in numbers",
   rhythm: "My rhythm",
@@ -420,7 +414,6 @@ const TITLES: Partial<Record<SlideId, string>> = {
 
 const PLAIN_TITLES: typeof TITLES = {
   races: "Races",
-  bestrace: "Best race",
   map: "Where I ran",
   totals: "Totals",
   rhythm: "When I run",

@@ -96,6 +96,11 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
           Polarisation index <b>{m.index.toFixed(1)}</b> (2 or more is polarised)
         </p>
       )}
+      {limit && (
+        <p className={`${styles.zoneMeans} ${styles.zoneLimit} ${styles.rise}`} style={{ "--d": "240ms" } as React.CSSProperties}>
+          {m.key === "power" ? "Functional Threshold Power (FTP)" : "Threshold pace, from my races"} <b>{limit}</b>
+        </p>
+      )}
       <div className={styles.zoneRows}>
         <div className={`${styles.panel} ${styles.zoneSplits}`}>
           <div className={styles.zoneTiles}>
@@ -138,12 +143,6 @@ export default function Intensity({ m, year }: { m: IntensityMeasure; year: numb
             })}
           </Plot></div>
         </div>
-        {limit && (
-          <p className={`${styles.zoneLimit} ${styles.reveal}`} style={{ "--d": "1100ms" } as React.CSSProperties}>
-            <span>{m.key === "power" ? "Functional Threshold Power (FTP)" : "Threshold pace, from my races"}</span>
-            <b>{limit}</b>
-          </p>
-        )}
       </div>
     </div>
   );

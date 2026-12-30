@@ -841,6 +841,14 @@
 /* ---------- The best race, run again ---------- */
 
 .best { flex: 1; min-height: 0; width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+/* The best race says what it is first. Then the name drops in, then the course and the numbers. */
+.bestOpens { position: relative; }
+.bestOpening { position: absolute; inset: 0; z-index: 2; margin: 0; display: flex; align-items: center; font-family: var(--display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: clamp(44px, 14cqw, 104px); line-height: 1; text-wrap: balance; pointer-events: none; animation: bestOpening 2.2s ease both; }
+@keyframes bestOpening { 0% { opacity: 0; transform: translateY(18px); } 16%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-48px); } }
+.bestOpens .bestHead { animation: bestDrop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) 1.9s both; }
+@keyframes bestDrop { from { opacity: 0; transform: translateY(-28px); } to { opacity: 1; transform: none; } }
+.bestOpens :is(.bestMap, .bestClock, .bestStats, .bestSplits, .bestNote) { animation: reveal 0.6s ease 2.4s both; }
+.titleLate { animation: reveal 0.4s ease 1.9s both; }
 .bestHead .h2 { margin: 0 0 4px; font-size: clamp(22px, 4cqw, 40px); }
 .bestHead p { margin: 0; font-size: var(--t-body); color: var(--muted); }
 .bestMap { position: relative; flex: 1; min-height: 120px; }
@@ -1243,9 +1251,9 @@
 .zoneTitle { margin-bottom: 6px; }
 .zoneMeans { font-size: var(--t-body); margin: 0 0 12px; color: var(--muted); }
 .zoneMeans b { color: var(--ink); }
-.zoneLimit { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin: 0; padding: 0 4px; font-size: var(--t-body); white-space: nowrap; }
-@container (max-width: 560px) { .zoneLimit { font-size: 12px; padding: 0; } } /* both on one line */
-.zoneLimit span { color: var(--muted); }
+@container (max-width: 560px) { .zoneLimit { font-size: 13px; } } /* kept to one line */
+/* Under the index, as part of the same few lines. */
+.zoneMeans:has(+ .zoneLimit) { margin-bottom: 2px; }
 .zoneTiles i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 3px; }
 .zoneRows { display: flex; flex-direction: column; gap: var(--box-gap); }
 .zoneRowHead { font-size: var(--t-small); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; color: var(--muted); }
@@ -1644,6 +1652,7 @@
   .bands { gap: 0; margin-top: 2px; }
   .bands li { line-height: 1.3; }
   .zoneMeans { margin-bottom: 8px; }
+  .zoneMeans:has(+ .zoneLimit) { margin-bottom: 0; }
   .zoneRows .panel { padding-block: 8px; }
   .zoneSplits { gap: 6px; }
   .zoneRowHead { margin-bottom: 3px; }
@@ -1783,6 +1792,10 @@
 .scale .scaleHalf { border-top-color: transparent; }
 .scale .scaleHalf::before { width: 3px; }
 .scale span { position: absolute; right: calc(100% + 9px); top: 0; transform: translateY(-50%); font-size: var(--t-small); line-height: 1; color: var(--muted); }
+/* The year against year race, outside Pro. */
+.scale.scaleInside { border-left: 1px solid var(--muted); animation: reveal 0.4s ease; }
+.scale.scaleInside i::before { display: none; }
+.scale.scaleInside span { right: auto; left: 7px; top: -4px; transform: translateY(-100%); }
 .scaleAcross { position: relative; height: 22px; border-left: 0; border-top: 1px solid var(--axis); }
 .scaleAcross i { right: auto; top: 0; border: 0; }
 .scaleAcross i::before { right: auto; left: 0; top: 0; width: 0; height: 6px; border: 0; border-left: 1px solid var(--axis); }
@@ -1918,4 +1931,12 @@
   [data-skin="road"] .dayBars { height: 340px; }
   [data-skin="road"] .hourBars { height: 300px; }
   [data-skin="road"] .bands { gap: 18px; }
+}
+
+/* A narrow window with a mouse: the route key stands clear of the back and next buttons. */
+@media (hover: hover) and (pointer: fine) {
+  @container (max-width: 560px) {
+    :is([data-skin="road"], [data-skin="midnight"]) .cityLegend { bottom: 62px; }
+    :is([data-skin="road"], [data-skin="midnight"]) .cityMap .scaleBar { bottom: calc(var(--rows) * 22px + 74px); }
+  }
 }
