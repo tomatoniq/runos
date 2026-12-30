@@ -5,6 +5,25 @@
 
 export type Vec = [number, number, number];
 
+/** Triangles covering a simple outline (its corners in either direction), by snipping off ears. Indexes into `p`. */
+export function triangles(p: [number, number][]): number[] {
+  const left = p.map((_, i) => i);
+  const turn = (a: number, b: number, c: number) => (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[b][1] - p[a][1]) * (p[c][0] - p[a][0]);
+  if (p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) < 0) left.reverse();
+  const out: number[] = [];
+  for (let tries = left.length * left.length; left.length > 3 && tries > 0; tries--) {
+    const ear = left.findIndex((b, i) => {
+      const [a, c] = [left[(i + left.length - 1) % left.length], left[(i + 1) % left.length]];
+      return turn(a, b, c) > 0 && left.every((q) => q === a || q === b || q === c || turn(a, b, q) < 0 || turn(b, c, q) < 0 || turn(c, a, q) < 0);
+    });
+    if (ear < 0) break;
+    out.push(left[(ear + left.length - 1) % left.length], left[ear], left[(ear + 1) % left.length]);
+    left.splice(ear, 1);
+  }
+  if (left.length === 3) out.push(...left);
+  return out;
+}
+
 /** Collects triangles, each corner as place, facing and height over the ground (so that it can rise with the rest). */
 export class Solid {
   readonly out: number[] = [];
@@ -288,7 +307,7 @@ export function artsCentre(into: Solid, place: (east: number, north: number) => 
 export const HARBOUR = { lat: -33.85222, lng: 151.21056, half: 251.5, deck: 52, wide: 49 };
 
 /** The materials landmarks are made of. */
-export type Kit = { shell: Solid; stone: Solid; glass: Solid; field: Solid };
+export type Kit = { shell: Solid; stone: Solid; glass: Solid; field: Solid; court: Solid };
 
 /** The Harbour Bridge's arch, its pylons and the steel under its approaches, round a deck already built. `middle` is how far along that is. */
 export function harbourBridge(kit: Kit, bridge: Bridge, middle: number, thin: number, water: number) {
@@ -682,12 +701,13 @@ export function mcg(kit: Kit, place: (east: number, north: number) => [number, n
   }
 }
 
-/** A finish line across the course where a run ends, with an arch over it: larger than life, to show beside the runner. */
-export function finishLine(kit: Kit, at: Vec, way: [number, number], ground: number) {
+/** A finish line across the course where a race ends, with an arch over it: larger than life, to show beside the runner. */
+export const FINISH_HALF = 0.018; // of its width, in km
+export function finishLine(kit: Pick<Kit, "shell" | "glass">, at: Vec, way: [number, number], ground: number) {
   const long = Math.hypot(...way) || 1;
   const [dx, dz] = [way[0] / long, way[1] / long];
   const spot = (across: number, along: number, up: number): Vec => [at[0] - dz * across + dx * along, ground + up, at[2] + dx * across + dz * along];
-  const half = 0.018;
+  const half = FINISH_HALF;
   // Chequered, two squares deep.
   const squares = 12;
   for (let i = 0; i < squares; i++)

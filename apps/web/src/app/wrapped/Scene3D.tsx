@@ -151,7 +151,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
     if (!el || !box || !over) return;
     let world: World;
     try {
-      world = new World(el, scene, colours(box, scene.kind, !!theme.pro, !!race));
+      world = new World(el, scene, colours(box, scene.kind, !!theme.pro, !!race), !!race);
     } catch {
       setBroken(true);
       onLeft?.(0);
@@ -251,7 +251,7 @@ function Film({ data, run, scene: recorded, onLeft }: { data: Wrapped; run: RunI
         if (!q.hidden || clear) mark.style.transform = `translate(${q.x}px, ${q.y}px)`;
       });
       // Smaller once it's home, so as not to cover the finish.
-      const home = finale ? ease(Math.min(1, Math.max(0, (ran - runMs) / 1200))) : 0;
+      const home = finale || race ? ease(Math.min(1, Math.max(0, (ran - runMs) / 1200))) : 0;
       dot.style.transform = `translate(${here.x}px, ${here.y}px) scale(${1 - 0.5 * home})`;
       dot.style.opacity = arrive < 0.5 ? "0" : here.hidden ? "0.55" : "1";
       const first = world.project(at(0), rise, world.lift);

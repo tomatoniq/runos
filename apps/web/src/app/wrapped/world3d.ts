@@ -1,4 +1,5 @@
-import { ARTS_CENTRE, artsCentre, Bridge, BRIGHT, dress, finishLine, HARBOUR, harbourBridge, inMcg, type Kit, KNOWN, MCG, mcg, OPERA, operaHouse, Solid, TOWERS, type Vec } from "./structures3d";
+import { ARTS_CENTRE, artsCentre, Bridge, BRIGHT, dress, FINISH_HALF, finishLine, HARBOUR, harbourBridge, inMcg, type Kit, KNOWN, MCG, mcg, OPERA, operaHouse, Solid, TOWERS, triangles, type Vec } from "./structures3d";
+import { inPrecinct, PRECINCT, precinct, walkways } from "./precinct";
 
 /**
  * Draws a piece of country in 3D: a grey block of ground with contours, water, streets and buildings, and a run over it.
@@ -69,25 +70,6 @@ export function decodeLine(line: string): [number, number][] {
   return out;
 }
 
-/** Triangles covering a simple outline (its corners in either direction), by snipping off ears. Indexes into `p`. */
-export function triangles(p: [number, number][]): number[] {
-  const left = p.map((_, i) => i);
-  const turn = (a: number, b: number, c: number) => (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[b][1] - p[a][1]) * (p[c][0] - p[a][0]);
-  if (p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) < 0) left.reverse();
-  const out: number[] = [];
-  for (let tries = left.length * left.length; left.length > 3 && tries > 0; tries--) {
-    const ear = left.findIndex((b, i) => {
-      const [a, c] = [left[(i + left.length - 1) % left.length], left[(i + 1) % left.length]];
-      return turn(a, b, c) > 0 && left.every((q) => q === a || q === b || q === c || turn(a, b, q) < 0 || turn(b, c, q) < 0 || turn(c, a, q) < 0);
-    });
-    if (ear < 0) break;
-    out.push(left[(ear + left.length - 1) % left.length], left[ear], left[(ear + 1) % left.length]);
-    left.splice(ear, 1);
-  }
-  if (left.length === 3) out.push(...left);
-  return out;
-}
-
 const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec): Vec => {
@@ -132,8 +114,8 @@ void main() {
   colour = vec4(mix(c, ground, smoothstep(fogFrom, fogTo, far)), 1.0);
 }`;
 const BLOCK_VS = `#version 300 es
-in vec3 at; in vec3 normal; in float above; uniform mat4 see; uniform float rise; out vec3 n; out float far; out float high; out vec2 flat_;
-void main() { n = normal; high = above; flat_ = at.xz; gl_Position = see * vec4(at.x, (at.y - above) + above * rise, at.z, 1.0); far = gl_Position.w; }`;
+in vec3 at; in vec3 normal; in float above; uniform mat4 see; uniform float rise; uniform vec4 grow; uniform vec2 spin; out vec3 n; out float far; out float high; out vec2 flat_;
+void main() { n = normal; high = above; flat_ = at.xz; vec3 p = (vec3(at.x, (at.y - above) + above * rise, at.z) - grow.xyz) * grow.w; p = grow.xyz + vec3(p.x * spin.x - p.z * spin.y, p.y, p.x * spin.y + p.z * spin.x); gl_Position = see * vec4(p, 1.0); far = gl_Position.w; }`;
 const BLOCK_FS = `#version 300 es
 precision highp float; in vec3 n; in float far; in float high; in vec2 flat_; out vec4 colour; uniform vec3 ground, building; uniform float city; uniform float fogFrom, fogTo, soft;
 ${LIGHT}
@@ -173,8 +155,9 @@ export class World {
   private tall: number; // how much heights are stretched
   private kx: number;
   private scale = 1;
+  private home: [number, number] = [0, 1]; // the way the run was going at its end
 
-  constructor(private canvas: HTMLCanvasElement, private scene: Scene, private colours: Colours) {
+  constructor(private canvas: HTMLCanvasElement, private scene: Scene, private colours: Colours, race = false) {
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false });
     if (!gl) throw new Error("No WebGL 2");
     this.gl = gl;
@@ -210,6 +193,7 @@ export class World {
     if (scene.buildings?.length) this.buildBlocks();
     this.track = scene.landmarks?.includes("mcg") ? this.indoors(track) : track;
     if (scene.bridges?.length || scene.landmarks?.length) this.buildBridges();
+    if (race) this.buildFinish();
     this.buildRun(this.track);
     this.buildDrape();
   }
@@ -244,7 +228,16 @@ export class World {
     const { cols, rows } = this.scene;
     const [dx, dz] = [this.size[0] / (cols - 1), this.size[1] / (rows - 1)];
     const [cx, y, cz] = this.place(MCG.lat, MCG.lng);
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (Math.hypot(-this.size[0] / 2 + i * dx - cx, -this.size[1] / 2 + j * dz - cz) < 0.2 + Math.hypot(dx, dz)) this.grid[j * cols + i] = y;
+    // So does the rest of its precinct, near enough. The land comes back to its own height over the next few hundred metres.
+    const [west, south, east, north] = PRECINCT.map((v) => v / 1000);
+    const margin = Math.max(dx, dz);
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const [e, n] = [-this.size[0] / 2 + i * dx - cx, cz - (-this.size[1] / 2 + j * dz)];
+        const off = Math.hypot(Math.max(0, west - margin - e, e - east - margin), Math.max(0, south - margin - n, n - north - margin));
+        const t = Math.min(1, off / 0.35);
+        this.grid[j * cols + i] = y + (this.grid[j * cols + i] - y) * t * t * (3 - 2 * t);
+      }
   }
 
   /** GPS cuts corners between high stands: a lap of the oval is drawn as the curve it was, through what was recorded. */
@@ -262,7 +255,7 @@ export class World {
   /** Whether an ordinary building stands where a landmark is drawn. */
   private taken(x: number, z: number) {
     const marks = this.scene.landmarks ?? [];
-    if (marks.includes("mcg") && inMcg(...this.from(MCG, x, z))) return true;
+    if (marks.includes("mcg") && (inMcg(...this.from(MCG, x, z)) || inPrecinct(...this.from(MCG, x, z)))) return true;
     if (marks.includes("opera-house")) {
       const [e, n] = this.from(OPERA, x, z);
       if (e > -75 && e < 70 && n > -130 && n < 60) return true;
@@ -412,7 +405,7 @@ export class World {
   private buildBridges() {
     const { scene, reach } = this;
     const solid = new Solid();
-    const kit: Kit = { shell: new Solid(), stone: new Solid(), glass: new Solid(), field: new Solid() };
+    const kit: Kit = { shell: new Solid(), stone: new Solid(), glass: new Solid(), field: new Solid(), court: new Solid() };
     const ground = (x: number, z: number) => this.height(x, z);
     const inside = ([x, z]: [number, number]) => Math.abs(x) < this.size[0] / 2 && Math.abs(z) < this.size[1] / 2;
     const thin = Math.max(0.0022, reach * 0.0004);
@@ -448,8 +441,18 @@ export class World {
       const [a, b] = [flat[0], flat[flat.length - 1]];
       if (Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) * 0.3 ? a[0] > b[0] : a[1] < b[1]) all[which].flat = [...flat].reverse();
     }
-    const built = all.map(({ flat, how, wide }, i) => {
+    const put = (mark: { lat: number; lng: number }) => {
+      const at = this.place(mark.lat, mark.lng);
+      return [(east: number, north: number) => [at[0] + east / 1000, at[2] - north / 1000] as [number, number], at[1]] as const;
+    };
+    const walks = scene.landmarks?.includes("mcg") ? walkways(...put(MCG)) : [];
+    const built = all.map(({ flat, how, wide, long }, i) => {
+      // One of the precinct's footbridges, which are drawn with it.
+      const same = walks.find(({ bridge }) => [0.2, 0.5, 0.8].map((t) => long.along(long.length * t)).every((p) => bridge.nearest(p.x, p.z).away < 0.014));
+      if (same) return same.bridge;
       if ((stands.has(i) && stands.get(i) !== i) || !flat.every(inside)) return null;
+      const [start, stop] = [flat[0], flat[flat.length - 1]];
+      if (long.length > 0.05 && Math.hypot(start[0] - stop[0], start[1] - stop[1]) < 0.004) return null; // the outline of a deck, not a way over it
       const ends = [flat[0], flat[flat.length - 1]].map(([x, z]) => ground(x, z)) as [number, number];
       const { length } = new Bridge(flat, wide, ends, 0, 1);
       const real = known.get(i);
@@ -469,15 +472,10 @@ export class World {
       else if (length > 0.15 && /arch|suspension|cable/.test(how)) dress(solid, bridge, how, thin, ends[0]);
       return bridge;
     });
-    const put = (mark: { lat: number; lng: number }) => {
-      const at = this.place(mark.lat, mark.lng);
-      return [(east: number, north: number) => [at[0] + east / 1000, at[2] - north / 1000] as [number, number], at[1]] as const;
-    };
     if (scene.landmarks?.includes("opera-house")) operaHouse(kit, ...put(OPERA));
     if (scene.landmarks?.includes("mcg")) {
       mcg(kit, ...put(MCG));
-      const [before, end] = [this.track[Math.max(0, this.track.length - 3)], this.track[this.track.length - 1]];
-      if (inMcg(...this.from(MCG, end[0], end[2])) === "oval") finishLine(kit, end, [end[0] - before[0], end[2] - before[2]], put(MCG)[1]);
+      precinct(kit, ...put(MCG), walks);
     }
 
     // The run goes over the ones it went over, along the deck.
@@ -527,6 +525,20 @@ export class World {
     const parts: [string, number][] = [["at", 3], ["normal", 3], ["above", 1]];
     if (solid.out.length) this.mesh("bridges", this.programs.block.program, new Float32Array(solid.out), parts);
     for (const [name, { out }] of Object.entries(kit)) if (out.length) this.mesh(name, this.programs.block.program, new Float32Array(out), parts);
+  }
+
+  /** An arch where a race ends. It's drawn larger the further off it's seen from (see draw). */
+  private buildFinish() {
+    const end = this.track[this.track.length - 1];
+    let k = this.track.length - 2; // the way it was going over the last stretch, whatever the GPS did at the line
+    const over = this.scene.landmarks?.includes("mcg") && inMcg(...this.from(MCG, end[0], end[2])) ? 0.03 : 0.2;
+    while (k > 0 && Math.hypot(end[0] - this.track[k][0], end[2] - this.track[k][2]) < over) k--;
+    const kit = { shell: new Solid(), glass: new Solid() };
+    this.home = [end[0] - this.track[k][0], end[2] - this.track[k][2]];
+    finishLine(kit, end, this.home, end[1]);
+    const parts: [string, number][] = [["at", 3], ["normal", 3], ["above", 1]];
+    this.mesh("arch", this.programs.block.program, new Float32Array(kit.shell.out), parts);
+    this.mesh("checks", this.programs.block.program, new Float32Array(kit.glass.out), parts);
   }
 
   private buildRun(track: Vec[]) {
@@ -646,7 +658,8 @@ export class World {
     gl.uniform1f(ground.at("side"), 1);
     this.paint("sides", gl.TRIANGLES);
 
-    if (this.scene.kind === "town") {
+    const town = this.scene.kind === "town";
+    if (town || this.meshes.arch) {
       const block = programs.block;
       gl.useProgram(block.program);
       gl.uniformMatrix4fv(block.at("see"), false, this.see);
@@ -654,14 +667,36 @@ export class World {
       gl.uniform1f(block.at("rise"), Math.max(0.001, view.rise));
       gl.uniform1f(block.at("fogFrom"), fog[0]);
       gl.uniform1f(block.at("fogTo"), fog[1]);
+      gl.uniform4f(block.at("grow"), 0, 0, 0, 1);
+      gl.uniform2f(block.at("spin"), 1, 0);
       const brighter = (t: number) => colours.building.map((v, i) => v + (colours.ink[i] - v) * t) as RGB;
       const dimmer = (t: number) => colours.low.map((v, i) => v + (colours.building[i] - v) * t) as RGB;
-      for (const [name, colour] of [["blocks", colours.building], ["bridges", brighter(0.25)], ["bright", brighter(1)], ["shell", brighter(1)], ["stone", brighter(-0.15)], ["glass", dimmer(0.25)], ["field", dimmer(0.4)]] as const) {
+      for (const [name, colour] of [["blocks", colours.building], ["bridges", brighter(0.25)], ["bright", brighter(1)], ["shell", brighter(1)], ["stone", brighter(-0.15)], ["glass", dimmer(0.25)], ["field", dimmer(0.4)], ["court", colours.water.map((v, i) => v * 0.62 + colours.low[i] * 0.3) as RGB]] as const) {
         if (!this.meshes[name]) continue;
         gl.uniform3f(block.at("building"), ...colour);
         gl.uniform1f(block.at("city"), name === "blocks" && this.reach > 2.5 ? 1 : 0);
         gl.uniform1f(block.at("soft"), name === "shell" || name === "bright" ? 1 : 0); // white, so bright in the shade as well
         this.paint(name, gl.TRIANGLES);
+      }
+      // A finish arch is about as wide in the picture from anywhere, and its true size close up.
+      const arch = this.meshes.arch;
+      if (arch && view.rise > 0.97) {
+        const inView = view.distance * Math.tan(FIELD / 2) * Math.min(1, width / height);
+        const end = this.track[this.track.length - 1];
+        gl.uniform4f(block.at("grow"), ...end, Math.min(this.finale ? 1.4 : Infinity, Math.max(1, (inView * 0.085) / FINISH_HALF)));
+        // Beside a landmark it stands across the course. On a map it's a sign: it faces whoever is looking, over any hill.
+        if (!this.finale) {
+          const turn = Math.atan2(this.eye[2] - end[2], this.eye[0] - end[0]) - Math.atan2(this.home[1], this.home[0]);
+          gl.uniform2f(block.at("spin"), Math.cos(turn), Math.sin(turn));
+          if (!town) gl.disable(gl.DEPTH_TEST);
+        }
+        gl.uniform1f(block.at("city"), 0);
+        gl.uniform1f(block.at("soft"), 1);
+        for (const [name, colour] of [["checks", dimmer(0.25)], ["arch", brighter(1)]] as const) {
+          gl.uniform3f(block.at("building"), ...colour);
+          this.paint(name, gl.TRIANGLES);
+        }
+        gl.enable(gl.DEPTH_TEST);
       }
     }
 
