@@ -703,7 +703,7 @@ export function mcg(kit: Kit, place: (east: number, north: number) => [number, n
 
 /** A finish line across the course where a race ends, with an arch over it: larger than life, to show beside the runner. */
 export const FINISH_HALF = 0.018; // of its width, in km
-export function finishLine(kit: Pick<Kit, "shell" | "glass">, at: Vec, way: [number, number], ground: number) {
+export function finishLine(kit: Pick<Kit, "shell" | "glass">, at: Vec, way: readonly [number, number], ground: number) {
   const long = Math.hypot(...way) || 1;
   const [dx, dz] = [way[0] / long, way[1] / long];
   const spot = (across: number, along: number, up: number): Vec => [at[0] - dz * across + dx * along, ground + up, at[2] + dx * across + dz * along];

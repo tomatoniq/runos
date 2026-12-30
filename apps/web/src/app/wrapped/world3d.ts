@@ -40,6 +40,7 @@ export type Finale = {
   runMs?: number; // how long the run takes, if not as long as any other
   approach?: { metres: number; yaw: number; pitch: number; km: number; lateMs: number }; // flying the last of the course behind the runner, and getting there this long after them
   turn?: number; // then turning this far round it and back, rather than round and round
+  line?: readonly [number, number]; // the way across the finish line (east, south), where GPS among tall buildings has it askew
 };
 export type View = { yaw: number; pitch: number; distance: number; target: [number, number, number]; metres: number; rise: number };
 
@@ -155,7 +156,7 @@ export class World {
   private tall: number; // how much heights are stretched
   private kx: number;
   private scale = 1;
-  private home: [number, number] = [0, 1]; // the way the run was going at its end
+  private home: readonly [number, number] = [0, 1]; // the way the run was going at its end
 
   constructor(private canvas: HTMLCanvasElement, private scene: Scene, private colours: Colours, race = false) {
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false });
@@ -180,7 +181,7 @@ export class World {
     this.up = this.reach > 2.5 ? 1.1 : 1.5;
     const last = track[track.length - 1];
     const ends = ([
-      ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: -0.236, pitch: 0.13, up: 0.03, runMs: 36_000, turn: 0.86, approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 1900 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it,
+      ["opera-house", OPERA, { off: [-20, -60], km: 0.135, yaw: 0, pitch: 0.13, up: 0.03, runMs: 36_000, turn: 0.624, line: [83, 20], approach: { metres: 1450, yaw: 0, pitch: 0.36, km: 0.42, lateMs: 1900 } }], // down Macquarie Street to the foot of its steps, then round until the Harbour Bridge is behind it,
       ["mcg", MCG, { off: [0, 0], km: 0.285, yaw: 0.95, pitch: 0.35, up: 0.17, turn: 0.5 }], // over the near stand, with the city behind the far one,
     ] as const).flatMap(([id, { lat, lng }, how]) => {
       if (!scene.landmarks?.includes(id)) return [];
@@ -534,7 +535,7 @@ export class World {
     const over = this.scene.landmarks?.includes("mcg") && inMcg(...this.from(MCG, end[0], end[2])) ? 0.03 : 0.2;
     while (k > 0 && Math.hypot(end[0] - this.track[k][0], end[2] - this.track[k][2]) < over) k--;
     const kit = { shell: new Solid(), glass: new Solid() };
-    this.home = [end[0] - this.track[k][0], end[2] - this.track[k][2]];
+    this.home = this.finale?.line ?? [end[0] - this.track[k][0], end[2] - this.track[k][2]];
     finishLine(kit, end, this.home, end[1]);
     const parts: [string, number][] = [["at", 3], ["normal", 3], ["above", 1]];
     this.mesh("arch", this.programs.block.program, new Float32Array(kit.shell.out), parts);
