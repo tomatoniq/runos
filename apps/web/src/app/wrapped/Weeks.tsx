@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { MONTHS, fmtDate, fmtNumber, fmtPace, paceColor, paceRange } from "./format";
 import PaceLegend from "./PaceLegend";
 import { niceStep } from "./Scale";
-import { pixel, useTheme } from "./themes";
+import { onePixel, useTheme } from "./themes";
 import type { Wrapped } from "./types";
 import { dayOf, WEEK, weekByWeek } from "./weekly";
 import { FlagRow } from "./Flag";
@@ -33,7 +33,7 @@ function useColumns(n: number) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const px = pixel();
+  const px = onePixel(); // the screen's own pixels, several to a CSS one on a phone: finer steps, wider weeks
   const pitch = Math.max(2, Math.floor((width + SPILL) / px / n));
   const gap = Math.max(1, Math.floor(pitch * 0.15));
   const used = (pitch * n - gap) * px;
@@ -111,24 +111,15 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
     <div className={styles.summaryWrap}>
       <div className={styles.summary} ref={card}>
         <header className={styles.summaryTop}>
-          <div>
-            <span>{text.title}</span>
-            <h2>{data.year}</h2>
-          </div>
-          <div className={styles.summaryBrand}>
-            <span>
-              <Mark size={20} />
-              <Logo />
-            </span>
-            <small>treximos.com</small>
-          </div>
+          <span>{text.title}</span>
+          <h2>{data.year}</h2>
         </header>
-        <FlagRow countries={countries} />
         <p className={styles.summaryFacts}>
           {text.facts.map((f) => (
             <b key={f}>{f}</b>
           ))}
         </p>
+        <FlagRow countries={countries} />
         <div className={styles.weekChart}>
           {lines.map((km) => (
             <span key={km} className={styles.weekGrid} style={{ bottom: `${(km / most) * 100}%` }}>
@@ -184,6 +175,13 @@ export default function Weeks({ data, countries }: { data: Wrapped; countries: C
             </div>
           ))}
         </dl>
+        <div className={styles.summaryBrand}>
+          <span>
+            <Mark size={20} />
+            <Logo />
+          </span>
+          <small>treximos.com</small>
+        </div>
       </div>
       <ShareImage name={`treximos-${data.year}.png`} make={() => summaryImage(data, theme, card.current!, text)} />
     </div>

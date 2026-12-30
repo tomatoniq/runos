@@ -52,50 +52,38 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, W, H);
 
-  // The name and address, top right, as in Mark and Logo.
-  const nameAt = (font: (px: number) => string, words: string) => ((ctx.font = font(38)), ctx.measureText(words).width);
-  const [thin, bold] = [nameAt((px) => brand(px, 300), "ΤΡΕΞΙΜ"), nameAt((px) => brand(px, 800), "ΟS")];
-  const brandLeft = W - PAD - (54 + thin + bold);
-  ctx.save();
-  ctx.translate(brandLeft - 6, 70);
-  ctx.scale(2, 2);
-  for (const [bx, by, bw, fill] of [[3, 16.4, 18, "#6440e0"], [6.5, 9.7, 11, "#b069d0"], [3, 3, 18, "#ff9ad6"]] as const) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, 4.6, 2.3);
-    ctx.fill();
-  }
-  ctx.restore();
-  const named = write("ΤΡΕΞΙΜ", brandLeft + 54, 108, (px) => brand(px, 300), 38, ink);
-  write("ΟS", brandLeft + 54 + named, 108, (px) => brand(px, 800), 38, ink);
-  write("treximos.com", W - PAD, 154, body, 28, muted, { align: "right" });
+  // Whose year, centred over it.
+  write(text.title, W / 2, 108, (px) => body(px, 600), 42, muted, { align: "center" });
+  write(String(data.year), W / 2, 276, display, 190, ink, { align: "center" });
 
-  write(text.title, PAD, 108, (px) => body(px, 600), 42, muted, { room: brandLeft - PAD - 30 });
-  write(String(data.year), PAD - 6, 276, display, 190, ink);
-  // The flags, on two lines at most.
+  // The figures, spread across the card.
+  const factsY = 356;
+  ctx.font = body(38, 600);
+  const factsWide = text.facts.reduce((sum, f) => sum + ctx.measureText(f).width, 0);
+  const factPx = Math.min(38, Math.floor((38 * (W - 2 * PAD - 24 * (text.facts.length - 1))) / factsWide));
+  ctx.font = body(factPx, 600);
+  const widths = text.facts.map((f) => ctx.measureText(f).width);
+  const space = text.facts.length > 1 ? (W - 2 * PAD - widths.reduce((a, b) => a + b, 0)) / (text.facts.length - 1) : 0;
+  let x = text.facts.length > 1 ? PAD : (W - widths[0]) / 2;
+  text.facts.forEach((fact, i) => (x += write(fact, x, factsY, (px) => body(px, 600), factPx, ink) + space));
+
+  // The flags, centred, on two lines at most.
   const fits = flags.length * 74 - 14 <= W - 2 * PAD;
   const per = fits ? flags.length : Math.ceil(flags.length / 2);
   const flagW = fits ? 60 : Math.min(60, Math.floor((W - 2 * PAD - (per - 1) * 14) / per));
   const flagH = Math.round((flagW * 2) / 3);
-  flags.forEach((flag, i) => ctx.drawImage(flag, PAD + (i % per) * (flagW + 14), 308 + Math.floor(i / per) * (flagH + 10), flagW, flagH));
-  const flagsEnd = flags.length ? 308 + Math.ceil(flags.length / per) * (flagH + 10) : 300;
-
-  const factsY = flagsEnd + 46;
-  let x = PAD;
-  ctx.font = body(38, 600);
-  const spread = 40;
-  const factsWide = text.facts.reduce((sum, f) => sum + ctx.measureText(f).width, 0) + spread * (text.facts.length - 1);
-  const factPx = Math.min(38, Math.floor((38 * (W - 2 * PAD)) / factsWide));
-  for (const fact of text.facts) x += write(fact, x, factsY, (px) => body(px, 600), factPx, ink) + (spread * factPx) / 38;
-
-  ctx.fillStyle = line;
-  ctx.fillRect(PAD, factsY + 30, W - 2 * PAD, 2); // the figures, then the chart
+  flags.forEach((flag, i) => {
+    const row = Math.floor(i / per);
+    const inRow = Math.min(per, flags.length - row * per);
+    ctx.drawImage(flag, Math.round((W - inRow * (flagW + 14) + 14) / 2) + (i % per) * (flagW + 14), 390 + row * (flagH + 10), flagW, flagH);
+  });
+  const flagsEnd = flags.length ? 390 + Math.ceil(flags.length / per) * (flagH + 10) : 380;
 
   // The chart, on whole pixels.
   const weeks = weekByWeek(data);
   const most = Math.max(1, ...weeks.map((w) => w.km));
   // Every week the same width: whole pixels, with what's left over split between the sides.
-  const [from, to, top, base] = [PAD + 56, W - PAD, factsY + 108, 1070];
+  const [from, to, top, base] = [PAD + 56, W - PAD, flagsEnd + 86, 992];
   const pitch = Math.floor((to - from + 4) / weeks.length);
   const left = from + Math.floor((to - from + 4 - pitch * weeks.length) / 2);
   const right = left + pitch * weeks.length - 4;
@@ -136,7 +124,7 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
   });
 
   // What the colours mean.
-  const keyY = 1152;
+  const keyY = 1074;
   x = PAD + write("Slower", PAD, keyY, body, 26, muted) + 14;
   const ramp = ctx.createLinearGradient(x, 0, x + 110, 0);
   for (let t = 0; t <= 1; t += 0.125) ramp.addColorStop(t, paceColor(slow - t * (slow - fast), fast, slow, theme.pace));
@@ -148,11 +136,29 @@ export async function summaryImage(data: Wrapped, theme: Theme, card: HTMLElemen
 
   const column = (W - 2 * PAD) / text.stats.length;
   ctx.fillStyle = line;
-  ctx.fillRect(PAD, 1184, W - 2 * PAD, 2);
+  ctx.fillRect(PAD, 1104, W - 2 * PAD, 2);
   text.stats.forEach(([label, value], i) => {
-    write(label, PAD + i * column, 1228, body, 26, muted, { room: column - 16 });
-    write(value, PAD + i * column, 1288, display, 48, ink, { room: column - 22 });
+    write(label, PAD + i * column, 1146, body, 26, muted, { room: column - 16 });
+    write(value, PAD + i * column, 1204, display, 48, ink, { room: column - 22 });
   });
+
+  // The mark, name and address, bottom right, as in Mark and Logo.
+  const nameAt = (font: (px: number) => string, words: string) => ((ctx.font = font(38)), ctx.measureText(words).width);
+  const [thin, bold] = [nameAt((px) => brand(px, 300), "ΤΡΕΞΙΜ"), nameAt((px) => brand(px, 800), "ΟS")];
+  const brandLeft = W - PAD - (54 + thin + bold);
+  ctx.save();
+  ctx.translate(brandLeft - 6, 1232);
+  ctx.scale(2, 2);
+  for (const [bx, by, bw, fill] of [[3, 16.4, 18, "#6440e0"], [6.5, 9.7, 11, "#b069d0"], [3, 3, 18, "#ff9ad6"]] as const) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, 4.6, 2.3);
+    ctx.fill();
+  }
+  ctx.restore();
+  const named = write("ΤΡΕΞΙΜ", brandLeft + 54, 1270, (px) => brand(px, 300), 38, ink);
+  write("ΟS", brandLeft + 54 + named, 1270, (px) => brand(px, 800), 38, ink);
+  write("treximos.com", W - PAD, 1312, body, 28, muted, { align: "right" });
 
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture"))), "image/png"));
 }
