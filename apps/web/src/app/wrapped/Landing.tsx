@@ -11,8 +11,8 @@ const GOLD_MS = 400; // the landed row keeps its gold edge this long
 const FADE_MS = 1800; // and then it eases back to match the others
 export const LANDING_MS = HOLD_MS + MOVE_MS;
 
-/** The best race's screen, just as it was left, draws down into its own card on the race list. */
-export default function Landing({ shot, race, title }: { shot: React.RefObject<Shot | null>; race: Race; title: string }) {
+/** The best race's card, just as it was left, draws down into its own card on the race list. */
+export default function Landing({ shot, race }: { shot: React.RefObject<Shot | null>; race: Race }) {
   const card = useRef<HTMLDivElement>(null);
   const scene = useRef<HTMLDivElement>(null);
   const [landed, setLanded] = useState(false);
@@ -22,27 +22,20 @@ export default function Landing({ shot, race, title }: { shot: React.RefObject<S
     const inside = scene.current;
     const story = el?.offsetParent as HTMLElement | null;
     const row = story?.querySelector<HTMLElement>(`section li[data-run="${CSS.escape(race.id)}"]`);
-    const heading = story?.querySelector<HTMLElement>(":scope > p[data-title]");
     const seen = shot.current;
-    if (!el || !inside || !story || !row || !heading || !seen) {
+    if (!el || !inside || !story || !row || !seen) {
       setLanded(true);
       return;
     }
-    // Lay the screen out again where it was: the title, and the replay under it.
+    // Lay the replay out again where it was.
     const all = story.getBoundingClientRect();
-    const spot = heading.getBoundingClientRect();
-    const frame = frameAround(all, spot, seen.at);
+    const frame = frameAround(all, seen.at);
     Object.assign(el.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` });
     Object.assign(inside.style, { width: `${frame.width}px`, height: `${frame.height}px` });
-    const name = heading.cloneNode(false) as HTMLElement;
-    name.removeAttribute("data-title");
-    name.textContent = title;
-    name.className = `${heading.className} ${styles.still}`;
-    Object.assign(name.style, { left: `${spot.left - all.left - frame.left - 2}px`, top: `${spot.top - all.top - frame.top - 2}px` }); // 2: the frame itself
     const replay = seen.copy;
     replay.classList.add(styles.still);
-    Object.assign(replay.style, { position: "absolute", margin: "0", left: `${seen.at.left - all.left - frame.left - 2}px`, top: `${seen.at.top - all.top - frame.top - 2}px`, width: `${seen.at.width}px`, height: `${seen.at.height}px` });
-    inside.replaceChildren(name, replay);
+    Object.assign(replay.style, { position: "absolute", margin: "0", left: `${seen.at.left - all.left - frame.left - 2}px`, top: `${seen.at.top - all.top - frame.top - 2}px`, width: `${seen.at.width}px`, height: `${seen.at.height}px` }); // 2: the frame itself
+    inside.replaceChildren(replay);
 
     row.style.visibility = "hidden";
     const played: Animation[] = [];
@@ -93,7 +86,7 @@ export default function Landing({ shot, race, title }: { shot: React.RefObject<S
       list?.remove();
       row.style.visibility = "";
     };
-  }, [race.id, shot, title]);
+  }, [race.id, shot]);
 
   if (landed) return null;
   return (

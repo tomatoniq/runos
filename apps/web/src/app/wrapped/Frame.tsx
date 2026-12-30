@@ -10,11 +10,10 @@ export default function Frame() {
   useLayoutEffect(() => {
     const el = frame.current;
     const story = el?.offsetParent as HTMLElement | null;
-    const title = story?.querySelector(":scope > p[data-title]");
     const replay = story?.querySelector("section [data-best]");
-    if (!el || !story || !title || !replay) return;
+    if (!el || !story || !replay) return;
     const measure = () => {
-      const at = frameAround(story.getBoundingClientRect(), title.getBoundingClientRect(), replay.getBoundingClientRect());
+      const at = frameAround(story.getBoundingClientRect(), replay.getBoundingClientRect());
       Object.assign(el.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px` });
     };
     measure();

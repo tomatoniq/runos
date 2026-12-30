@@ -360,7 +360,7 @@ export default function Story({
       {slide === "buildflow" && !atRuns && data.previous_days.length > 0 && !still && <Opening key={index} text={`How ${data.year} stacked up`} holdMs={1150} flying={String(data.year)} from={trail.before === "intro" ? frontYear.current : null} />}
       {slide === "bestrace" && !still && <Opening key={index} text={bestTitle} holdMs={850} />}
       {slide === "bestrace" && framed && <Frame key={index} />}
-      {landing && <Landing key={index} shot={bestShot} race={data.races.find((r) => r.id === data.best_race!.id)!} title={bestTitle} />}
+      {landing && <Landing key={index} shot={bestShot} race={data.races.find((r) => r.id === data.best_race!.id)!} />}
       {/* The city maps share one slide: only what's in the frame changes from one to the next. */}
       <section ref={sectionRef} className={`${styles.slide} ${title ? styles.titled : ""}`} key={`${data.year}-${cityPlace !== null ? "city" : slide}`}>
         {slide === "intro" && (
